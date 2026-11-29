@@ -121,7 +121,7 @@ class Grants {
 		}
 		$day = max((string)$this->joinedOn($person, $lines, $year), $today);
 		$most = (float)$this->rules->at(RuleBook::ADMINISTRATIVE_DAYS, $day)->value()['days'];
-		if ($days < 0 || $days > $most || fmod($days * 2, 1.0) !== 0.0) {
+		if ($days < 0 || $days > $most || !Measure::inHalfSteps($days)) {
 			throw new Refused(sprintf(self::RANGE, Spanish::number($most)));
 		}
 		$grant = $this->ledger->movement($person->getUid(), LegalLeaveType::AdministrativeDay, MovementKind::Grant, $day, $days,

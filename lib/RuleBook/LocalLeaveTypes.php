@@ -189,7 +189,7 @@ class LocalLeaveTypes {
 	/** @throws Refused not from 0,5 to a year's days or hours, in half steps */
 	private static function checkPerYear(float $perYear, Measure $measure): void {
 		$most = $measure === Measure::Hours ? self::MOST_HOURS : self::MOST_DAYS;
-		if ($perYear < 0.5 || $perYear > $most || fmod($perYear * 2, 1.0) !== 0.0) {
+		if ($perYear < 0.5 || $perYear > $most || !Measure::inHalfSteps($perYear)) {
 			throw new Refused($measure === Measure::Hours ? self::HOURS : self::DAYS);
 		}
 	}

@@ -10,4 +10,9 @@ namespace OCA\RecursosHumanos\Ledger;
 enum Measure: string {
 	case Days = 'days';
 	case Hours = 'hours';
+
+	/** Whether a quantity is whole or a half: days in half-day steps, hours in half hours. */
+	public static function inHalfSteps(float $quantity): bool {
+		return fmod($quantity * 2, 1.0) === 0.0;
+	}
 }

@@ -440,7 +440,7 @@ class Requests {
 				throw new Refused(self::LONG_REASON);
 			}
 			$most = $this->workingDays->count($request->getStartsOn(), $request->getEndsOn(), Unit::Corridos->value)['days'];
-			if ($days <= 0 || $days > $most || fmod($days * 2, 1.0) !== 0.0) {
+			if ($days <= 0 || $days > $most || !Measure::inHalfSteps($days)) {
 				throw new Refused(sprintf(self::ADJUSTMENT_RANGE, Spanish::number($most)));
 			}
 			$type = $this->typeOf($request);
@@ -1141,7 +1141,7 @@ class Requests {
 		if ($type->measure() !== Measure::Hours) {
 			return $hours === null ? null : throw new Refused(self::NOT_HOURS);
 		}
-		if ($hours === null || $hours < 0.5 || $hours > 24 || fmod($hours * 2, 1.0) !== 0.0) {
+		if ($hours === null || $hours < 0.5 || $hours > 24 || !Measure::inHalfSteps($hours)) {
 			throw new Refused(self::HOURS);
 		}
 		return $hours;
