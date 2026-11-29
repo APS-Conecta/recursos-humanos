@@ -245,7 +245,11 @@ class Requests {
 
 		$request = $this->atomic(function () use ($viewer, $uid, $type, $kin, $unit, $count, $from, $to, $comment): Request {
 			// Two sends at the same moment are checked one after the other.
-			$this->people->lock($uid);
+			$person = $this->people->lock($uid);
+			// Whether the viewer may enter a Request for the person is checked again under the lock.
+			if ($uid !== $viewer && ($person === null || !$this->entersFor($viewer, $person))) {
+				throw new DoesNotExistException(self::NO_ENTRANT);
+			}
 			[$errors] = $this->check($uid, $type, $unit, $count, $from, $to);
 			if ($errors !== []) {
 				throw new Refused(implode(' ', $errors));

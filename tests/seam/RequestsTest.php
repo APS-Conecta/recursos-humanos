@@ -80,7 +80,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(201, self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 4))['status']);
 		$reason = sprintf('%d: pides 2 días hábiles y tu disponible es 1: saldo 6 menos 5 en solicitudes en curso.', self::$year);
 
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query(['from' => self::march(2, 0), 'to' => self::march(2, 1), 'leaveType' => 'administrativeDay']));
+		$preview = self::previews($person, ['from' => self::march(2, 0), 'to' => self::march(2, 1), 'leaveType' => 'administrativeDay']);
 
 		self::assertSame(200, $preview['status'], 'a blocking error still shows the count');
 		self::assertSame([2, [$reason], [['year' => self::$year, 'balance' => 6, 'inFlight' => 5, 'available' => 1]]],
@@ -92,13 +92,13 @@ class RequestsTest extends SeamTestCase {
 		$person = self::completed(self::$jefatura);
 		$range = ['from' => self::march(1, 0), 'to' => self::march(1, 6)];
 
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($range + ['leaveType' => 'annualLeave']));
+		$preview = self::previews($person, $range + ['leaveType' => 'annualLeave']);
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame([5, [], [['year' => self::$year, 'balance' => 15, 'inFlight' => 0, 'available' => 15]]],
 			[$preview['data']['days'], $preview['data']['errors'], $preview['data']['available']], 'Annual leave counts in días hábiles');
 		self::assertSame([422, ['message' => 'Feriado legal: se cuenta en días hábiles.']],
-			self::answer(self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($range + ['leaveType' => 'annualLeave', 'unit' => 'corridos']))));
+			self::answer(self::previews($person, $range + ['leaveType' => 'annualLeave', 'unit' => 'corridos'])));
 	}
 
 	public function testARequestOverlappingAnotherInFlightIsRefused(): void {
@@ -717,7 +717,7 @@ class RequestsTest extends SeamTestCase {
 
 	/** @return array{balance: int|float, inFlight: int|float, available: int|float} the person's Balance and Available in the year of $from, as «Nueva solicitud» shows them */
 	private static function availableIn(string $person, string $leaveType, string $from, string $to): array {
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query(['from' => $from, 'to' => $to, 'leaveType' => $leaveType]));
+		$preview = self::previews($person, ['from' => $from, 'to' => $to, 'leaveType' => $leaveType]);
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		return array_intersect_key($preview['data']['available'][0], ['balance' => 0, 'inFlight' => 0, 'available' => 0]);
 	}
