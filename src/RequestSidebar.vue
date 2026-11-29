@@ -3,9 +3,16 @@
 		<div class="rh-sidebar">
 			<p class="rh-chips">
 				<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
+				<NcChip v-if="request.cancellation && request.state !== 'cancelled'"
+					:text="CANCELLATIONS[request.cancellation].name"
+					:variant="CANCELLATIONS[request.cancellation].variant"
+					no-close />
 			</p>
 			<NcNoteCard v-if="rejected" type="error" :heading="`Rechazada por ${rejected.actor.name}`">
 				{{ rejected.note }}
+			</NcNoteCard>
+			<NcNoteCard v-if="notConfirmed" type="warning" :heading="`Anulación no confirmada por ${notConfirmed.actor.name}`">
+				{{ notConfirmed.note }}
 			</NcNoteCard>
 			<p v-if="request.decider" class="rh-hint">
 				{{ deciderText(request.decider) }}
@@ -49,6 +56,22 @@
 					<dd>«{{ request.comment }}»</dd>
 				</template>
 			</dl>
+			<div v-if="withdrawable || canCancel" class="rh-actions">
+				<p class="rh-hint">
+					{{ withdrawable
+						? 'Si desistes, la solicitud se cierra sin tocar tu saldo y quien la decide recibe un aviso.'
+						: 'Quien decide tus solicitudes confirma la anulación y Recursos Humanos la registra: recién ahí vuelven tus días.' }}
+				</p>
+				<p v-if="error" class="rh-error">
+					{{ error }}
+				</p>
+				<NcButton v-if="withdrawable" variant="secondary" :disabled="busy" @click="act('withdrawal')">
+					Desistir
+				</NcButton>
+				<NcButton v-else variant="secondary" :disabled="busy" @click="act('cancellation')">
+					Pedir anulación
+				</NcButton>
+			</div>
 			<h3>Normativa aplicada</h3>
 			<ul class="rh-norms">
 				<li v-for="rule in request.ruleVersions" :key="`${rule.rule}/${rule.version}`">
@@ -84,30 +107,61 @@
 
 <script>
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { daysWord, longDay, number, runs } from './days.js'
+import { ocsPost, refusal } from './api.js'
+import { asDay, daysWord, longDay, number, runs } from './days.js'
 import { stamp } from './people.js'
-import { STATES, afterwards, deciderText, delegationText, rangeText, rejection, stepText, typeName } from './requests.js'
+import { CANCELLATIONS, STATES, afterwards, cancellable, cancellationRefusal, deciderText, delegationText, rangeText, rejection, stepText, typeName } from './requests.js'
 
 /**
- * A Request's sidebar (recursos-humanos#6): its state, the reason of a rejection, its days and
- * those HR adjusted, its folio, who decides it, the Rule versions it was counted with and its
- * trail.
+ * A Request's sidebar (recursos-humanos#6): its state and its Cancellation's, the reason of a
+ * rejection or of a Cancellation not confirmed, its days and those HR adjusted, its folio, who
+ * decides it, the Rule versions it was counted with and its trail. The person Withdraws it
+ * («Desistir») or asks for its Cancellation («Pedir anulación») here (recursos-humanos#8).
  */
 export default {
 	name: 'RequestSidebar',
-	components: { NcAppSidebar, NcChip, NcNoteCard },
+	components: { NcAppSidebar, NcButton, NcChip, NcNoteCard },
 	props: {
 		request: { type: Object, required: true },
 		/** The signed-in account, which reads «Persona» only on someone else's Request. */
 		viewer: { type: String, required: true },
 	},
-	emits: ['close'],
-	setup: () => ({ STATES, afterwards, daysWord, deciderText, delegationText, longDay, number, rangeText, runs, stamp, stepText, typeName }),
+	emits: ['close', 'changed'],
+	setup: () => ({ CANCELLATIONS, STATES, afterwards, daysWord, deciderText, delegationText, longDay, number, rangeText, runs, stamp, stepText, typeName }),
+	data: () => ({
+		busy: false,
+		/** The last refusal of «Desistir» or «Pedir anulación». */
+		error: '',
+	}),
 	computed: {
 		rejected() {
 			return rejection(this.request)
+		},
+		notConfirmed() {
+			return cancellationRefusal(this.request)
+		},
+		withdrawable() {
+			return this.request.person.uid === this.viewer && this.request.state === 'pending'
+		},
+		canCancel() {
+			return this.request.person.uid === this.viewer && cancellable(this.request, asDay(new Date()))
+		},
+	},
+	methods: {
+		/** «Desistir» or «Pedir anulación»: the Request as it is after it. */
+		async act(path) {
+			this.busy = true
+			this.error = ''
+			try {
+				this.$emit('changed', (await ocsPost(`requests/${this.request.id}/${path}`)).request)
+			} catch (error) {
+				this.error = refusal(error) ?? 'No se pudo guardar. Inténtalo de nuevo.'
+			} finally {
+				this.busy = false
+			}
 		},
 	},
 }
@@ -115,7 +169,14 @@ export default {
 
 <style scoped>
 .rh-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--default-grid-baseline);
 	margin: 0 0 calc(var(--default-grid-baseline) * 2);
+}
+
+.rh-actions {
+	margin-block: calc(var(--default-grid-baseline) * 3);
 }
 
 .rh-norms {

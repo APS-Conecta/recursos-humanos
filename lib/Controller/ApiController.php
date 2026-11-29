@@ -293,8 +293,8 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Por decidir»: the pending Requests the caller decides, oldest first, each with Available
-	 * before it, and the Delegation in force
+	 * «Por decidir»: the pending Requests and the asked Cancellations the caller decides, oldest
+	 * first, each with Available before it, and the Delegation in force
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation}, array{}>
 	 *
@@ -349,8 +349,8 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Por registrar»: the approved Requests, oldest first, each with the Balance and Available
-	 * before it, for HR to register
+	 * «Por registrar»: the approved Requests and the confirmed Cancellations, oldest first, each
+	 * with the Balance and Available before it, for HR to register
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{requests: list<RecursosHumanosRequest>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
 	 *
@@ -375,7 +375,7 @@ class ApiController extends OCSController {
 	 * 201: The Registered Request
 	 * 403: The caller is not an HR officer
 	 * 404: No such Request
-	 * 422: It is not approved, or it is already registered
+	 * 422: It is not approved, it is already registered, or its Cancellation is confirmed
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -404,6 +404,103 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/adjustment', requirements: ['id' => '\d+'])]
 	public function adjustRequest(int $id, float $days, string $reason): DataResponse {
 		return $this->answer(fn (): array => ['request' => $this->requests->adjust((string)$this->userId, $id, $days, $reason)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Desistir»: the person withdraws their Request before anyone decides it; it leaves no
+	 * Movement, and the decider is notified
+	 *
+	 * @param int $id The Request's id
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The withdrawn Request
+	 * 403: The caller may read it but it is someone else's
+	 * 404: No such Request, or it is not the caller's to read
+	 * 422: It is already decided
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/withdrawal', requirements: ['id' => '\d+'])]
+	public function withdrawRequest(int $id): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->withdraw((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Pedir anulación»: the person asks for the Cancellation of their approved or Registered
+	 * Request before its first day; the decider is notified and confirms it or not
+	 *
+	 * @param int $id The Request's id
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Request with its Cancellation asked
+	 * 403: The caller may read it but it is someone else's
+	 * 404: No such Request, or it is not the caller's to read
+	 * 422: It is neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/cancellation', requirements: ['id' => '\d+'])]
+	public function askCancellation(int $id): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->askCancellation((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Confirmar anulación»: the decider confirms the asked Cancellation, recorded in their
+	 * capacity and, for a Jefatura, by the Delegation in force; it then waits for HR to register it
+	 *
+	 * @param int $id The Request's id
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Request with its Cancellation confirmed
+	 * 403: The caller may read it but does not decide it
+	 * 404: No such Request, or it is not the caller's to read
+	 * 422: No Cancellation is asked, or a Jefatura decides and HR has recorded no Delegation
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/cancellation/confirmation', requirements: ['id' => '\d+'])]
+	public function confirmCancellation(int $id): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->confirmCancellation((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «No confirmar»: the decider does not confirm the asked Cancellation, always with a written
+	 * reason the person reads; the Request stays as it was, and the person is notified
+	 *
+	 * @param int $id The Request's id
+	 * @param string $reason Why, up to 1000 characters
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Request with its Cancellation not confirmed
+	 * 403: The caller may read it but does not decide it
+	 * 404: No such Request, or it is not the caller's to read
+	 * 422: No Cancellation is asked, a Jefatura decides and HR has recorded no Delegation, or the reason is missing or too long
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/cancellation/non-confirmation', requirements: ['id' => '\d+'])]
+	public function notConfirmCancellation(int $id, string $reason): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->notConfirmCancellation((string)$this->userId, $id, $reason)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Registrar anulación»: an HR officer registers a confirmed Cancellation; the Request is
+	 * cancelled and, when it was Registered, one cancellation Movement per use Movement gives its
+	 * days back; the person is notified
+	 *
+	 * @param int $id The Request's id
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The cancelled Request
+	 * 403: The caller is not an HR officer
+	 * 404: No such Request
+	 * 422: Its Cancellation is not confirmed, or it is already registered
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/cancellation/registration', requirements: ['id' => '\d+'])]
+	public function registerCancellation(int $id): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->registerCancellation((string)$this->userId, $id)], Http::STATUS_CREATED);
 	}
 
 	/**

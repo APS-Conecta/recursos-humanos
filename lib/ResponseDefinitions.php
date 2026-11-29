@@ -55,7 +55,7 @@ namespace OCA\RecursosHumanos;
  *     leaveType: 'annualLeave'|'administrativeDay'|'training',
  *     period: int,
  *     date: string,
- *     kind: 'grant'|'serviceRise'|'use',
+ *     kind: 'grant'|'serviceRise'|'use'|'cancellation',
  *     quantity: float,
  *     actor: ?RecursosHumanosAccount,
  *     reason: string,
@@ -140,7 +140,7 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosRequestStep = array{
- *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered',
+ *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered'|'withdrawn'|'cancellationAsked'|'cancellationConfirmed'|'cancellationNotConfirmed'|'cancellationRegistered',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     capacity: 'delegation'|'director'|null,
@@ -161,7 +161,8 @@ namespace OCA\RecursosHumanos;
  *     years: list<RecursosHumanosYearCount>,
  *     counted: list<string>,
  *     skipped: list<RecursosHumanosSkippedDay>,
- *     state: 'pending'|'approved'|'rejected'|'registered',
+ *     state: 'pending'|'approved'|'rejected'|'registered'|'withdrawn'|'cancelled',
+ *     cancellation: 'asked'|'confirmed'|'notConfirmed'|null,
  *     folio: ?int,
  *     comment: ?string,
  *     decider: ?RecursosHumanosDecider,

@@ -13,7 +13,10 @@ otras aplicaciones se conecten. La interfaz está en español; todo lo demás, e
 **Estado:** en construcción. Recursos Humanos completa las fichas en «Personal»; con la ficha completa, «Mis días»
 muestra los saldos del año (feriado legal, días administrativos y capacitación), cada uno la suma de sus movimientos.
 «Nueva solicitud» cuenta los días hábiles con los días feriados nacionales y envía la solicitud a quien la decide;
-Recursos Humanos registra las aprobadas en «Por registrar», y solo entonces cambia el saldo.
+Recursos Humanos registra las aprobadas en «Por registrar», y solo entonces cambia el saldo. Antes de la decisión, la
+persona puede desistir de su solicitud (`Requests::withdraw`); antes de su primer día, pedir la anulación de una
+aprobada (`Requests::askCancellation`), que confirma quien la decide y registra Recursos Humanos
+(`Requests::registerCancellation`), devolviendo los días con un movimiento de anulación si ya estaba registrada.
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

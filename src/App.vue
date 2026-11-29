@@ -78,7 +78,8 @@
 			:key="request.id"
 			:request="request"
 			:viewer="uid"
-			@close="request = null" />
+			@close="request = null"
+			@changed="changed" />
 		<RequestDialog v-if="requesting"
 			:decider="person?.decider ?? null"
 			@close="requesting = false"
@@ -181,6 +182,11 @@ export default {
 			} catch {
 				// The counter is a hint; «Por registrar» itself says when it cannot load.
 			}
+		},
+		/** A Request its sidebar just withdrew or asked to cancel: the sidebar and the list show it as it is now. */
+		changed(request) {
+			this.request = request
+			this.version++
 		},
 		/** A Request just sent opens in «Mis solicitudes», with its sidebar. */
 		sent(request) {

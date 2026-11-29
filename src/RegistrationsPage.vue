@@ -6,19 +6,22 @@
 			No se pudo cargar «Por registrar». Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
 		<template v-else>
-			<NcNoteCard v-if="done" type="success">
+			<NcNoteCard v-if="done?.state === 'cancelled'" type="success">
+				Anulación registrada: {{ typeName(done).toLowerCase() }} de {{ done.person.name }}, {{ rangeText(done) }}. Sus días vuelven a su disponible y le llegó un aviso.
+			</NcNoteCard>
+			<NcNoteCard v-else-if="done" type="success">
 				Registrada con folio {{ done.folio }}: {{ typeName(done).toLowerCase() }} de {{ done.person.name }}, {{ rangeText(done) }}. Ya cambió su saldo y le llegó un aviso.
 			</NcNoteCard>
 			<NcEmptyContent v-if="requests.length === 0"
 				name="Nada por registrar"
-				description="Cuando una jefatura o el Director/a apruebe una solicitud, aparece aquí.">
+				description="Cuando una jefatura o el Director/a apruebe una solicitud o confirme una anulación, aparece aquí.">
 				<template #icon>
 					<NcIconSvgWrapper :path="mdiClipboardCheckOutline" />
 				</template>
 			</NcEmptyContent>
 			<template v-else>
 				<p class="rh-hint">
-					{{ requests.length === 1 ? '1 solicitud aprobada' : `${requests.length} solicitudes aprobadas` }}, la más antigua primero. El saldo cambia recién cuando la registras.
+					{{ requests.length === 1 ? '1 solicitud aprobada o anulación confirmada' : `${requests.length} solicitudes aprobadas o anulaciones confirmadas` }}, la más antigua primero. El saldo cambia recién cuando la registras.
 				</p>
 				<article v-for="request in requests" :key="request.id" class="rh-card" :aria-label="`Solicitud de ${request.person.name}`">
 					<div class="rh-card__head">
@@ -30,7 +33,8 @@
 						</div>
 						<div>
 							<NcChip v-if="request.person.shift" text="Personal de turno" no-close />
-							<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
+							<NcChip v-if="request.cancellation === 'confirmed'" :text="CANCELLATIONS.confirmed.name" :variant="CANCELLATIONS.confirmed.variant" no-close />
+							<NcChip v-else :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
 						</div>
 					</div>
 					<dl class="rh-record">
@@ -48,15 +52,23 @@
 								<span class="rh-hint">· la app contó {{ number(request.days) }}</span>
 							</template>
 						</dd>
-						<dt>Saldo</dt>
-						<dd class="rh-number">
-							<div v-for="line in balanceAfter(request)" :key="line.year">
-								{{ line.year }}: {{ number(line.before) }} → {{ number(line.after) }}
-							</div>
-						</dd>
-						<template v-if="approval(request)">
+						<template v-if="request.cancellation === 'confirmed'">
+							<dt>Folio</dt>
+							<dd>{{ request.folio ?? 'sin folio: no se registró' }}</dd>
+							<dt>Anulación confirmada</dt>
+							<dd>{{ latestStep(request, 'cancellationConfirmed').actor.name }} {{ CAPACITIES[latestStep(request, 'cancellationConfirmed').capacity] ?? '' }} · {{ stamp(latestStep(request, 'cancellationConfirmed').at) }}</dd>
+						</template>
+						<template v-else>
+							<dt>Saldo</dt>
+							<dd class="rh-number">
+								<div v-for="line in balanceAfter(request)" :key="line.year">
+									{{ line.year }}: {{ number(line.before) }} → {{ number(line.after) }}
+								</div>
+							</dd>
+						</template>
+						<template v-if="latestStep(request, 'approved')">
 							<dt>Aprobada</dt>
-							<dd>{{ approval(request).actor.name }} {{ CAPACITIES[approval(request).capacity] ?? '' }} · {{ stamp(approval(request).at) }}</dd>
+							<dd>{{ latestStep(request, 'approved').actor.name }} {{ CAPACITIES[latestStep(request, 'approved').capacity] ?? '' }} · {{ stamp(latestStep(request, 'approved').at) }}</dd>
 						</template>
 					</dl>
 					<form v-if="adjusting === request.id" class="rh-form" @submit.prevent="adjust(request)">
@@ -73,7 +85,13 @@
 					<p v-if="errors[request.id]" class="rh-error">
 						{{ errors[request.id] }}
 					</p>
-					<div class="rh-card__foot">
+					<div v-if="request.cancellation === 'confirmed'" class="rh-card__foot">
+						<span class="rh-hint">Al registrar la anulación, la solicitud queda anulada{{ request.state === 'registered' ? ', un movimiento de anulación devuelve sus días al saldo' : '' }} y {{ request.person.name }} recibe un aviso.</span>
+						<NcButton variant="primary" :disabled="busy" @click="register(request, 'cancellation/registration')">
+							Registrar anulación
+						</NcButton>
+					</div>
+					<div v-else class="rh-card__foot">
 						<span class="rh-hint">Al registrarla recibe su folio, el saldo baja y {{ request.person.name }} recibe un aviso.</span>
 						<template v-if="adjusting === request.id">
 							<NcButton variant="tertiary" @click="adjusting = null">
@@ -87,7 +105,7 @@
 							<NcButton v-if="request.person.shift" variant="secondary" :disabled="busy" @click="startAdjusting(request)">
 								Ajustar días
 							</NcButton>
-							<NcButton variant="primary" :disabled="busy" @click="register(request)">
+							<NcButton variant="primary" :disabled="busy" @click="register(request, 'registration')">
 								Registrar
 							</NcButton>
 						</template>
@@ -111,22 +129,23 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { daysWord, number } from './days.js'
 import { mdiClipboardCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CAPACITIES, STATES, balanceAfter, rangeText, typeName } from './requests.js'
+import { CANCELLATIONS, CAPACITIES, STATES, balanceAfter, latestStep, rangeText, typeName } from './requests.js'
 
 /**
  * «Por registrar» (recursos-humanos#7): the approved Requests, oldest first, each with the Balance
  * before and after it. Registering is one click; for shift staff, HR may first change the days
- * counted, with a reason.
+ * counted, with a reason. The confirmed Cancellations wait here too, each registered in one
+ * click (recursos-humanos#8).
  */
 export default {
 	name: 'RegistrationsPage',
 	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea, NcTextField },
 	emits: ['registered'],
-	setup: () => ({ CAPACITIES, STATES, balanceAfter, cargoLine, daysWord, mdiClipboardCheckOutline, number, rangeText, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, CAPACITIES, STATES, balanceAfter, latestStep, cargoLine, daysWord, mdiClipboardCheckOutline, number, rangeText, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],
-		/** The Request just registered, with its folio. */
+		/** The Request just registered, with its folio, or just cancelled. */
 		done: null,
 		/** The Request whose days are being changed, and the new days and reason. */
 		adjusting: null,
@@ -148,10 +167,6 @@ export default {
 				this.state = 'failed'
 			}
 		},
-		/** The step that approved the Request. */
-		approval(request) {
-			return request.trail.find((step) => step.kind === 'approved') ?? null
-		},
 		startAdjusting(request) {
 			this.adjusting = request.id
 			this.days = String(request.adjustedDays ?? request.days)
@@ -160,8 +175,9 @@ export default {
 		async adjust(request) {
 			await this.save(request, () => ocsPost(`requests/${request.id}/adjustment`, { days: Number(this.days), reason: this.reason }))
 		},
-		async register(request) {
-			const answer = await this.save(request, () => ocsPost(`requests/${request.id}/registration`))
+		/** «Registrar» or «Registrar anulación», by the route under the Request. */
+		async register(request, path) {
+			const answer = await this.save(request, () => ocsPost(`requests/${request.id}/${path}`))
 			if (answer) {
 				this.done = answer.request
 				this.$emit('registered')

@@ -19,7 +19,8 @@ use OCP\Notification\UnknownNotificationException;
 
 /**
  * Writes the app's notifications in Spanish, in tú, as the screens do (the app has no translation
- * layer): «Ana pide feriado legal», «Pedro aprobó tu solicitud». Each opens the page it is about.
+ * layer): «Ana pide feriado legal», «Pedro aprobó tu solicitud», «Ana desistió de su solicitud».
+ * Each opens the page it is about.
  */
 class Notifier implements INotifier {
 	public function __construct(
@@ -62,6 +63,26 @@ class Notifier implements INotifier {
 			Notices::REGISTERED => [
 				sprintf('%s registró tu solicitud', $about['name']),
 				sprintf('%s, folio %s. Ya se descontó de tu saldo.', $what, $about['folio']),
+				'mis-solicitudes',
+			],
+			Notices::WITHDRAWN => [
+				sprintf('%s desistió de su solicitud', $about['name']),
+				sprintf('%s. Ya no tienes que decidirla.', $what),
+				'por-decidir',
+			],
+			Notices::CANCELLATION_ASKED => [
+				sprintf('%s pide anular su solicitud', $about['name']),
+				sprintf('%s. Confirma o no la anulación en «Por decidir».', $what),
+				'por-decidir',
+			],
+			Notices::CANCELLATION_NOT_CONFIRMED => [
+				sprintf('%s no confirmó la anulación de tu solicitud', $about['name']),
+				sprintf('%s: «%s»', $what, $about['reason']),
+				'mis-solicitudes',
+			],
+			Notices::CANCELLED => [
+				sprintf('%s registró la anulación de tu solicitud', $about['name']),
+				sprintf('%s: los días vuelven a tu disponible.', $what),
 				'mis-solicitudes',
 			],
 			default => throw new UnknownNotificationException(),

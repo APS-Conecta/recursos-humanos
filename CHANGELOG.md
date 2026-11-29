@@ -48,3 +48,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   «Personal de turno: se cuenta de lunes a viernes», which the Request then cites. API v1: `GET registrations`,
   `POST requests/{id}/registration` and `POST requests/{id}/adjustment`; a Request adds `folio`, `adjustedDays` and
   the person's `shift`, a trail step its `days`, and a Movement the `request` it came from.
+- Withdraw and Cancellation. From the Request sidebar, the person withdraws («Desistir») a Request nobody has decided
+  yet: no Movement, Available frees its days, and the decider is notified. Before an approved or Registered
+  Request's first day, the person asks for its Cancellation («Pedir anulación»); the decider confirms it or not in
+  «Por decidir», not confirming with a required reason the person reads, which leaves the Request as it was. HR
+  registers a confirmed Cancellation from «Por registrar»: the Request is cancelled and, when it was Registered, one
+  «Anulación» Movement gives back the days of each «Uso». The decider hears of the Withdraw and of the asked
+  Cancellation; the person of a Cancellation not confirmed and of a registered one. «Mis solicitudes» filters by
+  Todas · En curso · Registradas · Rechazadas, desistidas o anuladas. API v1: `POST requests/{id}/withdrawal`,
+  `POST requests/{id}/cancellation`, `POST requests/{id}/cancellation/confirmation`,
+  `POST requests/{id}/cancellation/non-confirmation` and `POST requests/{id}/cancellation/registration`; a Request
+  adds its `cancellation`; `GET decisions` adds the asked Cancellations and `GET registrations` the confirmed ones;
+  new states `withdrawn` and `cancelled`, five trail step kinds and the Movement kind `cancellation`.

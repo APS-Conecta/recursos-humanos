@@ -15,23 +15,34 @@
 				<NcIconSvgWrapper :path="mdiFormatListBulleted" />
 			</template>
 		</NcEmptyContent>
-		<ul v-else class="rh-requests">
-			<NcListItem v-for="request in requests"
-				:key="request.id"
-				:name="typeName(request)"
-				:active="request.id === selected"
-				@click.prevent="$emit('open', request)">
-				<template #icon>
-					<NcIconSvgWrapper :path="LEAVE_TYPES[request.leaveType].icon" />
-				</template>
-				<template #subname>
-					{{ rangeText(request) }} · {{ number(request.days) }} {{ daysWord(request.days, request.unit) }}
-				</template>
-				<template #details>
-					<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
-				</template>
-			</NcListItem>
-		</ul>
+		<template v-else>
+			<NcRadioGroup v-model="filter" label="Mostrar" hide-label>
+				<NcRadioGroupButton v-for="option in FILTERS"
+					:key="option.id"
+					:value="option.id"
+					:label="option.name" />
+			</NcRadioGroup>
+			<p v-if="shown.length === 0" class="rh-hint">
+				Ninguna solicitud en «{{ FILTERS.find((option) => option.id === filter).name }}».
+			</p>
+			<ul v-else class="rh-requests">
+				<NcListItem v-for="request in shown"
+					:key="request.id"
+					:name="typeName(request)"
+					:active="request.id === selected"
+					@click.prevent="$emit('open', request)">
+					<template #icon>
+						<NcIconSvgWrapper :path="LEAVE_TYPES[request.leaveType].icon" />
+					</template>
+					<template #subname>
+						{{ rangeText(request) }} · {{ number(request.days) }} {{ daysWord(request.days, request.unit) }}
+					</template>
+					<template #details>
+						<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
+					</template>
+				</NcListItem>
+			</ul>
+		</template>
 	</div>
 </template>
 
@@ -42,16 +53,21 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcRadioGroup from '@nextcloud/vue/components/NcRadioGroup'
+import NcRadioGroupButton from '@nextcloud/vue/components/NcRadioGroupButton'
 import { ocsGet } from './api.js'
 import { daysWord, number } from './days.js'
 import { mdiFormatListBulleted } from './icons.js'
 import { LEAVE_TYPES } from './ledger.js'
-import { STATES, rangeText, typeName } from './requests.js'
+import { FILTERS, STATES, rangeText, typeName } from './requests.js'
 
-/** «Mis solicitudes» (recursos-humanos#6): the person's own Requests, newest first; one opens in its sidebar. */
+/**
+ * «Mis solicitudes» (recursos-humanos#6): the person's own Requests, newest first, filtered by
+ * where they are (recursos-humanos#8); one opens in its sidebar.
+ */
 export default {
 	name: 'MyRequestsPage',
-	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcLoadingIcon, NcNoteCard },
+	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcLoadingIcon, NcNoteCard, NcRadioGroup, NcRadioGroupButton },
 	props: {
 		/** The id of the Request whose sidebar is open. */
 		selected: { type: Number, default: null },
@@ -59,11 +75,19 @@ export default {
 		version: { type: Number, default: 0 },
 	},
 	emits: ['open'],
-	setup: () => ({ LEAVE_TYPES, STATES, daysWord, mdiFormatListBulleted, number, rangeText, typeName }),
+	setup: () => ({ FILTERS, LEAVE_TYPES, STATES, daysWord, mdiFormatListBulleted, number, rangeText, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],
+		/** The FILTERS option shown. */
+		filter: 'all',
 	}),
+	computed: {
+		shown() {
+			const states = FILTERS.find((option) => option.id === this.filter).states
+			return states === null ? this.requests : this.requests.filter((request) => states.includes(request.state))
+		},
+	},
 	watch: {
 		version: 'load',
 	},

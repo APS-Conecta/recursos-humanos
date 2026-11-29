@@ -10,6 +10,7 @@ use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Delegation;
+use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\RegimeLineMapper;
 use OCA\RecursosHumanos\Db\Request;
@@ -36,7 +37,8 @@ use OCP\IUserManager;
 
 /**
  * Requests (recursos-humanos#1, Modules): a person asks for days of a Leave type, its decider
- * approves or rejects it, and HR registers it. Withdrawal and Cancellation (#8) come next.
+ * approves or rejects it, and HR registers it; the person may Withdraw it or ask for its
+ * Cancellation.
  *
  * - **Checks at submission**, the same the preview lists while the form changes: a complete
  *   record under the Estatuto APS on those days; Annual leave only from more than a year of
@@ -55,6 +57,13 @@ use OCP\IUserManager;
  * - **HR changes the days counted for shift staff** before registering, by the establishment
  *   rule in force (ADR 0005), which the Request then cites: always with a reason, recorded in the
  *   trail beside the app's count, and never above Available.
+ * - **Only the person Withdraws, and only before a decision** (#8): no Movement, so Available
+ *   frees its days, and the deciders hear of it.
+ * - **A Cancellation** (#8): only the person asks for it, of an approved or Registered Request
+ *   whose first day is still ahead; from that day, only HR corrects. Its decider confirms it, or
+ *   does not confirm it with a reason the person reads, which leaves the Request as it was. HR
+ *   registers a confirmed one: the Request is Cancelled, and a Registered Request gets back the
+ *   days of each of its use Movements by a cancellation Movement.
  * - **Who reads a Request**: the person, its decider, whoever acted on it, and HR.
  *
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
@@ -103,6 +112,17 @@ class Requests {
 	private const ADJUSTMENT_REASON = 'Escribe el motivo del ajuste: queda en el recorrido de la solicitud.';
 	private const ADJUSTMENT_RANGE = 'Los días van de 0,5 a %s, en días enteros o medios días.';
 	private const ADJUSTMENT_ABOVE = '%d: %s son más que el disponible de la persona: %s.';
+	private const NOT_THEIRS = 'Solo la persona de la solicitud desiste de ella o pide su anulación.';
+	private const NOT_PENDING = 'Solo se desiste de una solicitud que nadie ha decidido; si ya está aprobada, pide su anulación.';
+	private const NOT_CANCELLABLE = 'Solo se pide la anulación de una solicitud aprobada; si nadie la ha decidido, desiste de ella.';
+	private const CANCELLATION_ASKED = 'La anulación de esta solicitud ya está pedida.';
+	private const STARTED = 'Esta solicitud ya empezó: desde su primer día, solo Recursos Humanos la corrige.';
+	private const NO_CANCELLATION = 'No hay una anulación pedida por decidir en esta solicitud.';
+	private const CANCELLATION_REASON = 'Escribe el motivo: la persona lo ve en su solicitud.';
+	private const NOT_CONFIRMED = 'Solo se registra una anulación confirmada por quien decide la solicitud.';
+	private const CANCELLED = 'Esta anulación ya está registrada.';
+	private const CANCELLATION_CONFIRMED = 'Esta solicitud tiene una anulación confirmada: registra la anulación.';
+	private const CANCELLATION = 'Anulación del folio %d: %s, %s.';
 
 	/** @var array<int, RecursosHumanosCount> each Request's count, as read so far */
 	private array $counts = [];
@@ -206,14 +226,17 @@ class Requests {
 	}
 
 	/**
-	 * «Por decidir»: the pending Requests the viewer decides, oldest first, with the Delegation in force.
+	 * «Por decidir»: the pending Requests and the asked Cancellations the viewer decides, oldest
+	 * first, with the Delegation in force.
 	 *
 	 * @return array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation}
 	 */
 	public function toDecide(string $viewer): array {
 		$deciders = [];
 		$mine = [];
-		foreach ($this->requests->inStates([RequestState::Pending->value]) as $request) {
+		$queue = self::oldestFirst($this->requests->inStates([RequestState::Pending->value]),
+			$this->requests->inStates([RequestState::Approved->value, RequestState::Registered->value], CancellationState::Asked->value));
+		foreach ($queue as $request) {
 			$uid = $request->getUid();
 			if (!array_key_exists($uid, $deciders)) {
 				$person = $this->people->byUid($uid);
@@ -249,14 +272,16 @@ class Requests {
 	}
 
 	/**
-	 * «Por registrar»: the approved Requests, oldest first, for HR to register.
+	 * «Por registrar»: the approved Requests and the confirmed Cancellations, oldest first, for HR
+	 * to register.
 	 *
 	 * @return list<RecursosHumanosRequest>
 	 * @throws Forbidden the viewer is not an HR officer
 	 */
 	public function toRegister(string $viewer): array {
 		$this->hr($viewer);
-		return $this->views($this->requests->inStates([RequestState::Approved->value]));
+		return $this->views(self::oldestFirst($this->requests->inStates([RequestState::Approved->value]),
+			$this->requests->inStates([RequestState::Registered->value], CancellationState::Confirmed->value)));
 	}
 
 	/**
@@ -266,7 +291,7 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws Forbidden the viewer is not an HR officer
 	 * @throws DoesNotExistException no such Request
-	 * @throws Refused not approved, or already registered
+	 * @throws Refused not approved, already registered, or its Cancellation is confirmed
 	 */
 	public function register(string $viewer, int $id): array {
 		$this->hr($viewer);
@@ -275,21 +300,17 @@ class Requests {
 			// The row lock makes a registration wait for an adjustment being saved and then take its
 			// days; a second HR officer finds the Request Registered and is refused.
 			$request = $this->requests->lock($id);
+			if ($request?->getCancellation() === CancellationState::Confirmed->value) {
+				throw new Refused(self::CANCELLATION_CONFIRMED);
+			}
 			if ($request === null || $request->getState() !== RequestState::Approved->value
 				|| !$this->requests->move($id, RequestState::Approved->value, RequestState::Registered->value)) {
 				throw new Refused(self::REGISTERED);
 			}
-			$type = LeaveType::from($request->getLeaveType());
 			$request->setFolio($this->requests->nextFolio($request->getId()));
 			$this->requests->update($request);
 			foreach ($this->takes($request) as $line) {
-				$first = max($request->getStartsOn(), $line['year'] . '-01-01');
-				$last = min($request->getEndsOn(), $line['year'] . '-12-31');
-				$use = $this->ledger->movement($request->getUid(), $type, MovementKind::Use, $first, -$line['days'], $this->rules->at($type->rule(), $first),
-					sprintf(self::USE, (int)$request->getFolio(), $type->title(), Spanish::range($first, $last)));
-				$use->setActor($viewer);
-				$use->setRequestId($request->getId());
-				$this->ledger->write($use);
+				$this->writeMovement($request, $viewer, MovementKind::Use, max($request->getStartsOn(), $line['year'] . '-01-01'), -$line['days'], self::USE);
 			}
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, null));
 			return $request;
@@ -364,6 +385,118 @@ class Requests {
 		return $this->one($viewer, $id);
 	}
 
+	/**
+	 * The person Withdraws a Request nobody has decided yet: it leaves no Movement, so Available
+	 * frees its days, and its deciders hear of it.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws DoesNotExistException no such Request, or not the viewer's to read
+	 * @throws Forbidden it is someone else's
+	 * @throws Refused it is decided
+	 */
+	public function withdraw(string $viewer, int $id): array {
+		$request = $this->atomic(function () use ($viewer, $id): Request {
+			$request = $this->theirs($viewer, $id);
+			if ($request->getState() !== RequestState::Pending->value) {
+				throw new Refused(self::NOT_PENDING);
+			}
+			$request->setState(RequestState::Withdrawn->value);
+			$this->requests->update($request);
+			$this->steps->insert($this->step($request, StepKind::Withdrawn, $viewer, null, null, null));
+			return $request;
+		}, $this->db);
+
+		$this->notices->withdrawn($request, $this->accounts->name($viewer), $this->deciders->of($this->person($request)));
+		return $this->one($viewer, $id);
+	}
+
+	/**
+	 * The person asks for the Cancellation of an approved or Registered Request before its first
+	 * day; its deciders hear of it.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws DoesNotExistException no such Request, or not the viewer's to read
+	 * @throws Forbidden it is someone else's
+	 * @throws Refused neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started
+	 */
+	public function askCancellation(string $viewer, int $id): array {
+		$request = $this->atomic(function () use ($viewer, $id): Request {
+			$request = $this->theirs($viewer, $id);
+			if (!in_array($request->getState(), [RequestState::Approved->value, RequestState::Registered->value], true)) {
+				throw new Refused(self::NOT_CANCELLABLE);
+			}
+			if (in_array($request->getCancellation(), [CancellationState::Asked->value, CancellationState::Confirmed->value], true)) {
+				throw new Refused(self::CANCELLATION_ASKED);
+			}
+			if ($request->getStartsOn() <= Day::today($this->time)) {
+				throw new Refused(self::STARTED);
+			}
+			$request->setCancellation(CancellationState::Asked->value);
+			$this->requests->update($request);
+			$this->steps->insert($this->step($request, StepKind::CancellationAsked, $viewer, null, null, null));
+			return $request;
+		}, $this->db);
+
+		$this->notices->cancellationAsked($request, $this->accounts->name($viewer), $this->deciders->of($this->person($request)));
+		return $this->one($viewer, $id);
+	}
+
+	/**
+	 * @return RecursosHumanosRequest
+	 * @throws DoesNotExistException no such Request, or not the viewer's to read
+	 * @throws Forbidden the viewer does not decide it
+	 * @throws Refused no Cancellation is asked, or a Jefatura decides with no Delegation on record
+	 */
+	public function confirmCancellation(string $viewer, int $id): array {
+		return $this->decideCancellation($viewer, $id, StepKind::CancellationConfirmed, null);
+	}
+
+	/**
+	 * @return RecursosHumanosRequest
+	 * @throws DoesNotExistException no such Request, or not the viewer's to read
+	 * @throws Forbidden the viewer does not decide it
+	 * @throws Refused no Cancellation is asked, a Jefatura decides with no Delegation on record, or no reason or a long one
+	 */
+	public function notConfirmCancellation(string $viewer, int $id, string $reason): array {
+		return $this->decideCancellation($viewer, $id, StepKind::CancellationNotConfirmed, $reason);
+	}
+
+	/**
+	 * HR registers a confirmed Cancellation: the Request is Cancelled and, when it was Registered,
+	 * each of its use Movements gets its days back by a cancellation Movement; the person hears
+	 * of it.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws Forbidden the viewer is not an HR officer
+	 * @throws DoesNotExistException no such Request
+	 * @throws Refused its Cancellation is not confirmed, or already registered
+	 */
+	public function registerCancellation(string $viewer, int $id): array {
+		$this->hr($viewer);
+		$request = $this->atomic(function () use ($viewer, $id): Request {
+			$request = $this->requests->lock($id) ?? throw new DoesNotExistException(self::NO_REQUEST);
+			if ($request->getState() === RequestState::Cancelled->value) {
+				throw new Refused(self::CANCELLED);
+			}
+			if ($request->getCancellation() !== CancellationState::Confirmed->value) {
+				throw new Refused(self::NOT_CONFIRMED);
+			}
+			$registered = $request->getState() === RequestState::Registered->value;
+			$request->setState(RequestState::Cancelled->value);
+			$this->requests->update($request);
+			foreach ($registered ? $this->ledger->of($request->getUid()) : [] as $use) {
+				if ($use->getRequestId() === $id && $use->getKind() === MovementKind::Use->value) {
+					$this->writeMovement($request, $viewer, MovementKind::Cancellation, $use->getEffectiveOn(), -$use->getQuantity(), self::CANCELLATION);
+				}
+			}
+			$this->steps->insert($this->step($request, StepKind::CancellationRegistered, $viewer, null, null, null));
+			return $request;
+		}, $this->db);
+
+		$this->notices->cancelled($request, $this->accounts->name($viewer));
+		return $this->one($viewer, $id);
+	}
+
 	/** @return array<string, float> the days of the person's Requests in flight in $year, by Leave type */
 	public function inFlight(string $uid, int $year): array {
 		return $this->inFlightOf($this->requests->of($uid), null)[$year] ?? [];
@@ -372,24 +505,14 @@ class Requests {
 	/** @return RecursosHumanosRequest */
 	private function decide(string $viewer, int $id, StepKind $kind, ?string $reason): array {
 		$request = $this->visible($viewer, $id);
-		$person = $this->people->byUid($request->getUid()) ?? throw new DoesNotExistException(self::NO_REQUEST);
-		$decider = $this->deciders->of($person);
-		if (!$decider->includes($viewer)) {
-			throw new Forbidden(self::NOT_DECIDER);
-		}
+		$decider = $this->decider($viewer, $request);
 		if ($request->getState() !== RequestState::Pending->value) {
 			throw new Refused(self::DECIDED);
 		}
-		$delegation = $decider->capacity === Capacity::Delegation ? ($this->deciders->delegation() ?? throw new Refused(self::NO_DELEGATION)) : null;
+		$delegation = $this->delegation($decider);
 		$cited = $request->cited();
 		if ($kind === StepKind::Rejected) {
-			$reason = trim((string)$reason);
-			if ($reason === '') {
-				throw new Refused(self::REASON);
-			}
-			if (mb_strlen($reason) > self::TEXT_LENGTH) {
-				throw new Refused(self::LONG_REASON);
-			}
+			$reason = self::reason($reason, self::REASON);
 			if ($request->getLeaveType() === LeaveType::AnnualLeave->value) {
 				$rule = $this->rules->at(RuleBook::ANNUAL_LEAVE_REJECTION, Day::today($this->time));
 				if ($rule->value()['rejectable'] !== true) {
@@ -414,6 +537,122 @@ class Requests {
 
 		$this->notices->decided($request, $this->accounts->name($viewer), $kind, $decider->capacity, $reason);
 		return $this->one($viewer, $id);
+	}
+
+	/**
+	 * The decider confirms the asked Cancellation, or does not confirm it with a reason the person
+	 * hears; either way it leaves their «Por decidir».
+	 *
+	 * @return RecursosHumanosRequest
+	 */
+	private function decideCancellation(string $viewer, int $id, StepKind $kind, ?string $reason): array {
+		$request = $this->atomic(function () use ($viewer, $id, $kind, &$reason): Request {
+			$request = $this->requests->lock($id);
+			if ($request === null || !$this->reads($viewer, $request)) {
+				throw new DoesNotExistException(self::NO_REQUEST);
+			}
+			$decider = $this->decider($viewer, $request);
+			if ($request->getCancellation() !== CancellationState::Asked->value) {
+				throw new Refused(self::NO_CANCELLATION);
+			}
+			$delegation = $this->delegation($decider);
+			if ($kind === StepKind::CancellationNotConfirmed) {
+				$reason = self::reason($reason, self::CANCELLATION_REASON);
+			}
+			$request->setCancellation(($kind === StepKind::CancellationConfirmed ? CancellationState::Confirmed : CancellationState::NotConfirmed)->value);
+			$this->requests->update($request);
+			$this->steps->insert($this->step($request, $kind, $viewer, $decider->capacity, $delegation?->getId(), $reason));
+			return $request;
+		}, $this->db);
+
+		$this->notices->cancellationDecided($request, $this->accounts->name($viewer), $kind, $reason);
+		return $this->one($viewer, $id);
+	}
+
+	/**
+	 * Who decides the Request, when the viewer is among them.
+	 *
+	 * @throws DoesNotExistException the person has no record
+	 * @throws Forbidden the viewer does not decide it
+	 */
+	private function decider(string $viewer, Request $request): Decider {
+		$decider = $this->deciders->of($this->person($request));
+		if (!$decider->includes($viewer)) {
+			throw new Forbidden(self::NOT_DECIDER);
+		}
+		return $decider;
+	}
+
+	/**
+	 * The Delegation a Jefatura decides by; null for any other decider.
+	 *
+	 * @throws Refused a Jefatura decides with no Delegation on record
+	 */
+	private function delegation(Decider $decider): ?Delegation {
+		return $decider->capacity === Capacity::Delegation ? ($this->deciders->delegation() ?? throw new Refused(self::NO_DELEGATION)) : null;
+	}
+
+	/** @throws DoesNotExistException the Request's person has no record */
+	private function person(Request $request): Person {
+		return $this->people->byUid($request->getUid()) ?? throw new DoesNotExistException(self::NO_REQUEST);
+	}
+
+	/**
+	 * The Request, its row locked until the transaction ends, when it is the viewer's own.
+	 *
+	 * @throws DoesNotExistException no such Request, or not the viewer's to read
+	 * @throws Forbidden the viewer reads it, but it is someone else's
+	 */
+	private function theirs(string $viewer, int $id): Request {
+		$request = $this->requests->lock($id);
+		if ($request === null || !$this->reads($viewer, $request)) {
+			throw new DoesNotExistException(self::NO_REQUEST);
+		}
+		if ($request->getUid() !== $viewer) {
+			throw new Forbidden(self::NOT_THEIRS);
+		}
+		return $request;
+	}
+
+	/**
+	 * A written reason, trimmed.
+	 *
+	 * @throws Refused none ($missing), or longer than TEXT_LENGTH
+	 */
+	private static function reason(?string $reason, string $missing): string {
+		$reason = trim((string)$reason);
+		if ($reason === '') {
+			throw new Refused($missing);
+		}
+		if (mb_strlen($reason) > self::TEXT_LENGTH) {
+			throw new Refused(self::LONG_REASON);
+		}
+		return $reason;
+	}
+
+	/**
+	 * Writes a Movement of the Request's on $first, the first day of its range in one year, by the
+	 * Rule version in force that day, labelled by its folio and that year's part of the range.
+	 */
+	private function writeMovement(Request $request, string $viewer, MovementKind $kind, string $first, float $quantity, string $label): void {
+		$type = LeaveType::from($request->getLeaveType());
+		$last = min($request->getEndsOn(), Day::year($first) . '-12-31');
+		$movement = $this->ledger->movement($request->getUid(), $type, $kind, $first, $quantity, $this->rules->at($type->rule(), $first),
+			sprintf($label, (int)$request->getFolio(), $type->title(), Spanish::range($first, $last)));
+		$movement->setActor($viewer);
+		$movement->setRequestId($request->getId());
+		$this->ledger->write($movement);
+	}
+
+	/**
+	 * @param list<Request> $some
+	 * @param list<Request> $others
+	 * @return list<Request> both lists in one, oldest first
+	 */
+	private static function oldestFirst(array $some, array $others): array {
+		$all = array_merge($some, $others);
+		usort($all, static fn (Request $a, Request $b): int => $a->getId() <=> $b->getId());
+		return $all;
 	}
 
 	/**
@@ -643,7 +882,9 @@ class Requests {
 			'state' => $state->value,
 			'folio' => $request->getFolio(),
 			'comment' => $request->getComment(),
-			'decider' => $state === RequestState::Pending && $person !== null ? $this->deciders->view($this->deciders->of($person)) : null,
+			'cancellation' => $request->getCancellation(),
+			'decider' => ($state === RequestState::Pending || $request->getCancellation() === CancellationState::Asked->value) && $person !== null
+				? $this->deciders->view($this->deciders->of($person)) : null,
 			'available' => $state->inFlight() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [],
 			'ruleVersions' => $cited,
 			'trail' => array_map(fn (RequestStep $step): array => $this->stepView($step, $delegations), $trail),

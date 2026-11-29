@@ -32,7 +32,8 @@
 								{{ cargoLine(request.person.cargos) }}
 							</div>
 						</div>
-						<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
+						<NcChip v-if="request.cancellation === 'asked'" :text="CANCELLATIONS.asked.name" :variant="CANCELLATIONS.asked.variant" no-close />
+						<NcChip v-else :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
 					</div>
 					<dl class="rh-record">
 						<dt>Tipo de permiso</dt>
@@ -46,13 +47,15 @@
 								No se cuentan: {{ runs(request.skipped.map((day) => day.date)) }}
 							</div>
 						</dd>
-						<dt>Disponible</dt>
-						<dd class="rh-number">
-							<div v-for="line in afterwards(request)" :key="line.year">
-								{{ line.year }}: {{ number(line.before) }} → <span :class="{ 'rh-error': line.after < 0 }">{{ number(line.after) }}</span>
-							</div>
-							<span class="rh-hint">El saldo menos sus otras solicitudes en curso.</span>
-						</dd>
+						<template v-if="request.cancellation !== 'asked'">
+							<dt>Disponible</dt>
+							<dd class="rh-number">
+								<div v-for="line in afterwards(request)" :key="line.year">
+									{{ line.year }}: {{ number(line.before) }} → <span :class="{ 'rh-error': line.after < 0 }">{{ number(line.after) }}</span>
+								</div>
+								<span class="rh-hint">El saldo menos sus otras solicitudes en curso.</span>
+							</dd>
+						</template>
 						<template v-if="request.comment">
 							<dt>Comentario</dt>
 							<dd>«{{ request.comment }}»</dd>
@@ -60,7 +63,13 @@
 						<dt>Pedida</dt>
 						<dd>{{ stamp(request.trail[0].at) }}</dd>
 					</dl>
-					<div v-if="rejecting === request.id" class="rh-form">
+					<div v-if="rejecting === request.id && request.cancellation === 'asked'" class="rh-form">
+						<NcTextArea v-model="reason"
+							label="Motivo (obligatorio)"
+							placeholder="Por ejemplo: esa semana ya está cubierta con tu reemplazo."
+							:helper-text="`${request.person.name} lo ve en su solicitud, que sigue como estaba.`" />
+					</div>
+					<div v-else-if="rejecting === request.id" class="rh-form">
 						<NcTextArea v-model="reason"
 							label="Motivo del rechazo (obligatorio)"
 							placeholder="Por ejemplo: ese día el vacunatorio queda sin personal. ¿Puedes pedir otra fecha?"
@@ -69,7 +78,26 @@
 					<p v-if="errors[request.id]" class="rh-error">
 						{{ errors[request.id] }}
 					</p>
-					<div class="rh-card__foot">
+					<div v-if="request.cancellation === 'asked'" class="rh-card__foot">
+						<span class="rh-hint">Pide anular una solicitud {{ STATES[request.state].name.toLowerCase() }}. Decides {{ CAPACITIES[request.decider?.capacity] ?? '' }}. Si la confirmas, Recursos Humanos registra la anulación: recién ahí vuelven sus días.</span>
+						<template v-if="rejecting === request.id">
+							<NcButton variant="tertiary" @click="rejecting = null">
+								Volver
+							</NcButton>
+							<NcButton variant="primary" :disabled="busy" @click="notConfirm(request)">
+								No confirmar anulación
+							</NcButton>
+						</template>
+						<template v-else>
+							<NcButton variant="secondary" :disabled="busy" @click="startRejecting(request)">
+								No confirmar
+							</NcButton>
+							<NcButton variant="primary" :disabled="busy" @click="confirm(request)">
+								Confirmar anulación
+							</NcButton>
+						</template>
+					</div>
+					<div v-else class="rh-card__foot">
 						<span class="rh-hint">Decides {{ CAPACITIES[request.decider?.capacity] ?? '' }}. Si la apruebas, pasa a Recursos Humanos: el saldo cambia recién cuando la registra.</span>
 						<template v-if="rejecting === request.id">
 							<NcButton variant="tertiary" @click="rejecting = null">
@@ -106,23 +134,24 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { daysWord, number, runs } from './days.js'
 import { mdiAccountCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CAPACITIES, STATES, afterwards, delegationText, rangeText, typeName } from './requests.js'
+import { CANCELLATIONS, CAPACITIES, STATES, afterwards, delegationText, rangeText, typeName } from './requests.js'
 
 /**
  * «Por decidir» (recursos-humanos#6): the pending Requests the viewer decides, oldest first, each
  * with the person's Available before and after it. Approving is one click; rejecting needs a
- * written reason the person reads.
+ * written reason the person reads. The asked Cancellations wait here too (recursos-humanos#8):
+ * confirming is one click; not confirming needs a written reason.
  */
 export default {
 	name: 'DecisionsPage',
 	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea },
 	emits: ['decided'],
-	setup: () => ({ CAPACITIES, STATES, afterwards, cargoLine, daysWord, mdiAccountCheckOutline, number, rangeText, runs, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, CAPACITIES, STATES, afterwards, cargoLine, daysWord, mdiAccountCheckOutline, number, rangeText, runs, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],
 		delegation: null,
-		/** The Request whose rejection is being written, and its reason. */
+		/** The Request whose rejection or Cancellation not confirmed is being written, and its reason. */
 		rejecting: null,
 		reason: '',
 		/** Each Request's last refusal, by id. */
@@ -166,6 +195,12 @@ export default {
 		},
 		async reject(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/rejection`, { reason: this.reason }))
+		},
+		async confirm(request) {
+			await this.decide(request, () => ocsPost(`requests/${request.id}/cancellation/confirmation`))
+		},
+		async notConfirm(request) {
+			await this.decide(request, () => ocsPost(`requests/${request.id}/cancellation/non-confirmation`, { reason: this.reason }))
 		},
 		async decide(request, call) {
 			this.busy = true

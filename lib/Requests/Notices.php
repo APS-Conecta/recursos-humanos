@@ -16,9 +16,10 @@ use OCP\Notification\INotification;
 
 /**
  * The Nextcloud notifications a Request sends (recursos-humanos#1, Nextcloud integration; stories
- * 18, 39): its deciders hear of the ask, the person of the decision and of the registration.
- * Each carries what the Notifier writes in Spanish, and a decision clears the ask from every
- * decider's list.
+ * 18, 39): its deciders hear of the ask, the Withdraw and the asked Cancellation; the person of
+ * the decision, the registration, a Cancellation not confirmed and a Registered one. Each
+ * carries what the Notifier writes in Spanish; a decision or a Withdraw clears the ask from
+ * every decider's list, and a decided Cancellation clears its ask.
  */
 class Notices {
 	public const OBJECT = 'request';
@@ -26,6 +27,10 @@ class Notices {
 	public const APPROVED = 'approved';
 	public const REJECTED = 'rejected';
 	public const REGISTERED = 'registered';
+	public const WITHDRAWN = 'withdrawn';
+	public const CANCELLATION_ASKED = 'cancellationAsked';
+	public const CANCELLATION_NOT_CONFIRMED = 'cancellationNotConfirmed';
+	public const CANCELLED = 'cancelled';
 
 	public function __construct(
 		private IManager $notifications,
@@ -42,10 +47,7 @@ class Notices {
 
 	/** The ask leaves every decider's list, and the person hears the decision. */
 	public function decided(Request $request, string $name, StepKind $kind, Capacity $capacity, ?string $reason): void {
-		$ask = $this->notifications->createNotification();
-		$ask->setApp(Application::APP_ID)->setObject(self::OBJECT, (string)$request->getId())->setSubject(self::ASKED);
-		$this->notifications->markProcessed($ask);
-
+		$this->processed($request, self::ASKED);
 		$this->notifications->notify($this->notification($request, $request->getUid(), $kind === StepKind::Approved ? self::APPROVED : self::REJECTED,
 			['name' => $name, 'capacity' => $capacity->value, 'reason' => $reason]));
 	}
@@ -53,6 +55,41 @@ class Notices {
 	/** The person hears that HR registered the Request, and its folio. */
 	public function registered(Request $request, string $name): void {
 		$this->notifications->notify($this->notification($request, $request->getUid(), self::REGISTERED, ['name' => $name, 'folio' => (string)$request->getFolio()]));
+	}
+
+	/** The ask leaves every decider's list, and each of them hears that $name withdrew it. */
+	public function withdrawn(Request $request, string $name, Decider $decider): void {
+		$this->processed($request, self::ASKED);
+		foreach ($decider->uids as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::WITHDRAWN, ['name' => $name]));
+		}
+	}
+
+	/** Each of the deciders hears that $name asks for the Cancellation. */
+	public function cancellationAsked(Request $request, string $name, Decider $decider): void {
+		foreach ($decider->uids as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::CANCELLATION_ASKED, ['name' => $name]));
+		}
+	}
+
+	/** The asked Cancellation leaves every decider's list; the person hears when it is not confirmed, and why. */
+	public function cancellationDecided(Request $request, string $name, StepKind $kind, ?string $reason): void {
+		$this->processed($request, self::CANCELLATION_ASKED);
+		if ($kind === StepKind::CancellationNotConfirmed) {
+			$this->notifications->notify($this->notification($request, $request->getUid(), self::CANCELLATION_NOT_CONFIRMED, ['name' => $name, 'reason' => $reason]));
+		}
+	}
+
+	/** The person hears that HR registered the Cancellation. */
+	public function cancelled(Request $request, string $name): void {
+		$this->notifications->notify($this->notification($request, $request->getUid(), self::CANCELLED, ['name' => $name]));
+	}
+
+	/** Everyone's notifications of $subject about the Request leave their lists. */
+	private function processed(Request $request, string $subject): void {
+		$notification = $this->notifications->createNotification();
+		$notification->setApp(Application::APP_ID)->setObject(self::OBJECT, (string)$request->getId())->setSubject($subject);
+		$this->notifications->markProcessed($notification);
 	}
 
 	/** @param array<string, string|null> $about */
