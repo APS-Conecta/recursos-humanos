@@ -270,13 +270,16 @@ class Requests {
 	 */
 	public function register(string $viewer, int $id): array {
 		$this->hr($viewer);
-		$request = $this->approved($id, self::NOT_APPROVED);
-		$type = LeaveType::from($request->getLeaveType());
-		$this->atomic(function () use ($request, $type, $viewer): void {
-			// Another HR officer may have got there first, or an adjustment is being saved.
-			if (!$this->requests->move($request->getId(), RequestState::Approved->value, RequestState::Registered->value)) {
+		$this->approved($id, self::NOT_APPROVED);
+		$request = $this->atomic(function () use ($id, $viewer): Request {
+			// The row lock makes a registration wait for an adjustment being saved and then take its
+			// days; a second HR officer finds the Request Registered and is refused.
+			$request = $this->requests->lock($id);
+			if ($request === null || $request->getState() !== RequestState::Approved->value
+				|| !$this->requests->move($id, RequestState::Approved->value, RequestState::Registered->value)) {
 				throw new Refused(self::REGISTERED);
 			}
+			$type = LeaveType::from($request->getLeaveType());
 			$request->setFolio($this->requests->nextFolio($request->getId()));
 			$this->requests->update($request);
 			foreach ($this->takes($request) as $line) {
@@ -289,6 +292,7 @@ class Requests {
 				$this->ledger->write($use);
 			}
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, null));
+			return $request;
 		}, $this->db);
 
 		$this->notices->registered($request, $this->accounts->name($viewer));
