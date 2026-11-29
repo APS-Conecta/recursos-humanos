@@ -192,7 +192,7 @@
 				<ol v-if="person.movements.length > 0" class="rh-ledger">
 					<li v-for="movement in person.movements" :key="movement.id" class="rh-ledger__row">
 						<span class="rh-hint rh-number">{{ longDay(movement.date) }}</span>
-						<span><strong>{{ MOVEMENT_KINDS[movement.kind] }}</strong> · {{ LEAVE_TYPES[movement.leaveType].name }} {{ movement.period }}</span>
+						<span><strong>{{ MOVEMENT_KINDS[movement.kind] }}</strong> · {{ movement.leaveTypeTitle }} {{ movement.period }}</span>
 						<span class="rh-ledger__quantity rh-number">{{ signed(movement.quantity) }}</span>
 						<span class="rh-ledger__why rh-hint">
 							{{ author(movement) }} · {{ movement.reason }}
@@ -233,7 +233,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
-import { LEAVE_TYPES, MOVEMENT_KINDS, author } from './ledger.js'
+import { MOVEMENT_KINDS, author, typeRank } from './ledger.js'
 import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
 
 const TITLES = { complete: 'Completar ficha', administrativeDays: 'Completar ficha', regime: 'Cambiar régimen' }
@@ -255,7 +255,6 @@ export default {
 	},
 	emits: ['close', 'saved'],
 	setup: () => ({
-		LEAVE_TYPES,
 		MOVEMENT_KINDS,
 		REGIMES,
 		regimes: Object.entries(REGIMES).map(([id, label]) => ({ id, label })),
@@ -297,11 +296,10 @@ export default {
 			const totals = {}
 			for (const movement of this.person.movements) {
 				const key = `${movement.period}/${movement.leaveType}`
-				totals[key] ??= { key, period: movement.period, name: LEAVE_TYPES[movement.leaveType].name.toLowerCase(), balance: 0 }
+				totals[key] ??= { key, period: movement.period, leaveType: movement.leaveType, name: movement.leaveTypeTitle.toLowerCase(), balance: 0 }
 				totals[key].balance += movement.quantity
 			}
-			const order = Object.keys(LEAVE_TYPES)
-			return Object.values(totals).sort((a, b) => b.period - a.period || order.indexOf(a.key.split('/')[1]) - order.indexOf(b.key.split('/')[1]))
+			return Object.values(totals).sort((a, b) => b.period - a.period || typeRank(a.leaveType) - typeRank(b.leaveType))
 		},
 		jefaturas() {
 			return this.people.filter((person) => person.uid !== this.entry.uid).map(({ uid, name }) => ({ uid, name }))

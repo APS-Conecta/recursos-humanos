@@ -14,6 +14,7 @@ use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\Requests\Deciders;
 use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\ResponseDefinitions;
+use OCA\RecursosHumanos\RuleBook\LocalLeaveTypes;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\WorkingDays\WorkingDays;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -38,6 +39,7 @@ use OCP\IRequest;
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosLocalLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPreview from ResponseDefinitions
@@ -58,6 +60,7 @@ class ApiController extends OCSController {
 		private People $people,
 		private WorkingDays $workingDays,
 		private RuleBook $rules,
+		private LocalLeaveTypes $localLeaveTypes,
 		private Requests $requests,
 		private Deciders $deciders,
 		private ?string $userId,
@@ -226,30 +229,31 @@ class ApiController extends OCSController {
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another
 	 * @param 'habiles'|'corridos'|null $unit días hábiles skip Saturdays, Sundays and Public holidays; días corridos count every day. Required without a Leave type; with one, it must be that type's
-	 * @param 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth'|null $leaveType The Leave type asked for, which sets the unit
+	 * @param string|null $leaveType The Leave type asked for, which sets the unit: a Legal leave type's value, or a Local leave type's `local-` id
 	 * @param 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null $relationship Who died, required for a bereavement and refused for any other type
 	 * @param string|null $rut The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller
+	 * @param float|null $hours The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type
 	 * @return DataResponse<Http::STATUS_OK, RecursosHumanosPreview, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The count, its last day and its unit, with the reasons a send would be refused (none: it may be sent) and the warnings, which never refuse
 	 * 404: The RUT is nobody the caller may enter a Request for
-	 * 422: A date, the unit, the Leave type or the relationship is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
+	 * 422: A date, the unit, the Leave type, the relationship or the hours is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own nor an hour-based type's first, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/preview')]
-	public function previewRequest(string $from, string $to = '', ?string $unit = null, ?string $leaveType = null, ?string $relationship = null, ?string $rut = null): DataResponse {
-		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType, $relationship, $rut));
+	public function previewRequest(string $from, string $to = '', ?string $unit = null, ?string $leaveType = null, ?string $relationship = null, ?string $rut = null, ?float $hours = null): DataResponse {
+		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType, $relationship, $rut, $hours));
 	}
 
 	/**
-	 * «Nueva solicitud»'s type picker: every Legal leave type, whether it keeps a Balance, its unit
-	 * and, for a fixed-length one, its days, by the Rule versions in force today; a bereavement's
-	 * per relationship
+	 * «Nueva solicitud»'s type picker: every Legal leave type, then every Local leave type, whether
+	 * it keeps a Balance, its unit, its measure, whether it needs approval and, for a fixed-length
+	 * one, its days, by the Rule versions in force today; a bereavement's per relationship
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{leaveTypes: list<RecursosHumanosLeaveType>}, array{}>
 	 *
-	 * 200: The Legal leave types
+	 * 200: The Leave types
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
@@ -297,23 +301,24 @@ class ApiController extends OCSController {
 	 * another Request in flight, it is above Available in one of its years, or unpaid leave goes
 	 * above the year's days
 	 *
-	 * @param 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth' $leaveType The Leave type
+	 * @param string $leaveType The Leave type: a Legal leave type's value, or a Local leave type's `local-` id
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another
 	 * @param string $comment For the decider, up to 1000 characters
 	 * @param 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null $relationship Who died, required for a bereavement and refused for any other type
 	 * @param string|null $rut The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller
+	 * @param float|null $hours The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type
 	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 201: The pending Request
+	 * 201: The pending Request, or the approved one of a Leave type that needs no approval
 	 * 404: The RUT is nobody the caller may enter a Request for
 	 * 422: A field is missing or wrong, or a check refuses it, with every reason
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests')]
-	public function askRequest(string $leaveType, string $from, string $to = '', string $comment = '', ?string $relationship = null, ?string $rut = null): DataResponse {
-		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment, $relationship, $rut)],
+	public function askRequest(string $leaveType, string $from, string $to = '', string $comment = '', ?string $relationship = null, ?string $rut = null, ?float $hours = null): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment, $relationship, $rut, $hours)],
 			Http::STATUS_CREATED);
 	}
 
@@ -578,6 +583,68 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/settings/delegation')]
 	public function recordDelegation(string $number, string $date): DataResponse {
 		return $this->answer(fn (): array => ['delegation' => $this->deciders->delegationView($this->deciders->record((string)$this->userId, $number, $date))],
+			Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Ajustes › Permisos locales»: every Local leave type, its terms, its days or hours per year
+	 * in force today and its dated versions
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{localLeaveTypes: list<RecursosHumanosLocalLeaveType>}, array{}>
+	 *
+	 * 200: The Local leave types, oldest first
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/local-leave-types')]
+	public function localLeaveTypes(): DataResponse {
+		return new DataResponse(['localLeaveTypes' => $this->localLeaveTypes->all()]);
+	}
+
+	/**
+	 * «Agregar permiso local»: an HR officer adds a Local leave type, in force from today; the
+	 * staff under the Estatuto APS get this year's days or hours by a grant Movement at once
+	 *
+	 * @param string $name How a person reads it, up to 100 characters, unlike any other Leave type's
+	 * @param 'days'|'hours' $measure Whether it counts days or hours
+	 * @param 'habiles'|'corridos' $unit The days it may take: días hábiles or días corridos
+	 * @param float $perYear Its days per year, from 0.5 to 366 in half days, or its hours, from 0.5 to 8784 in half hours
+	 * @param bool $halfDays Whether a day may be taken by halves; never for one in hours
+	 * @param bool $lapses Whether what is left lapses at Year close
+	 * @param bool $needsApproval Whether its Requests go to a decider; without, they go straight to «Por registrar»
+	 * @return DataResponse<Http::STATUS_CREATED, array{localLeaveType: RecursosHumanosLocalLeaveType}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Local leave type
+	 * 403: The caller is not an HR officer
+	 * 422: A field is missing or out of range, or another Leave type has the name
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/local-leave-types')]
+	public function addLocalLeaveType(string $name, string $measure, string $unit, float $perYear, bool $halfDays = false, bool $lapses = false, bool $needsApproval = true): DataResponse {
+		return $this->answer(fn (): array => ['localLeaveType' => $this->localLeaveTypes->add((string)$this->userId, $name, $measure, $unit, $perYear, $halfDays, $lapses, $needsApproval)],
+			Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Cambiar días por año»: an HR officer changes a Local leave type's days or hours per year by
+	 * a new dated version, which Normativa lists; what was already granted and counted keeps its version
+	 *
+	 * @param string $id The Local leave type's id, `local-` and a number
+	 * @param float $perYear Its days per year, from 0.5 to 366 in half days, or its hours, from 0.5 to 8784 in half hours
+	 * @param string $from The day the version takes effect («vigente desde»), YYYY-MM-DD: today or later, and after its newest version's
+	 * @return DataResponse<Http::STATUS_CREATED, array{localLeaveType: RecursosHumanosLocalLeaveType}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Local leave type with its new version
+	 * 403: The caller is not an HR officer
+	 * 404: No Local leave type has that id
+	 * 422: The day is not today or later, nor after the newest version's, or the days or hours are out of range
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/local-leave-types/{id}/versions', requirements: ['id' => 'local-\d+'])]
+	public function changeLocalLeaveType(string $id, float $perYear, string $from): DataResponse {
+		return $this->answer(fn (): array => ['localLeaveType' => $this->localLeaveTypes->change((string)$this->userId, $id, $perYear, $from)],
 			Http::STATUS_CREATED);
 	}
 

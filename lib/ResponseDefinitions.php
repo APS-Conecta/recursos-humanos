@@ -7,7 +7,9 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos;
 
 /**
- * The shapes the OCS API answers with, for openapi.json.
+ * The shapes the OCS API answers with, for openapi.json. A `leaveType` is a Legal leave type's
+ * value or a Local leave type's `local-` id; a quantity (`days`, `balance`, `quantity`) is in its
+ * Leave type's `measure`, days or hours.
  *
  * @psalm-type RecursosHumanosAccount = array{
  *     uid: string,
@@ -52,7 +54,8 @@ namespace OCA\RecursosHumanos;
  *
  * @psalm-type RecursosHumanosMovement = array{
  *     id: int,
- *     leaveType: 'annualLeave'|'administrativeDay'|'training',
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
  *     period: int,
  *     date: string,
  *     kind: 'grant'|'serviceRise'|'use'|'cancellation',
@@ -64,7 +67,9 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosBalance = array{
- *     leaveType: 'annualLeave'|'administrativeDay'|'training',
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     measure: 'days'|'hours',
  *     unit: 'habiles'|'corridos',
  *     balance: float,
  *     granted: float,
@@ -135,12 +140,25 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosLeaveType = array{
- *     id: 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth',
+ *     id: string,
  *     title: string,
  *     balance: bool,
  *     unit: 'habiles'|'corridos'|null,
  *     days: ?float,
  *     relationships: list<array{id: 'child'|'spouse'|'childInGestation'|'parentOrSibling', title: string, unit: 'habiles'|'corridos', days: ?float}>,
+ *     measure: 'days'|'hours',
+ *     needsApproval: bool,
+ * }
+ * @psalm-type RecursosHumanosLocalLeaveType = array{
+ *     id: string,
+ *     name: string,
+ *     measure: 'days'|'hours',
+ *     unit: 'habiles'|'corridos',
+ *     perYear: float,
+ *     halfDays: bool,
+ *     lapses: bool,
+ *     needsApproval: bool,
+ *     versions: list<array{version: int, perYear: float, from: string}>,
  * }
  *
  * @psalm-type RecursosHumanosDelegation = array{
@@ -163,11 +181,13 @@ namespace OCA\RecursosHumanos;
  * @psalm-type RecursosHumanosRequest = array{
  *     id: int,
  *     person: array{uid: string, name: string, rut: string, cargos: list<string>, shift: bool},
- *     leaveType: 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth',
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
  *     relationship: 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null,
  *     from: string,
  *     to: string,
  *     unit: 'habiles'|'corridos',
+ *     measure: 'days'|'hours',
  *     days: float,
  *     adjustedDays: ?float,
  *     years: list<RecursosHumanosYearCount>,

@@ -32,10 +32,10 @@
 					:active="request.id === selected"
 					@click.prevent="$emit('open', request)">
 					<template #icon>
-						<NcIconSvgWrapper :path="LEAVE_TYPES[request.leaveType].icon" />
+						<NcIconSvgWrapper :path="typeIcon(request.leaveType)" />
 					</template>
 					<template #subname>
-						{{ rangeText(request) }} · {{ number(request.days) }} {{ daysWord(request.days, request.unit) }}
+						{{ rangeText(request) }} · {{ number(request.days) }} {{ quantityWord(request.days, request.unit, request.measure) }}
 					</template>
 					<template #details>
 						<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
@@ -57,9 +57,9 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcRadioGroup from '@nextcloud/vue/components/NcRadioGroup'
 import NcRadioGroupButton from '@nextcloud/vue/components/NcRadioGroupButton'
 import { ocsGet } from './api.js'
-import { daysWord, number } from './days.js'
+import { number, quantityWord } from './days.js'
 import { mdiFormatListBulleted } from './icons.js'
-import { LEAVE_TYPES } from './ledger.js'
+import { typeIcon } from './ledger.js'
 import { FILTERS, LATE, STATES, rangeText, typeName } from './requests.js'
 
 /**
@@ -76,7 +76,7 @@ export default {
 		version: { type: Number, default: 0 },
 	},
 	emits: ['open'],
-	setup: () => ({ FILTERS, LATE, LEAVE_TYPES, STATES, daysWord, mdiFormatListBulleted, number, rangeText, typeName }),
+	setup: () => ({ FILTERS, LATE, STATES, mdiFormatListBulleted, number, quantityWord, rangeText, typeIcon, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],

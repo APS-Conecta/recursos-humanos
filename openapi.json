@@ -66,6 +66,8 @@
                 "type": "object",
                 "required": [
                     "leaveType",
+                    "leaveTypeTitle",
+                    "measure",
                     "unit",
                     "balance",
                     "granted",
@@ -73,11 +75,16 @@
                 ],
                 "properties": {
                     "leaveType": {
+                        "type": "string"
+                    },
+                    "leaveTypeTitle": {
+                        "type": "string"
+                    },
+                    "measure": {
                         "type": "string",
                         "enum": [
-                            "annualLeave",
-                            "administrativeDay",
-                            "training"
+                            "days",
+                            "hours"
                         ]
                     },
                     "unit": {
@@ -266,20 +273,13 @@
                     "balance",
                     "unit",
                     "days",
-                    "relationships"
+                    "relationships",
+                    "measure",
+                    "needsApproval"
                 ],
                 "properties": {
                     "id": {
-                        "type": "string",
-                        "enum": [
-                            "annualLeave",
-                            "administrativeDay",
-                            "training",
-                            "unpaidLeave",
-                            "marriage",
-                            "bereavement",
-                            "birth"
-                        ]
+                        "type": "string"
                     },
                     "title": {
                         "type": "string"
@@ -337,6 +337,89 @@
                                 }
                             }
                         }
+                    },
+                    "measure": {
+                        "type": "string",
+                        "enum": [
+                            "days",
+                            "hours"
+                        ]
+                    },
+                    "needsApproval": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "LocalLeaveType": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "measure",
+                    "unit",
+                    "perYear",
+                    "halfDays",
+                    "lapses",
+                    "needsApproval",
+                    "versions"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "measure": {
+                        "type": "string",
+                        "enum": [
+                            "days",
+                            "hours"
+                        ]
+                    },
+                    "unit": {
+                        "type": "string",
+                        "enum": [
+                            "habiles",
+                            "corridos"
+                        ]
+                    },
+                    "perYear": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "halfDays": {
+                        "type": "boolean"
+                    },
+                    "lapses": {
+                        "type": "boolean"
+                    },
+                    "needsApproval": {
+                        "type": "boolean"
+                    },
+                    "versions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "version",
+                                "perYear",
+                                "from"
+                            ],
+                            "properties": {
+                                "version": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                },
+                                "perYear": {
+                                    "type": "number",
+                                    "format": "double"
+                                },
+                                "from": {
+                                    "type": "string"
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -345,6 +428,7 @@
                 "required": [
                     "id",
                     "leaveType",
+                    "leaveTypeTitle",
                     "period",
                     "date",
                     "kind",
@@ -360,12 +444,10 @@
                         "format": "int64"
                     },
                     "leaveType": {
-                        "type": "string",
-                        "enum": [
-                            "annualLeave",
-                            "administrativeDay",
-                            "training"
-                        ]
+                        "type": "string"
+                    },
+                    "leaveTypeTitle": {
+                        "type": "string"
                     },
                     "period": {
                         "type": "integer",
@@ -637,10 +719,12 @@
                     "id",
                     "person",
                     "leaveType",
+                    "leaveTypeTitle",
                     "relationship",
                     "from",
                     "to",
                     "unit",
+                    "measure",
                     "days",
                     "adjustedDays",
                     "years",
@@ -693,16 +777,10 @@
                         }
                     },
                     "leaveType": {
-                        "type": "string",
-                        "enum": [
-                            "annualLeave",
-                            "administrativeDay",
-                            "training",
-                            "unpaidLeave",
-                            "marriage",
-                            "bereavement",
-                            "birth"
-                        ]
+                        "type": "string"
+                    },
+                    "leaveTypeTitle": {
+                        "type": "string"
                     },
                     "relationship": {
                         "type": "string",
@@ -725,6 +803,13 @@
                         "enum": [
                             "habiles",
                             "corridos"
+                        ]
+                    },
+                    "measure": {
+                        "type": "string",
+                        "enum": [
+                            "days",
+                            "hours"
                         ]
                     },
                     "days": {
@@ -2451,20 +2536,11 @@
                     {
                         "name": "leaveType",
                         "in": "query",
-                        "description": "The Leave type asked for, which sets the unit",
+                        "description": "The Leave type asked for, which sets the unit: a Legal leave type's value, or a Local leave type's `local-` id",
                         "schema": {
                             "type": "string",
                             "nullable": true,
-                            "default": null,
-                            "enum": [
-                                "annualLeave",
-                                "administrativeDay",
-                                "training",
-                                "unpaidLeave",
-                                "marriage",
-                                "bereavement",
-                                "birth"
-                            ]
+                            "default": null
                         }
                     },
                     {
@@ -2489,6 +2565,17 @@
                         "description": "The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller",
                         "schema": {
                             "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "hours",
+                        "in": "query",
+                        "description": "The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type",
+                        "schema": {
+                            "type": "number",
+                            "format": "double",
                             "nullable": true,
                             "default": null
                         }
@@ -2574,7 +2661,7 @@
                         }
                     },
                     "422": {
-                        "description": "A date, the unit, the Leave type or the relationship is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years",
+                        "description": "A date, the unit, the Leave type, the relationship or the hours is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own nor an hour-based type's first, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2645,7 +2732,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/leave-types": {
             "get": {
                 "operationId": "api-leave-types",
-                "summary": "«Nueva solicitud»'s type picker: every Legal leave type, whether it keeps a Balance, its unit and, for a fixed-length one, its days, by the Rule versions in force today; a bereavement's per relationship",
+                "summary": "«Nueva solicitud»'s type picker: every Legal leave type, then every Local leave type, whether it keeps a Balance, its unit, its measure, whether it needs approval and, for a fixed-length one, its days, by the Rule versions in force today; a bereavement's per relationship",
                 "tags": [
                     "api"
                 ],
@@ -2671,7 +2758,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The Legal leave types",
+                        "description": "The Leave types",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2984,16 +3071,7 @@
                                 "properties": {
                                     "leaveType": {
                                         "type": "string",
-                                        "enum": [
-                                            "annualLeave",
-                                            "administrativeDay",
-                                            "training",
-                                            "unpaidLeave",
-                                            "marriage",
-                                            "bereavement",
-                                            "birth"
-                                        ],
-                                        "description": "The Leave type"
+                                        "description": "The Leave type: a Legal leave type's value, or a Local leave type's `local-` id"
                                     },
                                     "from": {
                                         "type": "string",
@@ -3026,6 +3104,13 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller"
+                                    },
+                                    "hours": {
+                                        "type": "number",
+                                        "format": "double",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type"
                                     }
                                 }
                             }
@@ -3046,7 +3131,7 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "The pending Request",
+                        "description": "The pending Request, or the approved one of a Leave type that needs no approval",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5864,6 +5949,581 @@
                     },
                     "422": {
                         "description": "The number is missing or too long, or the date is not a day up to today",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/local-leave-types": {
+            "get": {
+                "operationId": "api-local-leave-types",
+                "summary": "«Ajustes › Permisos locales»: every Local leave type, its terms, its days or hours per year in force today and its dated versions",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The Local leave types, oldest first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "localLeaveTypes"
+                                                    ],
+                                                    "properties": {
+                                                        "localLeaveTypes": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/LocalLeaveType"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "api-add-local-leave-type",
+                "summary": "«Agregar permiso local»: an HR officer adds a Local leave type, in force from today; the staff under the Estatuto APS get this year's days or hours by a grant Movement at once",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "name",
+                                    "measure",
+                                    "unit",
+                                    "perYear"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "description": "How a person reads it, up to 100 characters, unlike any other Leave type's"
+                                    },
+                                    "measure": {
+                                        "type": "string",
+                                        "enum": [
+                                            "days",
+                                            "hours"
+                                        ],
+                                        "description": "Whether it counts days or hours"
+                                    },
+                                    "unit": {
+                                        "type": "string",
+                                        "enum": [
+                                            "habiles",
+                                            "corridos"
+                                        ],
+                                        "description": "The days it may take: días hábiles or días corridos"
+                                    },
+                                    "perYear": {
+                                        "type": "number",
+                                        "format": "double",
+                                        "description": "Its days per year, from 0.5 to 366 in half days, or its hours, from 0.5 to 8784 in half hours"
+                                    },
+                                    "halfDays": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "Whether a day may be taken by halves; never for one in hours"
+                                    },
+                                    "lapses": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "Whether what is left lapses at Year close"
+                                    },
+                                    "needsApproval": {
+                                        "type": "boolean",
+                                        "default": true,
+                                        "description": "Whether its Requests go to a decider; without, they go straight to «Por registrar»"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The Local leave type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "localLeaveType"
+                                                    ],
+                                                    "properties": {
+                                                        "localLeaveType": {
+                                                            "$ref": "#/components/schemas/LocalLeaveType"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is missing or out of range, or another Leave type has the name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/local-leave-types/{id}/versions": {
+            "post": {
+                "operationId": "api-change-local-leave-type",
+                "summary": "«Cambiar días por año»: an HR officer changes a Local leave type's days or hours per year by a new dated version, which Normativa lists; what was already granted and counted keeps its version",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "perYear",
+                                    "from"
+                                ],
+                                "properties": {
+                                    "perYear": {
+                                        "type": "number",
+                                        "format": "double",
+                                        "description": "Its days per year, from 0.5 to 366 in half days, or its hours, from 0.5 to 8784 in half hours"
+                                    },
+                                    "from": {
+                                        "type": "string",
+                                        "description": "The day the version takes effect («vigente desde»), YYYY-MM-DD: today or later, and after its newest version's"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "The Local leave type's id, `local-` and a number",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^local-\\d+$"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The Local leave type with its new version",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "localLeaveType"
+                                                    ],
+                                                    "properties": {
+                                                        "localLeaveType": {
+                                                            "$ref": "#/components/schemas/LocalLeaveType"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No Local leave type has that id",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The day is not today or later, nor after the newest version's, or the days or hours are out of range",
                         "content": {
                             "application/json": {
                                 "schema": {

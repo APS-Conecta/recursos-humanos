@@ -42,7 +42,7 @@ class RequestsTest extends SeamTestCase {
 		self::$director = self::person();
 		self::joins(self::$director, 'role-director-cesfam');
 		self::$jefatura = self::person();
-		self::$year = (int)(new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y');
+		self::$year = self::thisYear();
 		$recorded = self::ocs(self::$officer, 'POST', self::API . '/settings/delegation', ['number' => '1234', 'date' => self::$year . '-01-01']);
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
 	}
@@ -71,7 +71,7 @@ class RequestsTest extends SeamTestCase {
 		$request = $asked['data']['request'];
 		self::assertSame(['pending', 5, 'habiles', [['year' => self::$year, 'days' => 5]]],
 			[$request['state'], $request['days'], $request['unit'], $request['years']]);
-		self::assertSame(['leaveType' => 'annualLeave', 'unit' => 'habiles', 'balance' => 15, 'granted' => 15, 'available' => 10],
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'unit' => 'habiles', 'balance' => 15, 'granted' => 15, 'available' => 10],
 			self::balance($person, 'annualLeave'), 'Available drops by the pending days; the Balance waits for registration');
 	}
 
@@ -260,7 +260,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame('registered', $request['state']);
 		self::assertIsInt($request['folio']);
 		self::assertSame(['kind' => 'registered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($request)[2]);
-		self::assertSame(['leaveType' => 'annualLeave', 'unit' => 'habiles', 'balance' => 10, 'granted' => 15, 'available' => 10],
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'unit' => 'habiles', 'balance' => 10, 'granted' => 15, 'available' => 10],
 			self::balance($person, 'annualLeave'), 'registration moves the Balance by the days Available had already set aside');
 		self::assertSame([['leaveType' => 'annualLeave', 'period' => self::$year, 'date' => self::march(1, 0), 'quantity' => -5, 'request' => $first]],
 			array_map(static fn (array $movement): array => array_intersect_key($movement, ['leaveType' => 0, 'period' => 0, 'date' => 0, 'quantity' => 0, 'request' => 0]),
@@ -485,7 +485,8 @@ class RequestsTest extends SeamTestCase {
 		$listed = self::ocs(self::person(), 'GET', self::API . '/leave-types');
 
 		self::assertSame(200, $listed['status'], json_encode($listed['data']));
-		$types = array_column($listed['data']['leaveTypes'], null, 'id');
+		// The Local leave types other tests add come after the seven Legal ones.
+		$types = array_slice(array_column($listed['data']['leaveTypes'], null, 'id'), 0, 7);
 		self::assertSame(['annualLeave', 'administrativeDay', 'training', 'unpaidLeave', 'marriage', 'bereavement', 'birth'], array_keys($types));
 		self::assertSame([
 			'annualLeave' => ['habiles', null, true],
@@ -728,16 +729,7 @@ class RequestsTest extends SeamTestCase {
 			static fn (array $movement): bool => $movement['kind'] === $kind));
 	}
 
-	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
-	private static function march(int $week, int $offset, ?int $year = null): string {
-		return (new DateTimeImmutable(sprintf('first monday of march %d', $year ?? self::$year), new DateTimeZone('UTC')))
-			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
-	}
 
-	/** @return array<string, mixed> this year's Balance of a Leave type, as the person's «Mis días» reads it */
-	private static function balance(string $person, string $type): array {
-		return array_column(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['balances'], null, 'leaveType')[$type];
-	}
 
 	/**
 	 * @param array<string, mixed> $request
@@ -763,13 +755,5 @@ class RequestsTest extends SeamTestCase {
 		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
 			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === 'request'
 				&& $notification['object_id'] === (string)$request));
-	}
-
-	/**
-	 * @param array{status: int, data: mixed} $answer
-	 * @return array{int, mixed}
-	 */
-	private static function answer(array $answer): array {
-		return [$answer['status'], $answer['data']];
 	}
 }

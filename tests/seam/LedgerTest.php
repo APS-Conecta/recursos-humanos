@@ -6,8 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
-use DateTimeImmutable;
-use DateTimeZone;
 
 /**
  * Rule versions, the Ledger and «Mis días» balances (recursos-humanos#5): the law's numbers as
@@ -25,7 +23,7 @@ class LedgerTest extends SeamTestCase {
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
 		self::joins(self::$officer, self::HR);
-		self::$year = (int)(new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y');
+		self::$year = self::thisYear();
 	}
 
 	public function testNormativaListsEachRuleVersionWithValueBasisAndStartDay(): void {
@@ -53,7 +51,7 @@ class LedgerTest extends SeamTestCase {
 			['date' => "$year-02-01", 'kind' => 'serviceRise', 'quantity' => 5, 'reason' => "Cumple 15 años de servicio: el feriado legal $year sube a 20 días hábiles."],
 			['date' => "$year-01-01", 'kind' => 'grant', 'quantity' => 15, 'reason' => "Feriado legal $year: 15 días hábiles por 14 años y 11 meses de servicio."],
 		], self::lines($person, 'annualLeave', ['date', 'kind', 'quantity', 'reason']));
-		self::assertSame(['leaveType' => 'annualLeave', 'unit' => 'habiles', 'balance' => 20, 'granted' => 20, 'available' => 20], self::balance($person, 'annualLeave'));
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'unit' => 'habiles', 'balance' => 20, 'granted' => 20, 'available' => 20], self::balanceIn($person, 'annualLeave'));
 	}
 
 	public function testEveryBalanceIsTheSumOfMovementsThatSayWhenWhoWhyAndUnderWhichRuleVersion(): void {
@@ -66,7 +64,7 @@ class LedgerTest extends SeamTestCase {
 		foreach (['annualLeave' => 'annualLeaveDays', 'administrativeDay' => 'administrativeDays', 'training' => 'trainingDays'] as $type => $rule) {
 			$lines = array_values(array_filter($person['movements'], static fn (array $line): bool => $line['leaveType'] === $type && $line['period'] === $year));
 			self::assertNotEmpty($lines, "$type is granted");
-			self::assertEquals(array_sum(array_column($lines, 'quantity')), self::balance($person, $type)['balance'], "the $type Balance is the sum of its Movements");
+			self::assertEquals(array_sum(array_column($lines, 'quantity')), self::balanceIn($person, $type)['balance'], "the $type Balance is the sum of its Movements");
 			foreach ($lines as $line) {
 				self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $line['date']);
 				self::assertNull($line['actor'], 'the app wrote it on its own');
@@ -78,7 +76,7 @@ class LedgerTest extends SeamTestCase {
 		self::assertSame(["Días administrativos $year.", "Capacitación $year."], [
 			self::lines($person, 'administrativeDay', ['reason'])[0]['reason'], self::lines($person, 'training', ['reason'])[0]['reason'],
 		]);
-		self::assertSame([6, 5], [self::balance($person, 'administrativeDay')['balance'], self::balance($person, 'training')['balance']]);
+		self::assertSame([6, 5], [self::balanceIn($person, 'administrativeDay')['balance'], self::balanceIn($person, 'training')['balance']]);
 	}
 
 	public function testAGrantIsWrittenOnceHoweverOftenTheGrantsRun(): void {
@@ -154,7 +152,7 @@ class LedgerTest extends SeamTestCase {
 		foreach ([$rut, $joiner] as $honorarios) {
 			$person = self::read($honorarios);
 			self::assertSame([], $person['movements']);
-			self::assertSame([0, 0, 0], array_column($person['days']['balances'], 'balance'));
+			self::assertSame([0, 0, 0], self::legal(array_column($person['days']['balances'], 'balance')));
 			self::assertTrue($person['complete'], 'nothing for HR to set');
 		}
 		self::assertSame([422, ['message' => 'Solo se fijan a mano los días administrativos de quien ingresó a mitad de año.']],
@@ -169,7 +167,7 @@ class LedgerTest extends SeamTestCase {
 			['regime' => 'estatutoAps', 'from' => sprintf('%d-12-01', $year - 1), 'reason' => 'Nombramiento en planta.']);
 
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
-		self::assertSame([15, 6, 5], array_column($answer['data']['person']['days']['balances'], 'balance'), 'under the Estatuto APS on 1 January: the year is granted');
+		self::assertSame([15, 6, 5], self::legal(array_column($answer['data']['person']['days']['balances'], 'balance')), 'under the Estatuto APS on 1 January: the year is granted');
 	}
 
 	public function testMovingToTheEstatutoApsMidYearIsJoiningMidYear(): void {
@@ -180,14 +178,14 @@ class LedgerTest extends SeamTestCase {
 		self::occ('recursos_humanos:grants', "--date=$year-12-31");
 
 		$person = self::read($rut);
-		self::assertSame([15, 0, 5], array_column($person['days']['balances'], 'balance'), 'Annual leave and Training from the day the Estatuto APS starts');
+		self::assertSame([15, 0, 5], self::legal(array_column($person['days']['balances'], 'balance')), 'Annual leave and Training from the day the Estatuto APS starts');
 		self::assertSame(["$year-06-01", "$year-06-01"], array_column(array_filter($person['movements'], static fn (array $line): bool => $line['period'] === $year), 'date'));
 		self::assertSame(['administrativeDays'], $person['days']['missing']);
 		self::assertFalse(self::entry($staff)['complete']);
 
 		$answer = self::ocs(self::$officer, 'POST', self::PEOPLE . "/$rut/administrative-days", ['days' => 3]);
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
-		self::assertSame(3, self::balance($answer['data']['person'], 'administrativeDay')['balance']);
+		self::assertSame(3, self::balanceIn($answer['data']['person'], 'administrativeDay')['balance']);
 	}
 
 	public function testAServiceRiseNeverLandsWithoutTheYearsGrant(): void {
@@ -202,7 +200,7 @@ class LedgerTest extends SeamTestCase {
 			['date' => "$year-09-01", 'kind' => 'serviceRise', 'quantity' => 5],
 			['date' => "$year-06-01", 'kind' => 'grant', 'quantity' => 15],
 		], self::lines($person, 'annualLeave', ['date', 'kind', 'quantity']));
-		self::assertSame(20, self::balance($person, 'annualLeave')['balance']);
+		self::assertSame(20, self::balanceIn($person, 'annualLeave')['balance']);
 	}
 
 	public function testMisDiasShowsTheCallersOwnBalancesYearsOfServiceAndNextRise(): void {
@@ -216,7 +214,8 @@ class LedgerTest extends SeamTestCase {
 		self::assertGreaterThanOrEqual(144, $days['serviceMonths'], 'ten years here and two before');
 		self::assertSame(['on' => sprintf('%d-01-01', $year + 3), 'years' => 15, 'days' => 20], $days['nextRise'], '15 years: 13 here, from the start date');
 		self::assertNull($days['annualLeaveFrom']);
-		self::assertSame(['leaveType' => 'annualLeave', 'unit' => 'habiles', 'balance' => 15, 'granted' => 15, 'available' => 15], $days['balances'][0]);
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'unit' => 'habiles', 'balance' => 15, 'granted' => 15, 'available' => 15],
+			$days['balances'][0]);
 	}
 
 	/**
@@ -257,15 +256,15 @@ class LedgerTest extends SeamTestCase {
 	 * @param array<string, mixed> $person
 	 * @return array<string, mixed> this year's Balance of a Leave type
 	 */
-	private static function balance(array $person, string $type): array {
+	private static function balanceIn(array $person, string $type): array {
 		return array_column($person['days']['balances'], null, 'leaveType')[$type];
 	}
 
 	/**
-	 * @param array{status: int, data: mixed} $answer
-	 * @return array{int, mixed}
+	 * @param list<int|float> $balances a record's Balances, as «Mis días» lists them
+	 * @return list<int|float> those of the three Legal leave types that keep one, which come before the Local ones other tests add
 	 */
-	private static function answer(array $answer): array {
-		return [$answer['status'], $answer['data']];
+	private static function legal(array $balances): array {
+		return array_slice($balances, 0, 3);
 	}
 }

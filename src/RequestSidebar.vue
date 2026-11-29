@@ -32,10 +32,10 @@
 				<dt>Fechas</dt>
 				<dd>{{ rangeText(request) }}</dd>
 				<dt>Días contados</dt>
-				<dd>{{ number(request.days) }} {{ daysWord(request.days, request.unit) }}</dd>
+				<dd>{{ number(request.days) }} {{ quantityWord(request.days, request.unit, request.measure) }}</dd>
 				<template v-if="request.adjustedDays !== null">
 					<dt>Días ajustados por Recursos Humanos</dt>
-					<dd>{{ number(request.adjustedDays) }} {{ daysWord(request.adjustedDays, request.unit) }}</dd>
+					<dd>{{ number(request.adjustedDays) }} {{ quantityWord(request.adjustedDays, request.unit, request.measure) }}</dd>
 				</template>
 				<template v-if="request.folio !== null">
 					<dt>Folio</dt>
@@ -102,7 +102,7 @@
 						{{ askedMarks(request) }}
 					</div>
 					<div v-if="step.kind === 'adjusted'">
-						A {{ number(step.days) }} {{ daysWord(step.days, request.unit) }} · la app contó {{ number(request.days) }}
+						A {{ number(step.days) }} {{ quantityWord(step.days, request.unit, request.measure) }} · la app contó {{ number(request.days) }}
 					</div>
 					<div v-if="step.note">
 						{{ step.note }}
@@ -119,7 +119,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsPost, refusal } from './api.js'
-import { asDay, daysWord, longDay, number, runs } from './days.js'
+import { asDay, longDay, number, quantityWord, runs } from './days.js'
 import { stamp } from './people.js'
 import { CANCELLATIONS, LATE, RELATIONSHIPS, STATES, afterwards, askedMarks, cancellable, cancellationRefusal, deciderText, delegationText, rangeText, rejection, stepText, typeName } from './requests.js'
 
@@ -138,7 +138,7 @@ export default {
 		viewer: { type: String, required: true },
 	},
 	emits: ['close', 'changed'],
-	setup: () => ({ CANCELLATIONS, LATE, RELATIONSHIPS, STATES, afterwards, askedMarks, daysWord, deciderText, delegationText, longDay, number, rangeText, runs, stamp, stepText, typeName }),
+	setup: () => ({ CANCELLATIONS, LATE, RELATIONSHIPS, STATES, afterwards, askedMarks, deciderText, delegationText, longDay, number, quantityWord, rangeText, runs, stamp, stepText, typeName }),
 	data: () => ({
 		busy: false,
 		/** The last refusal of «Desistir» or «Pedir anulación». */

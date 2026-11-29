@@ -46,7 +46,8 @@ A Leave type the law defines, with the law's days and rules: Annual leave, Admin
 marriage or civil union, bereavement, birth, training, overtime compensation.
 
 **Local leave type** (permiso local):
-A Leave type the establishment grants on its own terms, such as a birthday day by agreement.
+A Leave type the establishment grants on its own terms, such as a birthday day by agreement. It counts in days or
+hours, and its terms are dated Rule versions the HR officer adds, never the app's updates.
 _Avoid_: beneficio, permiso especial
 
 **Years of service** (años de servicio):
@@ -61,7 +62,8 @@ _Avoid_: contrato, tipo de contrato, calidad jurídica
 
 **Rule version** (versión de la norma):
 One dated version of a legal rule, with its legal basis and the date it takes effect; it reaches establishments
-through app updates, and each counted Request keeps the version it was counted with.
+through app updates, and each counted Request keeps the version it was counted with. A Local leave type's versions are
+the one exception: the HR officer adds them.
 _Avoid_: configuración, parámetro, política
 
 **Recount** (recálculo):

@@ -38,7 +38,7 @@ class Notices {
 	) {
 	}
 
-	/** Each of the deciders hears that $name asks, and for how many days. */
+	/** Each of the deciders hears that $name asks, and for how many days or hours. */
 	public function asked(Request $request, Unit $unit, string $name, Decider $decider): void {
 		foreach ($decider->uids as $uid) {
 			$this->notifications->notify($this->notification($request, $uid, self::ASKED, ['name' => $name, 'unit' => $unit->value]));

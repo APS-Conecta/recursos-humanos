@@ -75,6 +75,9 @@ export function runs(days) {
 /** A quantity of days with a decimal comma: 2,5. */
 export const number = (n) => String(Math.round(n * 10) / 10).replace('.', ',')
 
+/** The words after a quantity in its measure: hours, 1 → hora, 2,5 → horas; or days as daysWord writes them. */
+export const quantityWord = (n, unit, measure) => (measure === 'hours' ? (n === 1 ? 'hora' : 'horas') : daysWord(n, unit))
+
 /** The words after a count of days: 1 → día hábil, 3 → días hábiles; or corridos. */
 export function daysWord(n, unit) {
 	const one = n === 1

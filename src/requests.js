@@ -1,7 +1,6 @@
 // How the screens write a Request, its trail and its decider (CONTEXT.md, the mockup).
 
 import { longDay } from './days.js'
-import { LEAVE_TYPES } from './ledger.js'
 
 /** Each state's chip: its words and NcChip variant. */
 export const STATES = {
@@ -69,7 +68,7 @@ export const delegationText = (delegation) => `Resolución exenta N° ${delegati
 export const rangeText = (request) => (request.from === request.to ? longDay(request.from) : `${longDay(request.from)} – ${longDay(request.to)}`)
 
 /** What a Request asks for, in a list: Feriado legal. */
-export const typeName = (request) => LEAVE_TYPES[request.leaveType].name
+export const typeName = (request) => request.leaveTypeTitle
 
 /**
  * How the trail's first step reads its marks: who entered the Request for the person (story 36)
