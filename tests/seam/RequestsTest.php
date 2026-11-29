@@ -659,8 +659,7 @@ class RequestsTest extends SeamTestCase {
 	 */
 	private static function completed(?string $jefatura, array $change = []): string {
 		$uid = self::person();
-		$answer = self::ocs(self::$officer, 'POST', self::API . '/people', self::record($uid, ['jefatura' => $jefatura] + $change));
-		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		self::completes(self::$officer, $uid, ['jefatura' => $jefatura] + $change);
 		return $uid;
 	}
 

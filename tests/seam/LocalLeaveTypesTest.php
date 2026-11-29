@@ -36,7 +36,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	public function testANewLocalTypeGrantsTheYearToEstatutoApsStaffAndIsAskedLikeALegalOne(): void {
 		$staff = self::staff();
 		$honorarios = self::person();
-		self::completes($honorarios, ['regime' => 'honorarios']);
+		self::completes(self::$officer, $honorarios, ['regime' => 'honorarios']);
 		$name = self::unique('Día de cumpleaños');
 
 		$added = self::adds(['name' => $name, 'perYear' => 3, 'halfDays' => true, 'lapses' => true]);
@@ -189,14 +189,8 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	 */
 	private static function staff(): string {
 		$staff = self::person();
-		self::completes($staff);
+		self::completes(self::$officer, $staff);
 		return $staff;
-	}
-
-	/** @param array<string, mixed> $change */
-	private static function completes(string $uid, array $change = []): void {
-		$answer = self::ocs(self::$officer, 'POST', self::API . '/people', self::record($uid, $change));
-		self::assertSame(201, $answer['status'], json_encode($answer['data']));
 	}
 
 	/** A name no other run has used. */

@@ -57,6 +57,19 @@ abstract class SeamTestCase extends TestCase {
 			'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $change);
 	}
 
+	/**
+	 * The HR officer completes the account's record, with these fields changed.
+	 *
+	 * @param array<string, mixed> $change
+	 * @return string its RUT
+	 */
+	protected static function completes(string $officer, string $uid, array $change = []): string {
+		$record = self::record($uid, $change);
+		$answer = self::ocs($officer, 'POST', '/apps/recursos_humanos/api/v1/people', $record);
+		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		return $record['rut'];
+	}
+
 	/** A RUT no other run has used, in its canonical form 12345678-5. */
 	protected static function rut(): string {
 		$body = (string)random_int(10_000_000, 29_999_999);

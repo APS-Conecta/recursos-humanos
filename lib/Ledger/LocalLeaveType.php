@@ -26,7 +26,7 @@ final class LocalLeaveType implements LeaveType {
 	 * @param list<RuleVersion> $versions its rule's versions, oldest first
 	 */
 	public function __construct(
-		public readonly array $versions,
+		private readonly array $versions,
 	) {
 	}
 
