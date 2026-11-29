@@ -374,6 +374,9 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status'], 'HR registers, it does not confirm');
 		self::assertSame(403, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
 		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		foreach (['confirmation' => self::$jefatura, 'non-confirmation' => self::$jefatura, 'registration' => self::$officer] as $step => $who) {
+			self::assertSame(404, self::ocs($who, 'POST', self::API . "/requests/2147483000/cancellation/$step", ['reason' => 'Sin motivo.'])['status'], $step);
+		}
 		self::assertSame([422, ['message' => 'Solo se registra una anulación confirmada por quien decide la solicitud.']],
 			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")));
 
