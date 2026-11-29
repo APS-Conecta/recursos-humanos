@@ -33,6 +33,7 @@
 						</div>
 						<div>
 							<NcChip v-if="request.person.shift" text="Personal de turno" no-close />
+							<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
 							<NcChip v-if="request.cancellation === 'confirmed'" :text="CANCELLATIONS.confirmed.name" :variant="CANCELLATIONS.confirmed.variant" no-close />
 							<NcChip v-else :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
 						</div>
@@ -129,7 +130,7 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { daysWord, number } from './days.js'
 import { mdiClipboardCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CANCELLATIONS, CAPACITIES, STATES, balanceAfter, latestStep, rangeText, typeName } from './requests.js'
+import { CANCELLATIONS, CAPACITIES, LATE, STATES, balanceAfter, latestStep, rangeText, typeName } from './requests.js'
 
 /**
  * «Por registrar» (recursos-humanos#7): the approved Requests, oldest first, each with the Balance
@@ -141,7 +142,7 @@ export default {
 	name: 'RegistrationsPage',
 	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea, NcTextField },
 	emits: ['registered'],
-	setup: () => ({ CANCELLATIONS, CAPACITIES, STATES, balanceAfter, latestStep, cargoLine, daysWord, mdiClipboardCheckOutline, number, rangeText, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, balanceAfter, latestStep, cargoLine, daysWord, mdiClipboardCheckOutline, number, rangeText, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],

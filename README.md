@@ -17,6 +17,10 @@ Recursos Humanos registra las aprobadas en «Por registrar», y solo entonces ca
 persona puede desistir de su solicitud (`Requests::withdraw`); antes de su primer día, pedir la anulación de una
 aprobada (`Requests::askCancellation`), que confirma quien la decide y registra Recursos Humanos
 (`Requests::registerCancellation`), devolviendo los días con un movimiento de anulación si ya estaba registrada.
+También se piden capacitación, sin goce de remuneraciones (hasta 90 días corridos en el año), matrimonio o unión
+civil, fallecimiento según el parentesco y nacimiento (`Requests::ask`); en los de días fijos, la app calcula el último
+día. Recursos Humanos, o la jefatura directa de la persona, ingresa la solicitud en su nombre, y la que empieza en días
+ya pasados queda «Ingresada después».
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Requests;
 
+use APS\Common\Text;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
 use OCA\RecursosHumanos\Day;
@@ -22,7 +23,9 @@ use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\Ledger;
 use OCA\RecursosHumanos\Ledger\MovementKind;
+use OCA\RecursosHumanos\Ledger\Relationship;
 use OCA\RecursosHumanos\People\Regime;
+use OCA\RecursosHumanos\People\Rut;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
@@ -43,8 +46,19 @@ use OCP\IUserManager;
  * - **Checks at submission**, the same the preview lists while the form changes: a complete
  *   record under the Estatuto APS on those days; Annual leave only from more than a year of
  *   service; someone to decide; at least one day counted; no overlap with another Request in
- *   flight; and never above Available, year by year (stories 2, 10). A failed check refuses the
- *   send and is a line in the preview's errors, so the form keeps its count.
+ *   flight; never above Available, year by year (stories 2, 10); and unpaid leave never above its
+ *   rule's days in a year, counting the person's unpaid leave in flight or Registered. A failed
+ *   check refuses the send and is a line in the preview's errors, so the form keeps its count.
+ * - **Warnings never refuse**: marriage or civil union asked fewer days ahead than its rule's
+ *   notice is a line in the preview's warnings.
+ * - **A fixed-length Leave type** (marriage or civil union, bereavement, birth) lasts the days its
+ *   Rule version gives, a bereavement's by the relationship: the app finds the last day from the
+ *   first (story 13), and refuses another.
+ * - **On someone's behalf** (story 36): an HR officer, for anyone with a record, or the person's
+ *   Jefatura enters the Request by the person's RUT; it is the person's, checked against their
+ *   days and decided as theirs, and it keeps who entered it, who is also the trail's first actor.
+ * - **«Ingresada después»** (story 14): a Request whose first day has passed is allowed, for
+ *   everyone, and keeps the mark.
  * - **Available** is the Balance minus the days of the person's Requests in flight (CONTEXT.md),
  *   each day off its own year.
  * - **Each Request cites the Rule versions it was counted with** (ADR 0002); a rejected Annual
@@ -69,6 +83,7 @@ use OCP\IUserManager;
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequest from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequestStep from ResponseDefinitions
@@ -77,12 +92,16 @@ use OCP\IUserManager;
 class Requests {
 	use TTransactional;
 
-	/** What a person may ask for so far; the other Leave types arrive with recursos-humanos#10. */
-	private const ASKED = [LeaveType::AnnualLeave, LeaveType::AdministrativeDay];
 	/** A comment's or a reason's length. */
 	private const TEXT_LENGTH = 1000;
 
-	private const LEAVE_TYPE = 'Elige el tipo de permiso: feriado legal o días administrativos.';
+	private const LEAVE_TYPE = 'Elige el tipo de permiso.';
+	private const RELATIONSHIP = 'Elige el parentesco con la persona fallecida.';
+	private const NOT_BEREAVEMENT = 'Solo el permiso por fallecimiento lleva parentesco.';
+	private const FIXED_END = '%s: son %s desde el %s, hasta el %s.';
+	private const NO_ENTRANT = 'No encontramos a esa persona entre las que puedes ingresar solicitudes: Recursos Humanos ingresa por cualquiera, y cada jefatura, por las personas a su cargo.';
+	private const UNPAID_ABOVE = '%d: con esta solicitud sumas %s sin goce de remuneraciones, y el máximo del año es %s.';
+	private const NOTICE = '%s: la ley pide avisar con %d días de anticipación, y esta solicitud empieza el %s.';
 	private const UNIT_OF_TYPE = '%s: se cuenta en %s.';
 	private const LONG_COMMENT = 'El comentario va en a lo más 1000 caracteres.';
 	private const NO_RECORD = 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.';
@@ -148,66 +167,113 @@ class Requests {
 
 	/**
 	 * The count «Nueva solicitud» shows as the dates change, and the unit it counted in. With a
-	 * Leave type, it counts in that type's unit, and adds what a send would refuse on and
-	 * Available in each year of the range. It writes nothing.
+	 * Leave type, it counts in that type's unit, from its first day to the last a fixed-length
+	 * type reaches, and adds, for the viewer or the person of $rut they enter it for, what a send
+	 * would refuse on, its warnings and Available in each year of the range. It writes nothing.
 	 *
 	 * @return RecursosHumanosPreview
-	 * @throws Refused malformed input: a date, the unit or the Leave type
+	 * @throws Refused malformed input: a date, the unit, the Leave type or the relationship
+	 * @throws DoesNotExistException $rut is nobody the viewer may enter a Request for
 	 */
-	public function preview(string $viewer, string $from, string $to, ?string $unit, ?string $leaveType): array {
+	public function preview(string $viewer, string $from, string $to, ?string $unit, ?string $leaveType, ?string $relationship, ?string $rut): array {
 		if ($leaveType === null || $leaveType === '') {
-			return $this->workingDays->count($from, $to, (string)$unit) + ['unit' => (string)$unit, 'errors' => [], 'available' => []];
+			return $this->workingDays->count($from, $to, (string)$unit) + ['to' => $to, 'unit' => (string)$unit, 'errors' => [], 'warnings' => [], 'available' => []];
 		}
 		$type = self::type($leaveType);
-		$typeUnit = $this->ledger->unit($type, $from);
+		$kin = self::relationship($type, $relationship);
+		$typeUnit = $this->ledger->unit($type, $from, $kin);
 		if ($unit !== null && $unit !== '' && $unit !== $typeUnit->value) {
 			throw new Refused(sprintf(self::UNIT_OF_TYPE, $type->title(), Spanish::unit($typeUnit)));
 		}
+		$to = $this->lastDay($type, $kin, $from, $to);
 		$count = $this->workingDays->count($from, $to, $typeUnit->value);
-		[$errors, $available] = $this->check($viewer, $type, $typeUnit, $count, $from, $to);
-		return $count + ['unit' => $typeUnit->value, 'errors' => $errors, 'available' => $available];
+		[$errors, $available, $warnings] = $this->check($this->entrant($viewer, $rut), $type, $typeUnit, $count, $from, $to);
+		return $count + ['to' => $to, 'unit' => $typeUnit->value, 'errors' => $errors, 'warnings' => $warnings, 'available' => $available];
 	}
 
 	/**
-	 * A person asks for days of a Leave type: checked as the preview checks it, then pending
-	 * before its decider, who hears of it.
+	 * «Nueva solicitud»'s type picker: each Legal leave type with its unit and, when its rule sets
+	 * them, its days, by the Rule versions in force today; a bereavement's, per relationship.
+	 *
+	 * @return list<RecursosHumanosLeaveType>
+	 */
+	public function leaveTypes(): array {
+		$today = Day::today($this->time);
+		return array_map(fn (LeaveType $type): array => ['id' => $type->value, 'title' => $type->title(), 'balance' => $type->keepsBalance()]
+			+ ($type === LeaveType::Bereavement ? ['unit' => null, 'days' => null] : $this->length($type, $today, null))
+			+ ['relationships' => $type !== LeaveType::Bereavement ? [] : array_map(
+				fn (Relationship $kin): array => ['id' => $kin->value, 'title' => $kin->title()] + $this->length($type, $today, $kin), Relationship::cases())],
+			LeaveType::cases());
+	}
+
+	/**
+	 * «En nombre de»: the people the viewer may enter a Request for, by name.
+	 *
+	 * @return list<array{uid: string, name: string, rut: string}>
+	 */
+	public function onBehalf(string $viewer): array {
+		$people = [];
+		foreach ($this->people->all() as $person) {
+			if ($person->getUid() !== $viewer && $this->entersFor($viewer, $person)) {
+				$people[] = ['uid' => $person->getUid(), 'name' => $this->accounts->name($person->getUid()), 'rut' => (string)$person->getRut()];
+			}
+		}
+		usort($people, static fn (array $a, array $b): int => strcmp(Text::fold($a['name']), Text::fold($b['name'])));
+		return $people;
+	}
+
+	/**
+	 * A person asks for days of a Leave type, or an HR officer or their Jefatura enters it for
+	 * them by their RUT: checked as the preview checks it, then pending before its decider, who
+	 * hears of it.
 	 *
 	 * @return RecursosHumanosRequest
 	 * @throws Refused malformed input, or a check refuses it
+	 * @throws DoesNotExistException $rut is nobody the viewer may enter a Request for
 	 */
-	public function ask(string $viewer, string $leaveType, string $from, string $to, string $comment): array {
+	public function ask(string $viewer, string $leaveType, string $from, string $to, string $comment, ?string $relationship, ?string $rut): array {
 		$type = self::type($leaveType);
-		$unit = $this->ledger->unit($type, $from);
+		$kin = self::relationship($type, $relationship);
+		$unit = $this->ledger->unit($type, $from, $kin);
+		$to = $this->lastDay($type, $kin, $from, $to);
 		$count = $this->workingDays->count($from, $to, $unit->value);
 		$comment = trim($comment);
 		if (mb_strlen($comment) > self::TEXT_LENGTH) {
 			throw new Refused(self::LONG_COMMENT);
 		}
+		$uid = $this->entrant($viewer, $rut);
 
-		$request = $this->atomic(function () use ($viewer, $type, $unit, $count, $from, $to, $comment): Request {
+		$request = $this->atomic(function () use ($viewer, $uid, $type, $kin, $unit, $count, $from, $to, $comment): Request {
 			// Two sends at the same moment are checked one after the other.
-			$this->people->lock($viewer);
-			[$errors] = $this->check($viewer, $type, $unit, $count, $from, $to);
+			$person = $this->people->lock($uid);
+			// Whether the viewer may enter a Request for the person is checked again under the lock.
+			if ($uid !== $viewer && ($person === null || !$this->entersFor($viewer, $person))) {
+				throw new DoesNotExistException(self::NO_ENTRANT);
+			}
+			[$errors] = $this->check($uid, $type, $unit, $count, $from, $to);
 			if ($errors !== []) {
 				throw new Refused(implode(' ', $errors));
 			}
 			$request = new Request();
-			$request->setUid($viewer);
+			$request->setUid($uid);
 			$request->setLeaveType($type->value);
+			$request->setRelationship($kin?->value);
 			$request->setStartsOn($from);
 			$request->setEndsOn($to);
 			$request->setDays($count['days']);
 			$request->setState(RequestState::Pending->value);
 			$request->setComment($comment === '' ? null : $comment);
 			$request->setRuleVersions(json_encode($this->cite($type, $from, $to), JSON_THROW_ON_ERROR));
+			$request->setEnteredBy($uid === $viewer ? null : $viewer);
+			$request->setLate($from < Day::today($this->time));
 			$this->requests->insert($request);
 			$this->steps->insert($this->step($request, StepKind::Asked, $viewer, null, null, null));
 			return $request;
 		}, $this->db);
 
-		$person = $this->people->byUid($viewer);
+		$person = $this->people->byUid($uid);
 		if ($person !== null) {
-			$this->notices->asked($request, $unit, $this->accounts->name($viewer), $this->deciders->of($person));
+			$this->notices->asked($request, $unit, $this->accounts->name($uid), $this->deciders->of($person));
 		}
 		return $this->views([$request])[0];
 	}
@@ -309,7 +375,7 @@ class Requests {
 			}
 			$request->setFolio($this->requests->nextFolio($request->getId()));
 			$this->requests->update($request);
-			foreach ($this->takes($request) as $line) {
+			foreach (LeaveType::from($request->getLeaveType())->keepsBalance() ? $this->takes($request) : [] as $line) {
 				$this->writeMovement($request, $viewer, MovementKind::Use, max($request->getStartsOn(), $line['year'] . '-01-01'), -$line['days'], self::USE);
 			}
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, null));
@@ -364,9 +430,9 @@ class Requests {
 				throw new Refused(sprintf(self::ADJUSTMENT_RANGE, Spanish::number($most)));
 			}
 			$type = LeaveType::from($request->getLeaveType());
-			$available = $this->available($request->getUid(), $type, $years, $this->requests->of($request->getUid()), $id)[0];
-			if ($days > $available['available']) {
-				throw new Refused(sprintf(self::ADJUSTMENT_ABOVE, $available['year'], Spanish::days($days, $this->ledger->unit($type, $request->getStartsOn())),
+			$available = $type->keepsBalance() ? $this->available($request->getUid(), $type, $years, $this->requests->of($request->getUid()), $id)[0] : null;
+			if ($available !== null && $days > $available['available']) {
+				throw new Refused(sprintf(self::ADJUSTMENT_ABOVE, $available['year'], Spanish::days($days, $this->unitOf($request)),
 					Spanish::number(max(0.0, $available['available']))));
 			}
 
@@ -651,27 +717,27 @@ class Requests {
 	}
 
 	/**
-	 * What a send would refuse on, and Available in each year the range touches.
+	 * What a send would refuse on, Available in each year the range touches, and the warnings.
 	 *
 	 * @param RecursosHumanosCount $count
-	 * @return array{list<string>, list<RecursosHumanosAvailable>}
+	 * @return array{list<string>, list<RecursosHumanosAvailable>, list<string>}
 	 */
 	private function check(string $uid, LeaveType $type, Unit $unit, array $count, string $from, string $to): array {
 		$person = $this->people->byUid($uid);
 		if ($person === null) {
-			return [[self::NO_RECORD], []];
+			return [[self::NO_RECORD], [], []];
 		}
 		$lines = $this->regimes->of($uid);
 		$today = Day::today($this->time);
 		if ($this->grants->missing($person, $lines, $today) !== []) {
-			return [[sprintf(self::MISSING_DAYS, Day::year($today))], []];
+			return [[sprintf(self::MISSING_DAYS, Day::year($today))], [], []];
 		}
 		if (Regime::inForce($lines, $from) !== Regime::EstatutoAps || Regime::inForce($lines, $to) !== Regime::EstatutoAps) {
-			return [[self::HONORARIOS], []];
+			return [[self::HONORARIOS], [], []];
 		}
 		$annualLeaveFrom = $this->grants->annualLeaveFrom($person);
 		if ($type === LeaveType::AnnualLeave && $from < $annualLeaveFrom) {
-			return [[sprintf(self::NOT_YET, Spanish::day($annualLeaveFrom))], []];
+			return [[sprintf(self::NOT_YET, Spanish::day($annualLeaveFrom))], [], []];
 		}
 
 		$errors = [];
@@ -690,7 +756,7 @@ class Requests {
 				break;
 			}
 		}
-		$available = $this->available($uid, $type, $count['years'], $theirs, null);
+		$available = $type->keepsBalance() ? $this->available($uid, $type, $count['years'], $theirs, null) : [];
 		foreach ($available as $i => $year) {
 			$asked = $count['years'][$i]['days'];
 			if ($asked > $year['available']) {
@@ -698,7 +764,97 @@ class Requests {
 					Spanish::number($year['balance']), $year['inFlight'] > 0 ? sprintf(self::ABOVE_IN_FLIGHT, Spanish::number($year['inFlight'])) : '');
 			}
 		}
-		return [$errors, $available];
+		if ($type === LeaveType::UnpaidLeave) {
+			array_push($errors, ...$this->unpaidAbove($theirs, $count, $from));
+		}
+		return [$errors, $available, $type === LeaveType::Marriage ? $this->notice($from) : []];
+	}
+
+	/**
+	 * The years in which the person's unpaid leave in flight or Registered, with these days, goes
+	 * above the days its Rule version allows in a year.
+	 *
+	 * @param list<Request> $theirs the person's Requests
+	 * @param RecursosHumanosCount $count
+	 * @return list<string>
+	 */
+	private function unpaidAbove(array $theirs, array $count, string $from): array {
+		$taken = [];
+		foreach ($theirs as $other) {
+			$state = RequestState::from($other->getState());
+			if ($other->getLeaveType() === LeaveType::UnpaidLeave->value && ($state->inFlight() || $state === RequestState::Registered)) {
+				foreach ($this->takes($other) as $line) {
+					$taken[$line['year']] = ($taken[$line['year']] ?? 0.0) + $line['days'];
+				}
+			}
+		}
+		$errors = [];
+		foreach ($count['years'] as $line) {
+			$terms = $this->ledger->terms(LeaveType::UnpaidLeave, max($from, $line['year'] . '-01-01'));
+			$unit = Unit::from($terms['unit']);
+			$total = ($taken[$line['year']] ?? 0.0) + $line['days'];
+			if ($total > $terms['days']) {
+				$errors[] = sprintf(self::UNPAID_ABOVE, $line['year'], Spanish::days($total, $unit), Spanish::days((float)$terms['days'], $unit));
+			}
+		}
+		return $errors;
+	}
+
+	/** @return list<string> the warning (story 13) when marriage or civil union starts fewer days ahead than its rule's notice */
+	private function notice(string $from): array {
+		$days = (int)$this->ledger->terms(LeaveType::Marriage, $from)['noticeDays'];
+		return $from < Day::after(Day::today($this->time), $days)
+			? [sprintf(self::NOTICE, LeaveType::Marriage->title(), $days, Spanish::day($from))] : [];
+	}
+
+	/**
+	 * The last day of the range: a fixed-length Leave type's is the day its rule's days run out,
+	 * and another typed one is refused; any other type's is the one asked for.
+	 *
+	 * @throws Refused
+	 */
+	private function lastDay(LeaveType $type, ?Relationship $kin, string $from, string $to): string {
+		if (!$type->fixedLength()) {
+			return $to;
+		}
+		$terms = $this->ledger->terms($type, $from, $kin);
+		$unit = Unit::from($terms['unit']);
+		$end = $this->workingDays->end($from, (int)$terms['days'], $unit->value);
+		if ($to !== '' && $to !== $end) {
+			throw new Refused(sprintf(self::FIXED_END, $type->title(), Spanish::days((float)$terms['days'], $unit), Spanish::day($from), Spanish::day($end)));
+		}
+		return $end;
+	}
+
+	/** @return array{unit: string, days: ?float} a Leave type's unit and, for a fixed-length one, its days, as its rule says on $day */
+	private function length(LeaveType $type, string $day, ?Relationship $kin): array {
+		$terms = $this->ledger->terms($type, $day, $kin);
+		return ['unit' => $terms['unit'], 'days' => $type->fixedLength() ? (float)$terms['days'] : null];
+	}
+
+	/**
+	 * The person a Request is for: the viewer, or the person of $rut when the viewer may enter it.
+	 *
+	 * @throws DoesNotExistException $rut is nobody the viewer may enter a Request for
+	 */
+	private function entrant(string $viewer, ?string $rut): string {
+		if ($rut === null || $rut === '') {
+			return $viewer;
+		}
+		try {
+			$person = $this->people->byRut(Rut::canonical($rut));
+		} catch (Refused) {
+			$person = null;
+		}
+		if ($person === null || ($person->getUid() !== $viewer && !$this->entersFor($viewer, $person))) {
+			throw new DoesNotExistException(self::NO_ENTRANT);
+		}
+		return $person->getUid();
+	}
+
+	/** Whether the viewer enters Requests on the person's behalf: an HR officer for anyone, a Jefatura for their people. */
+	private function entersFor(string $viewer, Person $person): bool {
+		return $this->access->writes($viewer) || $person->getJefatura() === $viewer;
 	}
 
 	/**
@@ -772,8 +928,12 @@ class Requests {
 
 	/** @return RecursosHumanosCount the Request's range, counted in its Leave type's unit */
 	private function count(Request $request): array {
-		return $this->counts[$request->getId()] ??= $this->workingDays->count($request->getStartsOn(), $request->getEndsOn(),
-			$this->ledger->unit(LeaveType::from($request->getLeaveType()), $request->getStartsOn())->value);
+		return $this->counts[$request->getId()] ??= $this->workingDays->count($request->getStartsOn(), $request->getEndsOn(), $this->unitOf($request)->value);
+	}
+
+	/** The unit the Request's days count in: its Leave type's, a bereavement's by its relationship. */
+	private function unitOf(Request $request): Unit {
+		return $this->ledger->unit(LeaveType::from($request->getLeaveType()), $request->getStartsOn(), Relationship::tryFrom((string)$request->getRelationship()));
 	}
 
 	/** @return list<array{rule: string, version: int}> the versions of the type's rules in force on the range's first and last day */
@@ -879,9 +1039,10 @@ class Requests {
 				'shift' => $person?->getShift() === true,
 			],
 			'leaveType' => $type->value,
+			'relationship' => $request->getRelationship(),
 			'from' => $request->getStartsOn(),
 			'to' => $request->getEndsOn(),
-			'unit' => $this->ledger->unit($type, $request->getStartsOn())->value,
+			'unit' => $this->unitOf($request)->value,
 			'days' => $request->getDays(),
 			'adjustedDays' => $request->getAdjustedDays(),
 			'years' => $count['years'],
@@ -890,10 +1051,12 @@ class Requests {
 			'state' => $state->value,
 			'folio' => $request->getFolio(),
 			'comment' => $request->getComment(),
+			'enteredBy' => $request->getEnteredBy() === null ? null : $this->accounts->view((string)$request->getEnteredBy()),
+			'late' => $request->getLate() === true,
 			'cancellation' => $request->getCancellation(),
 			'decider' => ($state === RequestState::Pending || $request->getCancellation() === CancellationState::Asked->value) && $person !== null
 				? $this->deciders->view($this->deciders->of($person)) : null,
-			'available' => $state->inFlight() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [],
+			'available' => $state->inFlight() && $type->keepsBalance() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [],
 			'ruleVersions' => $cited,
 			'trail' => array_map(fn (RequestStep $step): array => $this->stepView($step, $delegations), $trail),
 		];
@@ -928,12 +1091,20 @@ class Requests {
 		return $step;
 	}
 
-	/** @throws Refused a Leave type nobody may ask for yet */
+	/** @throws Refused not a Legal leave type */
 	private static function type(string $leaveType): LeaveType {
-		$type = LeaveType::tryFrom($leaveType);
-		if ($type === null || !in_array($type, self::ASKED, true)) {
-			throw new Refused(self::LEAVE_TYPE);
+		return LeaveType::tryFrom($leaveType) ?? throw new Refused(self::LEAVE_TYPE);
+	}
+
+	/**
+	 * A bereavement's relationship; null for any other Leave type.
+	 *
+	 * @throws Refused a bereavement without a known one, or another type with one
+	 */
+	private static function relationship(LeaveType $type, ?string $relationship): ?Relationship {
+		if ($type !== LeaveType::Bereavement) {
+			return $relationship === null || $relationship === '' ? null : throw new Refused(self::NOT_BEREAVEMENT);
 		}
-		return $type;
+		return Relationship::tryFrom((string)$relationship) ?? throw new Refused(self::RELATIONSHIP);
 	}
 }

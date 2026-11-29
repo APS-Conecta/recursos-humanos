@@ -99,7 +99,7 @@ class Ledger {
 	 */
 	public function balances(array $movements, int $period, array $inFlight = []): array {
 		$balances = [];
-		foreach (LeaveType::cases() as $type) {
+		foreach (array_filter(LeaveType::cases(), static fn (LeaveType $type): bool => $type->keepsBalance()) as $type) {
 			$balances[$type->value] = ['leaveType' => $type->value, 'unit' => $this->unit($type, "$period-01-01")->value, 'balance' => 0.0, 'granted' => 0.0, 'available' => 0.0];
 		}
 		foreach ($movements as $movement) {
@@ -117,9 +117,20 @@ class Ledger {
 		return array_values($balances);
 	}
 
-	/** The unit a Leave type's days count in on $day, as the rule that grants it says. */
-	public function unit(LeaveType $type, string $day): Unit {
-		return Unit::from($this->rules->at($type->rule(), $day)->value()['unit']);
+	/** The unit a Leave type's days count in on $day, as its rule says; a bereavement's, by the relationship. */
+	public function unit(LeaveType $type, string $day, ?Relationship $relationship = null): Unit {
+		return Unit::from($this->terms($type, $day, $relationship)['unit']);
+	}
+
+	/**
+	 * What the Rule version in force on $day says of a Leave type: its unit, and its days when it
+	 * sets them; a bereavement's, the line of the relationship.
+	 *
+	 * @return array{unit: string, days?: int|null, noticeDays?: int}
+	 */
+	public function terms(LeaveType $type, string $day, ?Relationship $relationship = null): array {
+		$value = $this->rules->at($type->rule(), $day)->value();
+		return $relationship === null ? $value : $value['relationships'][$relationship->value];
 	}
 
 	/** @return RecursosHumanosMovement */

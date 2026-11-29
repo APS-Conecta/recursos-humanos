@@ -18,7 +18,11 @@ use DateTimeZone;
  * (recursos-humanos#7): only then does the Balance move, by a «Uso» Movement, and a shift
  * person's days counted may change first, with a reason. The person Withdraws a pending Request
  * and asks for the Cancellation of an approved one before it starts, which the decider confirms
- * or not and HR registers (recursos-humanos#8). The days asked are in the first two weeks of
+ * or not and HR registers (recursos-humanos#8). The other Legal leave types count by their Rule
+ * versions: Training off its Balance, unpaid leave up to its days a year, and marriage or civil
+ * union, bereavement by relationship and birth from their first day to the last the app finds;
+ * an HR officer or the person's Jefatura enters a Request on the person's behalf, and a Request
+ * for days already past is marked «Ingresada después» (recursos-humanos#10). The days asked are in the first two weeks of
  * March, which hold no Public holiday in any year (Good Friday falls on 20 March at the
  * earliest): of the current year, or of next year for a Request that must not have started, so
  * the suite reads the same any day it runs.
@@ -76,7 +80,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(201, self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 4))['status']);
 		$reason = sprintf('%d: pides 2 días hábiles y tu disponible es 1: saldo 6 menos 5 en solicitudes en curso.', self::$year);
 
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query(['from' => self::march(2, 0), 'to' => self::march(2, 1), 'leaveType' => 'administrativeDay']));
+		$preview = self::previews($person, ['from' => self::march(2, 0), 'to' => self::march(2, 1), 'leaveType' => 'administrativeDay']);
 
 		self::assertSame(200, $preview['status'], 'a blocking error still shows the count');
 		self::assertSame([2, [$reason], [['year' => self::$year, 'balance' => 6, 'inFlight' => 5, 'available' => 1]]],
@@ -88,13 +92,13 @@ class RequestsTest extends SeamTestCase {
 		$person = self::completed(self::$jefatura);
 		$range = ['from' => self::march(1, 0), 'to' => self::march(1, 6)];
 
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($range + ['leaveType' => 'annualLeave']));
+		$preview = self::previews($person, $range + ['leaveType' => 'annualLeave']);
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame([5, [], [['year' => self::$year, 'balance' => 15, 'inFlight' => 0, 'available' => 15]]],
 			[$preview['data']['days'], $preview['data']['errors'], $preview['data']['available']], 'Annual leave counts in días hábiles');
 		self::assertSame([422, ['message' => 'Feriado legal: se cuenta en días hábiles.']],
-			self::answer(self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($range + ['leaveType' => 'annualLeave', 'unit' => 'corridos']))));
+			self::answer(self::previews($person, $range + ['leaveType' => 'annualLeave', 'unit' => 'corridos'])));
 	}
 
 	public function testARequestOverlappingAnotherInFlightIsRefused(): void {
@@ -227,7 +231,7 @@ class RequestsTest extends SeamTestCase {
 		}
 		self::assertSame(404, self::ocs(self::person(), 'GET', self::API . "/requests/$leave")['status']);
 
-		$mine = self::ocs($person, 'GET', self::API . '/requests')['data']['requests'];
+		$mine = self::mine($person);
 		self::assertSame([$day, $leave], array_column($mine, 'id'), 'the person\'s own Requests, newest first');
 		$cited = static fn (array $request): array => array_map(static fn (array $rule): string => "{$rule['rule']} v{$rule['version']}", $request['ruleVersions']);
 		self::assertSame(['annualLeaveDays v1', 'annualLeaveEligibility v1'], $cited($mine[1]));
@@ -477,6 +481,175 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([422, ['message' => 'La anulación de esta solicitud ya está pedida.']], $asks($ahead));
 	}
 
+	public function testEveryLegalLeaveTypeIsListedWithItsUnitItsFixedDaysAndBereavementsRelationships(): void {
+		$listed = self::ocs(self::person(), 'GET', self::API . '/leave-types');
+
+		self::assertSame(200, $listed['status'], json_encode($listed['data']));
+		$types = array_column($listed['data']['leaveTypes'], null, 'id');
+		self::assertSame(['annualLeave', 'administrativeDay', 'training', 'unpaidLeave', 'marriage', 'bereavement', 'birth'], array_keys($types));
+		self::assertSame([
+			'annualLeave' => ['habiles', null, true],
+			'administrativeDay' => ['habiles', null, true],
+			'training' => ['habiles', null, true],
+			'unpaidLeave' => ['corridos', null, false],
+			'marriage' => ['habiles', 5, false],
+			'bereavement' => [null, null, false],
+			'birth' => ['habiles', 5, false],
+		], array_map(static fn (array $type): array => [$type['unit'], $type['days'], $type['balance']], $types));
+		self::assertSame([
+			['id' => 'child', 'title' => 'Hijo o hija', 'unit' => 'corridos', 'days' => 10],
+			['id' => 'spouse', 'title' => 'Cónyuge o conviviente civil', 'unit' => 'corridos', 'days' => 7],
+			['id' => 'childInGestation', 'title' => 'Hijo o hija en gestación', 'unit' => 'habiles', 'days' => 7],
+			['id' => 'parentOrSibling', 'title' => 'Padre, madre, hermano o hermana', 'unit' => 'habiles', 'days' => 4],
+		], $types['bereavement']['relationships']);
+	}
+
+	/** @return array<string, array{string, ?string, string, int, array{int, int}, array{int, int}}> type, relationship, unit, days, first and last day as march() weeks and offsets */
+	public static function fixedLengths(): array {
+		return [
+			'marriage' => ['marriage', null, 'habiles', 5, [1, 0], [1, 4]],
+			'marriage from a Saturday' => ['marriage', null, 'habiles', 5, [1, 5], [2, 4]],
+			'birth' => ['birth', null, 'habiles', 5, [1, 0], [1, 4]],
+			'bereavement of a child' => ['bereavement', 'child', 'corridos', 10, [1, 0], [2, 2]],
+			'bereavement of a spouse' => ['bereavement', 'spouse', 'corridos', 7, [1, 0], [1, 6]],
+			'bereavement of a child in gestation' => ['bereavement', 'childInGestation', 'habiles', 7, [1, 0], [2, 1]],
+			'bereavement of a parent or sibling' => ['bereavement', 'parentOrSibling', 'habiles', 4, [1, 0], [1, 3]],
+		];
+	}
+
+	/**
+	 * @dataProvider fixedLengths
+	 * @param array{int, int} $first
+	 * @param array{int, int} $last
+	 */
+	public function testAFixedLengthLeaveEndsWhereItsDaysRunOutInItsUnit(string $type, ?string $relationship, string $unit, int $days, array $first, array $last): void {
+		$person = self::completed(self::$jefatura);
+		$from = self::march(...$first);
+		$asked = array_filter(['leaveType' => $type, 'from' => $from, 'relationship' => $relationship]);
+
+		$preview = self::previews($person, $asked);
+		$request = self::sends($person, $asked);
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		self::assertSame([self::march(...$last), $days, $unit, [], []],
+			[$preview['data']['to'], $preview['data']['days'], $preview['data']['unit'], $preview['data']['errors'], $preview['data']['available']]);
+		self::assertSame(201, $request['status'], json_encode($request['data']));
+		self::assertSame([$from, self::march(...$last), $days, $unit, $relationship, 'pending'],
+			[$request['data']['request']['from'], $request['data']['request']['to'], $request['data']['request']['days'], $request['data']['request']['unit'],
+				$request['data']['request']['relationship'], $request['data']['request']['state']]);
+	}
+
+	public function testAFixedLengthLeaveRefusesAnEndOtherThanItsOwnAndBereavementNeedsItsRelationship(): void {
+		$person = self::completed(self::$jefatura);
+		$from = self::march(1, 0);
+		$monday = (int)substr($from, 8);
+		$refused = static fn (string $message): array => [[422, ['message' => $message]], [422, ['message' => $message]]];
+		// The send and the live count refuse alike.
+		$both = static fn (array $asked): array => [self::answer(self::sends($person, $asked + ['from' => $from])), self::answer(self::previews($person, $asked + ['from' => $from]))];
+
+		self::assertSame($refused(sprintf('Matrimonio o unión civil: son 5 días hábiles desde el %d de marzo de %d, hasta el %d de marzo de %d.', $monday, self::$year, $monday + 4, self::$year)),
+			$both(['leaveType' => 'marriage', 'to' => self::march(1, 3)]));
+		self::assertSame($refused('Elige el parentesco con la persona fallecida.'), $both(['leaveType' => 'bereavement']));
+		self::assertSame($refused('Elige el parentesco con la persona fallecida.'), $both(['leaveType' => 'bereavement', 'relationship' => 'cousin']));
+		self::assertSame($refused('Solo el permiso por fallecimiento lleva parentesco.'), $both(['leaveType' => 'birth', 'relationship' => 'child']));
+		self::assertSame($refused(sprintf('Todavía no está la lista de días feriados de %d.', self::$year + 3)),
+			$both(['leaveType' => 'birth', 'from' => (self::$year + 3) . '-03-01']));
+		self::assertSame($refused('Elige el tipo de permiso.'), $both(['leaveType' => 'overtime']));
+	}
+
+	public function testMarriageWarnsWithoutRefusingWhenItStartsWithinThirtyDays(): void {
+		$person = self::completed(self::$jefatura);
+		$soon = (new DateTimeImmutable(sprintf('first monday of january %d', self::$year), new DateTimeZone('UTC')))->format('Y-m-d');
+		$warning = sprintf('Matrimonio o unión civil: la ley pide avisar con 30 días de anticipación, y esta solicitud empieza el %d de enero de %d.', (int)substr($soon, 8), self::$year);
+		$preview = static fn (string $from): array => self::previews($person, ['leaveType' => 'marriage', 'from' => $from])['data'];
+
+		self::assertSame([[$warning], []], [$preview($soon)['warnings'], $preview($soon)['errors']], 'a first day within 30 days of today, or past, warns');
+		self::assertSame([[], []], [$preview(self::march(1, 0, self::$year + 1))['warnings'], $preview(self::march(1, 0, self::$year + 1))['errors']]);
+		self::assertSame(201, self::sends($person, ['leaveType' => 'marriage', 'from' => $soon])['status'], 'the warning never refuses');
+	}
+
+	public function testUnpaidLeaveAboveNinetyDiasCorridosInTheYearIsRefusedCountingRegisteredAndInFlightRequests(): void {
+		$person = self::completed(self::$jefatura);
+		$year = self::$year;
+		$registered = self::approved($person, 'unpaidLeave', "$year-04-01", "$year-05-30");
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$registered/registration")['status']);
+		self::assertSame(201, self::asks($person, 'unpaidLeave', "$year-06-01", "$year-06-20")['status']);
+		$reason = sprintf('%d: con esta solicitud sumas 91 días corridos sin goce de remuneraciones, y el máximo del año es 90 días corridos.', $year);
+
+		$preview = self::previews($person, ['leaveType' => 'unpaidLeave', 'from' => "$year-07-01", 'to' => "$year-07-11"]);
+
+		self::assertSame([200, 11, 'corridos', [$reason]], [$preview['status'], $preview['data']['days'], $preview['data']['unit'], $preview['data']['errors']]);
+		self::assertSame([422, ['message' => $reason]], self::answer(self::asks($person, 'unpaidLeave', "$year-07-01", "$year-07-11")));
+		self::assertSame(201, self::asks($person, 'unpaidLeave', "$year-07-01", "$year-07-10")['status'], '60 + 20 + 10 is the most of the year');
+		self::assertSame([], self::movements($person, 'use'), 'a Leave type without a Balance writes no Movement');
+	}
+
+	public function testTrainingIsAskedAgainstItsFiveDaysAYear(): void {
+		$person = self::completed(self::$jefatura);
+
+		self::assertSame([422, ['message' => sprintf('%d: pides 6 días hábiles y tu disponible es 5: saldo 5.', self::$year)]],
+			self::answer(self::asks($person, 'training', self::march(1, 0), self::march(2, 0))));
+		self::assertSame(201, self::asks($person, 'training', self::march(1, 0), self::march(1, 4))['status']);
+		self::assertSame(0, self::balance($person, 'training')['available']);
+	}
+
+	public function testHrAndTheJefaturaEnterARequestOnSomeonesBehalfWhichGoesThroughTheSameFlow(): void {
+		$rut = self::rut();
+		$person = self::completed(self::$jefatura, ['rut' => $rut]);
+		$colleague = self::completed(self::person());
+		$forPerson = static fn (string $who, string $from, ?string $as = null): array => self::sends($who,
+			['leaveType' => 'administrativeDay', 'from' => $from, 'to' => $from, 'rut' => $as ?? $rut]);
+
+		$preview = self::previews(self::$officer, ['leaveType' => 'annualLeave', 'from' => self::march(1, 0), 'to' => self::march(1, 0), 'rut' => $rut]);
+		$byHr = $forPerson(self::$officer, self::march(1, 0));
+		$byJefatura = $forPerson(self::$jefatura, self::march(1, 1));
+
+		self::assertSame([200, [], 15], [$preview['status'], $preview['data']['errors'], $preview['data']['available'][0]['balance']], 'the preview counts against the person\'s days');
+		foreach ([[$byHr, self::$officer], [$byJefatura, self::$jefatura]] as [$entered, $by]) {
+			self::assertSame(201, $entered['status'], json_encode($entered['data']));
+			self::assertSame([$person, $by, $by], [$entered['data']['request']['person']['uid'], $entered['data']['request']['enteredBy']['uid'],
+				self::trail($entered['data']['request'])[0]['actor']]);
+		}
+		$id = $byHr['data']['request']['id'];
+		self::assertSame([$byJefatura['data']['request']['id'], $id], array_column(self::mine($person), 'id'),
+			'the person reads them among their own');
+		self::assertNotNull(self::notification(self::$jefatura, $id), 'the decider hears of it');
+		$approved = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval");
+		self::assertSame([201, 'approved'], [$approved['status'], $approved['data']['request']['state'] ?? null]);
+		self::assertSame(4, self::balance($person, 'administrativeDay')['available']);
+
+		$own = $forPerson($person, self::march(1, 2));
+		self::assertSame([201, null], [$own['status'], $own['data']['request']['enteredBy']], 'the person\'s own RUT is their own Request');
+		$refusal = [404, ['message' => 'No encontramos a esa persona entre las que puedes ingresar solicitudes: Recursos Humanos ingresa por cualquiera, y cada jefatura, por las personas a su cargo.']];
+		self::assertSame($refusal, self::answer($forPerson($colleague, self::march(1, 3))), 'only HR and the person\'s Jefatura');
+		self::assertSame($refusal, self::answer($forPerson(self::$officer, self::march(1, 3), self::rut())), 'a RUT with no record');
+		self::assertSame($refusal[0], self::previews($colleague, ['leaveType' => 'annualLeave', 'from' => self::march(1, 3), 'to' => self::march(1, 3), 'rut' => $rut])['status']);
+	}
+
+	public function testEnNombreDeListsEveryoneForHrTheJefaturasPeopleForAJefaturaAndNobodyForTheRest(): void {
+		$person = self::completed(self::$jefatura);
+		$colleague = self::completed(self::person());
+		$listed = static fn (string $who): array => array_column(self::ocs($who, 'GET', self::API . '/requests/on-behalf')['data']['people'], 'rut', 'uid');
+
+		self::assertArrayHasKey($person, $listed(self::$officer));
+		self::assertArrayHasKey($colleague, $listed(self::$officer));
+		self::assertArrayHasKey($person, $listed(self::$jefatura));
+		self::assertArrayNotHasKey($colleague, $listed(self::$jefatura));
+		self::assertSame([], $listed($person));
+	}
+
+	public function testARequestForDaysAlreadyPastIsMarkedIngresadaDespues(): void {
+		$person = self::completed(self::$jefatura);
+		$asks = static fn (int $year): array => self::sends($person, ['leaveType' => 'bereavement', 'relationship' => 'child', 'from' => "$year-03-02"]);
+
+		$past = $asks(self::$year - 1);
+		$ahead = $asks(self::$year + 1);
+
+		self::assertSame([201, true], [$past['status'], $past['data']['request']['late'] ?? null], json_encode($past['data']));
+		self::assertSame([201, false], [$ahead['status'], $ahead['data']['request']['late'] ?? null]);
+		self::assertSame([false, true], array_column(self::mine($person), 'late'), '«Mis solicitudes» carries the mark');
+	}
+
 	/**
 	 * A complete record under the Estatuto APS with more than a year of service, so this year's
 	 * Annual leave (15) and Administrative days (6) are granted; $jefatura decides its Requests.
@@ -492,7 +665,32 @@ class RequestsTest extends SeamTestCase {
 
 	/** @return array{status: int, data: mixed} */
 	private static function asks(string $person, string $leaveType, string $from, string $to): array {
-		return self::ocs($person, 'POST', self::API . '/requests', ['leaveType' => $leaveType, 'from' => $from, 'to' => $to]);
+		return self::sends($person, ['leaveType' => $leaveType, 'from' => $from, 'to' => $to]);
+	}
+
+	/**
+	 * «Enviar solicitud» with these fields, as the person or whoever enters it for them.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	private static function sends(string $person, array $asked): array {
+		return self::ocs($person, 'POST', self::API . '/requests', $asked);
+	}
+
+	/** @return list<array<string, mixed>> «Mis solicitudes»: the person's own Requests, newest first */
+	private static function mine(string $person): array {
+		return self::ocs($person, 'GET', self::API . '/requests')['data']['requests'];
+	}
+
+	/**
+	 * «Nueva solicitud»'s live count for these fields.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	private static function previews(string $person, array $asked): array {
+		return self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($asked));
 	}
 
 	/** A Request the person asks and self::$jefatura, their Jefatura, approves; its id. */
@@ -519,7 +717,7 @@ class RequestsTest extends SeamTestCase {
 
 	/** @return array{balance: int|float, inFlight: int|float, available: int|float} the person's Balance and Available in the year of $from, as «Nueva solicitud» shows them */
 	private static function availableIn(string $person, string $leaveType, string $from, string $to): array {
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query(['from' => $from, 'to' => $to, 'leaveType' => $leaveType]));
+		$preview = self::previews($person, ['from' => $from, 'to' => $to, 'leaveType' => $leaveType]);
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		return array_intersect_key($preview['data']['available'][0], ['balance' => 0, 'inFlight' => 0, 'available' => 0]);
 	}

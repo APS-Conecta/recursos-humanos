@@ -127,9 +127,20 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosPreview = RecursosHumanosCount&array{
+ *     to: string,
  *     unit: 'habiles'|'corridos',
  *     errors: list<string>,
+ *     warnings: list<string>,
  *     available: list<RecursosHumanosAvailable>,
+ * }
+ *
+ * @psalm-type RecursosHumanosLeaveType = array{
+ *     id: 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth',
+ *     title: string,
+ *     balance: bool,
+ *     unit: 'habiles'|'corridos'|null,
+ *     days: ?float,
+ *     relationships: list<array{id: 'child'|'spouse'|'childInGestation'|'parentOrSibling', title: string, unit: 'habiles'|'corridos', days: ?float}>,
  * }
  *
  * @psalm-type RecursosHumanosDelegation = array{
@@ -152,7 +163,8 @@ namespace OCA\RecursosHumanos;
  * @psalm-type RecursosHumanosRequest = array{
  *     id: int,
  *     person: array{uid: string, name: string, rut: string, cargos: list<string>, shift: bool},
- *     leaveType: 'annualLeave'|'administrativeDay'|'training',
+ *     leaveType: 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth',
+ *     relationship: 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null,
  *     from: string,
  *     to: string,
  *     unit: 'habiles'|'corridos',
@@ -165,6 +177,8 @@ namespace OCA\RecursosHumanos;
  *     cancellation: 'asked'|'confirmed'|'notConfirmed'|null,
  *     folio: ?int,
  *     comment: ?string,
+ *     enteredBy: ?RecursosHumanosAccount,
+ *     late: bool,
  *     decider: ?RecursosHumanosDecider,
  *     available: list<RecursosHumanosAvailable>,
  *     ruleVersions: list<RecursosHumanosRuleVersion>,

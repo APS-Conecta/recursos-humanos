@@ -38,6 +38,7 @@
 						{{ rangeText(request) }} · {{ number(request.days) }} {{ daysWord(request.days, request.unit) }}
 					</template>
 					<template #details>
+						<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
 						<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
 					</template>
 				</NcListItem>
@@ -59,7 +60,7 @@ import { ocsGet } from './api.js'
 import { daysWord, number } from './days.js'
 import { mdiFormatListBulleted } from './icons.js'
 import { LEAVE_TYPES } from './ledger.js'
-import { FILTERS, STATES, rangeText, typeName } from './requests.js'
+import { FILTERS, LATE, STATES, rangeText, typeName } from './requests.js'
 
 /**
  * «Mis solicitudes» (recursos-humanos#6): the person's own Requests, newest first, filtered by
@@ -75,7 +76,7 @@ export default {
 		version: { type: Number, default: 0 },
 	},
 	emits: ['open'],
-	setup: () => ({ FILTERS, LEAVE_TYPES, STATES, daysWord, mdiFormatListBulleted, number, rangeText, typeName }),
+	setup: () => ({ FILTERS, LATE, LEAVE_TYPES, STATES, daysWord, mdiFormatListBulleted, number, rangeText, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],

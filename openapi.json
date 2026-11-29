@@ -258,6 +258,88 @@
                     }
                 }
             },
+            "LeaveType": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "title",
+                    "balance",
+                    "unit",
+                    "days",
+                    "relationships"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "enum": [
+                            "annualLeave",
+                            "administrativeDay",
+                            "training",
+                            "unpaidLeave",
+                            "marriage",
+                            "bereavement",
+                            "birth"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "balance": {
+                        "type": "boolean"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "habiles",
+                            "corridos"
+                        ]
+                    },
+                    "days": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "relationships": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "title",
+                                "unit",
+                                "days"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "enum": [
+                                        "child",
+                                        "spouse",
+                                        "childInGestation",
+                                        "parentOrSibling"
+                                    ]
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "unit": {
+                                    "type": "string",
+                                    "enum": [
+                                        "habiles",
+                                        "corridos"
+                                    ]
+                                },
+                                "days": {
+                                    "type": "number",
+                                    "format": "double",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "Movement": {
                 "type": "object",
                 "required": [
@@ -491,11 +573,16 @@
                     {
                         "type": "object",
                         "required": [
+                            "to",
                             "unit",
                             "errors",
+                            "warnings",
                             "available"
                         ],
                         "properties": {
+                            "to": {
+                                "type": "string"
+                            },
                             "unit": {
                                 "type": "string",
                                 "enum": [
@@ -504,6 +591,12 @@
                                 ]
                             },
                             "errors": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "warnings": {
                                 "type": "array",
                                 "items": {
                                     "type": "string"
@@ -544,6 +637,7 @@
                     "id",
                     "person",
                     "leaveType",
+                    "relationship",
                     "from",
                     "to",
                     "unit",
@@ -556,6 +650,8 @@
                     "cancellation",
                     "folio",
                     "comment",
+                    "enteredBy",
+                    "late",
                     "decider",
                     "available",
                     "ruleVersions",
@@ -601,7 +697,21 @@
                         "enum": [
                             "annualLeave",
                             "administrativeDay",
-                            "training"
+                            "training",
+                            "unpaidLeave",
+                            "marriage",
+                            "bereavement",
+                            "birth"
+                        ]
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "child",
+                            "spouse",
+                            "childInGestation",
+                            "parentOrSibling"
                         ]
                     },
                     "from": {
@@ -672,6 +782,17 @@
                     "comment": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "enteredBy": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Account"
+                            }
+                        ]
+                    },
+                    "late": {
+                        "type": "boolean"
                     },
                     "decider": {
                         "nullable": true,
@@ -2282,7 +2403,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/requests/preview": {
             "get": {
                 "operationId": "api-preview-request",
-                "summary": "A Request's count before it is sent, as «Nueva solicitud» shows it while the dates change: the days counted, the days skipped with their reason and holiday name, and the days per year. With a Leave type it counts in that type's unit and adds, for the caller, what a send would refuse on and Available in each year of the range; it writes nothing",
+                "summary": "A Request's count before it is sent, as «Nueva solicitud» shows it while the dates change: the days counted, the days skipped with their reason and holiday name, and the days per year. With a Leave type it counts in that type's unit, up to the last day a fixed-length type reaches, and adds, for the caller or the person they enter it for, what a send would refuse on, its warnings and Available in each year of the range; it writes nothing",
                 "tags": [
                     "api"
                 ],
@@ -2307,10 +2428,10 @@
                     {
                         "name": "to",
                         "in": "query",
-                        "description": "The last day, YYYY-MM-DD, counted too",
-                        "required": true,
+                        "description": "The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "default": ""
                         }
                     },
                     {
@@ -2337,8 +2458,39 @@
                             "default": null,
                             "enum": [
                                 "annualLeave",
-                                "administrativeDay"
+                                "administrativeDay",
+                                "training",
+                                "unpaidLeave",
+                                "marriage",
+                                "bereavement",
+                                "birth"
                             ]
+                        }
+                    },
+                    {
+                        "name": "relationship",
+                        "in": "query",
+                        "description": "Who died, required for a bereavement and refused for any other type",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null,
+                            "enum": [
+                                "child",
+                                "spouse",
+                                "childInGestation",
+                                "parentOrSibling"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "rut",
+                        "in": "query",
+                        "description": "The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
                         }
                     },
                     {
@@ -2354,7 +2506,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The count and its unit, with the reasons a send would be refused (none: it may be sent)",
+                        "description": "The count, its last day and its unit, with the reasons a send would be refused (none: it may be sent) and the warnings, which never refuse",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2383,8 +2535,8 @@
                             }
                         }
                     },
-                    "422": {
-                        "description": "A date, the unit or the Leave type is missing or wrong, the unit is not the Leave type's, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years",
+                    "404": {
+                        "description": "The RUT is nobody the caller may enter a Request for",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2411,6 +2563,260 @@
                                                     "properties": {
                                                         "message": {
                                                             "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A date, the unit, the Leave type or the relationship is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/leave-types": {
+            "get": {
+                "operationId": "api-leave-types",
+                "summary": "«Nueva solicitud»'s type picker: every Legal leave type, whether it keeps a Balance, its unit and, for a fixed-length one, its days, by the Rule versions in force today; a bereavement's per relationship",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The Legal leave types",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "leaveTypes"
+                                                    ],
+                                                    "properties": {
+                                                        "leaveTypes": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/LeaveType"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/requests/on-behalf": {
+            "get": {
+                "operationId": "api-on-behalf",
+                "summary": "«En nombre de»: the people the caller may enter a Request for, by name: everyone with a record for an HR officer, a Jefatura's own people, and nobody for anyone else",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The people, maybe none",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "people"
+                                                    ],
+                                                    "properties": {
+                                                        "people": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "uid",
+                                                                    "name",
+                                                                    "rut"
+                                                                ],
+                                                                "properties": {
+                                                                    "uid": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "rut": {
+                                                                        "type": "string"
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -2553,7 +2959,7 @@
             },
             "post": {
                 "operationId": "api-ask-request",
-                "summary": "«Nueva solicitud»: the caller asks for days of a Leave type; the Request waits for its decider, who is notified. It is refused when the caller's record is incomplete, they are on honorarios, Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps another Request in flight, or it is above Available in one of its years",
+                "summary": "«Nueva solicitud»: the caller asks for days of a Leave type, or enters them for a person as an HR officer or that person's Jefatura; the Request is the person's and waits for its decider, who is notified. A first day already past is allowed and marked «Ingresada después». It is refused when the person's record is incomplete, they are on honorarios, Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps another Request in flight, it is above Available in one of its years, or unpaid leave goes above the year's days",
                 "tags": [
                     "api"
                 ],
@@ -2573,15 +2979,19 @@
                                 "type": "object",
                                 "required": [
                                     "leaveType",
-                                    "from",
-                                    "to"
+                                    "from"
                                 ],
                                 "properties": {
                                     "leaveType": {
                                         "type": "string",
                                         "enum": [
                                             "annualLeave",
-                                            "administrativeDay"
+                                            "administrativeDay",
+                                            "training",
+                                            "unpaidLeave",
+                                            "marriage",
+                                            "bereavement",
+                                            "birth"
                                         ],
                                         "description": "The Leave type"
                                     },
@@ -2591,12 +3001,31 @@
                                     },
                                     "to": {
                                         "type": "string",
-                                        "description": "The last day, YYYY-MM-DD, counted too"
+                                        "default": "",
+                                        "description": "The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another"
                                     },
                                     "comment": {
                                         "type": "string",
                                         "default": "",
                                         "description": "For the decider, up to 1000 characters"
+                                    },
+                                    "relationship": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "enum": [
+                                            "child",
+                                            "spouse",
+                                            "childInGestation",
+                                            "parentOrSibling"
+                                        ],
+                                        "description": "Who died, required for a bereavement and refused for any other type"
+                                    },
+                                    "rut": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller"
                                     }
                                 }
                             }
@@ -2644,6 +3073,44 @@
                                                     "properties": {
                                                         "request": {
                                                             "$ref": "#/components/schemas/Request"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The RUT is nobody the caller may enter a Request for",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
                                                         }
                                                     }
                                                 }

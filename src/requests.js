@@ -3,9 +3,6 @@
 import { longDay } from './days.js'
 import { LEAVE_TYPES } from './ledger.js'
 
-/** The Leave types a person may ask for so far (recursos-humanos#6), as the type picker lists them. */
-export const ASKED = ['annualLeave', 'administrativeDay']
-
 /** Each state's chip: its words and NcChip variant. */
 export const STATES = {
 	pending: { name: 'Pendiente', variant: 'warning' },
@@ -14,6 +11,17 @@ export const STATES = {
 	registered: { name: 'Registrada', variant: 'success' },
 	withdrawn: { name: 'Desistida', variant: 'tertiary' },
 	cancelled: { name: 'Anulada', variant: 'tertiary' },
+}
+
+/** The chip of a Request whose first day had passed when it was asked (story 14). */
+export const LATE = { name: 'Ingresada después', variant: 'tertiary' }
+
+/** Who died, for a bereavement, by the API's relationship. */
+export const RELATIONSHIPS = {
+	child: 'Hijo o hija',
+	spouse: 'Cónyuge o conviviente civil',
+	childInGestation: 'Hijo o hija en gestación',
+	parentOrSibling: 'Padre, madre, hermano o hermana',
 }
 
 /** Each Cancellation's chip, beside the state's: its words and NcChip variant. */
@@ -62,6 +70,15 @@ export const rangeText = (request) => (request.from === request.to ? longDay(req
 
 /** What a Request asks for, in a list: Feriado legal. */
 export const typeName = (request) => LEAVE_TYPES[request.leaveType].name
+
+/**
+ * How the trail's first step reads its marks: who entered the Request for the person (story 36)
+ * and «Ingresada después» (story 14); '' when it has neither.
+ *
+ * @param {object} request the API's Request
+ */
+export const askedMarks = (request) => [request.enteredBy && `Ingresada por ${request.enteredBy.name} en nombre de ${request.person.name}`,
+	request.late && LATE.name].filter(Boolean).join(' · ')
 
 /** The latest trail step of a kind, such as the approval or the rejection; null when there is none. */
 export const latestStep = (request, kind) => [...request.trail].reverse().find((step) => step.kind === kind) ?? null
