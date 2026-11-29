@@ -117,7 +117,7 @@
 		"value": {"unit": "corridos"},
 		"basis": "Contrato a honorarios, fuera del Estatuto de Atención Primaria (Ley 19.378)",
 		"from": "2026-11-19",
-		"establishmentRule": true
+		"establishmentRule": false
 	},
 	{
 		"rule": "sickLeaveDays",

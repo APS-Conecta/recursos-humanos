@@ -662,12 +662,12 @@ class RequestsTest extends SeamTestCase {
 
 		$types = array_column(self::ocs($person, 'GET', self::API . '/leave-types')['data']['leaveTypes'], 'id');
 		self::assertSame('absenceNotice', end($types), '«Nueva solicitud» lists the Absence notice last');
-		$informed = self::asks($person, 'absenceNotice', self::march(1, 0), self::march(1, 2));
+		$informed = self::asks($person, 'absenceNotice', self::march(1, 4), self::march(2, 0));
 
 		self::assertSame(201, $informed['status'], json_encode($informed['data']));
 		$notice = $informed['data']['request'];
 		$id = $notice['id'];
-		self::assertSame(['informed', 'Aviso de ausencia', 3, []], [$notice['state'], $notice['leaveTypeTitle'], $notice['days'], $notice['available']]);
+		self::assertSame(['informed', 'Aviso de ausencia', 'corridos', 4, []], [$notice['state'], $notice['leaveTypeTitle'], $notice['unit'], $notice['days'], $notice['available']]);
 		self::assertSame([['kind' => 'informed', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null]], self::trail($notice));
 		self::assertSame([], self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a notice writes no Movement');
 		self::assertSame($person . ' informa una ausencia', self::notification(self::$jefatura, $id)['subject'] ?? null);
