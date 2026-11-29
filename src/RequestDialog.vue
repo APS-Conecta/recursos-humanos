@@ -1,16 +1,35 @@
 <template>
 	<NcDialog name="Nueva solicitud" size="large" @closing="$emit('close')">
-		<NcSelect v-model="leaveType"
-			class="rh-type"
-			input-label="Tipo de permiso"
-			:options="types"
-			:reduce="(option) => option.id"
-			:clearable="false" />
+		<p v-if="loadError" class="rh-error">
+			{{ loadError }}
+		</p>
+		<div class="rh-choices">
+			<NcSelect v-if="people.length > 0"
+				v-model="rut"
+				class="rh-type"
+				input-label="En nombre de"
+				placeholder="Tú"
+				:options="people.map((person) => ({ id: person.rut, label: person.name }))"
+				:reduce="(option) => option.id" />
+			<NcSelect v-model="leaveType"
+				class="rh-type"
+				input-label="Tipo de permiso"
+				:options="types.map((type) => ({ id: type.id, label: type.title }))"
+				:reduce="(option) => option.id"
+				:clearable="false" />
+			<NcSelect v-if="chosen && chosen.relationships.length > 0"
+				v-model="relationship"
+				class="rh-type"
+				input-label="Parentesco con la persona fallecida"
+				:options="chosen.relationships.map((kin) => ({ id: kin.id, label: `${kin.title} · ${number(kin.days)} ${daysWord(kin.days, kin.unit)}` }))"
+				:reduce="(option) => option.id"
+				:clearable="false" />
+		</div>
 		<div class="rh-picker">
 			<RangeCalendar :from="from"
-				:to="to"
+				:to="fixed ? (count?.to ?? '') : to"
 				:counted="count?.counted ?? null"
-				:unit="count?.unit ?? 'habiles'"
+				:unit="count?.unit ?? terms?.unit ?? 'habiles'"
 				@pick="pick" />
 			<div class="rh-stack">
 				<div class="rh-dates">
@@ -22,15 +41,19 @@
 					<NcDateTimePickerNative id="rh-to"
 						label="Hasta"
 						type="date"
-						:model-value="asDate(to)"
+						:model-value="asDate(fixed ? (count?.to ?? '') : to)"
 						:min="asDate(from)"
+						:disabled="fixed"
 						@update:model-value="to = asDay($event)" />
 				</div>
 				<div class="rh-count" aria-live="polite">
-					<p v-if="from === ''">
+					<p v-if="chosen && chosen.relationships.length > 0 && relationship === ''">
+						Elige el parentesco: de él dependen los días.
+					</p>
+					<p v-else-if="from === ''">
 						Elige la fecha de inicio en el calendario o en «Desde».
 					</p>
-					<p v-else-if="to === ''">
+					<p v-else-if="!fixed && to === ''">
 						Ahora elige la fecha de término.
 					</p>
 					<p v-else-if="error" class="rh-error">
@@ -68,17 +91,23 @@
 						</p>
 					</template>
 				</div>
+				<p v-if="fixed && terms" class="rh-hint">
+					Son {{ number(terms.days) }} {{ daysWord(terms.days, terms.unit) }} desde el primer día: la app calcula el último.
+				</p>
 				<p v-for="reason in count?.errors ?? []" :key="reason" class="rh-error">
 					{{ reason }}
 				</p>
+				<NcNoteCard v-for="warning in count?.warnings ?? []" :key="warning" type="warning">
+					{{ warning }}
+				</NcNoteCard>
 				<p v-if="sendError" class="rh-error">
 					{{ sendError }}
 				</p>
 				<NcTextArea v-model="comment" label="Comentario (opcional)" placeholder="Lo ve quien decide tu solicitud." />
-				<p v-if="decider" class="rh-hint">
+				<p v-if="decider && rut === null" class="rh-hint">
 					{{ deciderText(decider) }}
 				</p>
-				<p class="rh-hint">
+				<p v-if="chosen?.balance" class="rh-hint">
 					Disponible: el saldo menos tus solicitudes en curso (pendientes o aprobadas sin registrar).
 				</p>
 			</div>
@@ -98,22 +127,24 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, number, runs, shortDay } from './days.js'
-import { LEAVE_TYPES } from './ledger.js'
 import RangeCalendar from './RangeCalendar.vue'
-import { ASKED, afterwards, deciderText } from './requests.js'
+import { afterwards, deciderText } from './requests.js'
 
 /**
- * «Nueva solicitud» (recursos-humanos#4, #6): the Leave type, the range calendar and the live
- * count from the preview endpoint, which says which days count and which do not, and why, what
- * stays Available, and what would refuse the send; then the send.
+ * «Nueva solicitud» (recursos-humanos#4, #6, #10): «En nombre de» for HR and Jefaturas, the Leave
+ * type with the relationship for a bereavement, the range calendar and the live count from the
+ * preview endpoint, which says which days count and which do not, and why, what stays Available,
+ * what would refuse the send and what it warns of; then the send. A fixed-length type takes only
+ * its first day, and the preview gives its last.
  */
 export default {
 	name: 'RequestDialog',
-	components: { NcButton, NcDateTimePickerNative, NcDialog, NcSelect, NcTextArea, RangeCalendar },
+	components: { NcButton, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, RangeCalendar },
 	props: {
 		/** Who decides the viewer's Requests, from their record; null while they have none. */
 		decider: { type: Object, default: null },
@@ -121,8 +152,15 @@ export default {
 	emits: ['close', 'sent'],
 	setup: () => ({ afterwards, asDate, asDay, daysWord, deciderText, number, runs }),
 	data: () => ({
-		leaveType: ASKED[0],
-		types: ASKED.map((id) => ({ id, label: LEAVE_TYPES[id].name })),
+		leaveType: 'annualLeave',
+		/** The Legal leave types, as the API lists them with their unit and days. */
+		types: [],
+		/** A bereavement's relationship; '' until one is picked. */
+		relationship: '',
+		/** The people the viewer may enter a Request for; none hides «En nombre de». */
+		people: [],
+		/** The RUT of the person the Request is entered for; null is the viewer. */
+		rut: null,
 		from: '',
 		to: '',
 		comment: '',
@@ -131,10 +169,27 @@ export default {
 		/** The preview of the range, or null while it has none. */
 		count: null,
 		error: '',
+		/** Why the Leave types or «En nombre de» could not be read. */
+		loadError: '',
 		/** The latest preview asked for: an older answer that arrives late is dropped. */
 		asked: 0,
 	}),
 	computed: {
+		/** The chosen Leave type as the API lists it; null until the list arrives. */
+		chosen() {
+			return this.types.find((type) => type.id === this.leaveType) ?? null
+		},
+		/** The chosen type's unit and days: a bereavement's, those of its relationship. */
+		terms() {
+			if (this.chosen === null || this.chosen.relationships.length === 0) {
+				return this.chosen
+			}
+			return this.chosen.relationships.find((kin) => kin.id === this.relationship) ?? null
+		},
+		/** Whether the type's rule sets its days, so the app finds its last day. */
+		fixed() {
+			return this.terms?.days != null
+		},
 		sendable() {
 			return this.count !== null && this.count.errors.length === 0 && !this.sending
 		},
@@ -147,14 +202,31 @@ export default {
 		},
 	},
 	watch: {
-		leaveType: 'recount',
+		leaveType() {
+			this.relationship = ''
+			this.recount()
+		},
+		relationship: 'recount',
+		rut: 'recount',
 		from: 'recount',
 		to: 'recount',
 	},
+	async created() {
+		try {
+			const [{ leaveTypes }, { people }] = await Promise.all([ocsGet('leave-types'), ocsGet('requests/on-behalf')])
+			this.types = leaveTypes
+			this.people = people
+		} catch (error) {
+			this.loadError = refusal(error) ?? 'No se pudieron leer los tipos de permiso. Recarga la página.'
+		}
+	},
 	methods: {
-		/** A day picked in the calendar starts a new range, or ends the one started. */
+		/** A day picked in the calendar starts a new range, or ends the one started; a fixed-length type takes only its first day. */
 		pick(day) {
-			if (this.from === '' || this.to !== '' || day < this.from) {
+			if (this.fixed) {
+				this.from = day
+				this.to = ''
+			} else if (this.from === '' || this.to !== '' || day < this.from) {
 				this.from = day
 				this.to = ''
 			} else {
@@ -165,12 +237,12 @@ export default {
 			const asked = ++this.asked
 			this.error = ''
 			this.sendError = ''
-			if (this.from === '' || this.to === '') {
+			if (this.from === '' || (!this.fixed && this.to === '') || (this.chosen?.relationships.length > 0 && this.relationship === '')) {
 				this.count = null
 				return
 			}
 			try {
-				const count = await ocsGet('requests/preview', { from: this.from, to: this.to, leaveType: this.leaveType })
+				const count = await ocsGet('requests/preview', this.query())
 				if (asked === this.asked) {
 					this.count = count
 				}
@@ -181,11 +253,21 @@ export default {
 				}
 			}
 		},
+		/** What the preview and the send read: a fixed-length type's last day is the app's, and the relationship and the RUT go only when they apply. */
+		query() {
+			return {
+				leaveType: this.leaveType,
+				from: this.from,
+				to: this.fixed ? undefined : this.to,
+				relationship: this.relationship === '' ? undefined : this.relationship,
+				rut: this.rut ?? undefined,
+			}
+		},
 		async send() {
 			this.sending = true
 			this.sendError = ''
 			try {
-				const { request } = await ocsPost('requests', { leaveType: this.leaveType, from: this.from, to: this.to, comment: this.comment })
+				const { request } = await ocsPost('requests', { ...this.query(), comment: this.comment })
 				this.$emit('sent', request)
 			} catch (error) {
 				this.sendError = refusal(error) ?? 'No se pudo enviar la solicitud. Inténtalo de nuevo.'
@@ -198,9 +280,16 @@ export default {
 </script>
 
 <style scoped>
-.rh-type {
-	max-width: 300px;
+.rh-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--default-grid-baseline) * 3);
 	margin-block-end: calc(var(--default-grid-baseline) * 3);
+}
+
+.rh-type {
+	width: 300px;
+	max-width: 100%;
 }
 
 .rh-picker {

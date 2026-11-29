@@ -37,6 +37,7 @@ use OCP\IRequest;
  *
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPreview from ResponseDefinitions
@@ -218,23 +219,58 @@ class ApiController extends OCSController {
 	/**
 	 * A Request's count before it is sent, as «Nueva solicitud» shows it while the dates change: the
 	 * days counted, the days skipped with their reason and holiday name, and the days per year.
-	 * With a Leave type it counts in that type's unit and adds, for the caller, what a send would
-	 * refuse on and Available in each year of the range; it writes nothing
+	 * With a Leave type it counts in that type's unit, up to the last day a fixed-length type
+	 * reaches, and adds, for the caller or the person they enter it for, what a send would refuse
+	 * on, its warnings and Available in each year of the range; it writes nothing
 	 *
 	 * @param string $from The first day, YYYY-MM-DD
-	 * @param string $to The last day, YYYY-MM-DD, counted too
+	 * @param string $to The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another
 	 * @param 'habiles'|'corridos'|null $unit días hábiles skip Saturdays, Sundays and Public holidays; días corridos count every day. Required without a Leave type; with one, it must be that type's
-	 * @param 'annualLeave'|'administrativeDay'|null $leaveType The Leave type asked for, which sets the unit
-	 * @return DataResponse<Http::STATUS_OK, RecursosHumanosPreview, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @param 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth'|null $leaveType The Leave type asked for, which sets the unit
+	 * @param 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null $relationship Who died, required for a bereavement and refused for any other type
+	 * @param string|null $rut The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller
+	 * @return DataResponse<Http::STATUS_OK, RecursosHumanosPreview, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 200: The count and its unit, with the reasons a send would be refused (none: it may be sent)
-	 * 422: A date, the unit or the Leave type is missing or wrong, the unit is not the Leave type's, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
+	 * 200: The count, its last day and its unit, with the reasons a send would be refused (none: it may be sent) and the warnings, which never refuse
+	 * 404: The RUT is nobody the caller may enter a Request for
+	 * 422: A date, the unit, the Leave type or the relationship is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/preview')]
-	public function previewRequest(string $from, string $to, ?string $unit = null, ?string $leaveType = null): DataResponse {
-		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType));
+	public function previewRequest(string $from, string $to = '', ?string $unit = null, ?string $leaveType = null, ?string $relationship = null, ?string $rut = null): DataResponse {
+		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType, $relationship, $rut));
+	}
+
+	/**
+	 * «Nueva solicitud»'s type picker: every Legal leave type, whether it keeps a Balance, its unit
+	 * and, for a fixed-length one, its days, by the Rule versions in force today; a bereavement's
+	 * per relationship
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{leaveTypes: list<RecursosHumanosLeaveType>}, array{}>
+	 *
+	 * 200: The Legal leave types
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/leave-types')]
+	public function leaveTypes(): DataResponse {
+		return new DataResponse(['leaveTypes' => $this->requests->leaveTypes()]);
+	}
+
+	/**
+	 * «En nombre de»: the people the caller may enter a Request for, by name: everyone with a
+	 * record for an HR officer, a Jefatura's own people, and nobody for anyone else
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{people: list<array{uid: string, name: string, rut: string}>}, array{}>
+	 *
+	 * 200: The people, maybe none
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/on-behalf')]
+	public function onBehalf(): DataResponse {
+		return new DataResponse(['people' => $this->requests->onBehalf((string)$this->userId)]);
 	}
 
 	/**
@@ -253,25 +289,31 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Nueva solicitud»: the caller asks for days of a Leave type; the Request waits for its
-	 * decider, who is notified. It is refused when the caller's record is incomplete, they are on
-	 * honorarios, Annual leave has not started for them, nobody can decide it, it counts no day,
-	 * it overlaps another Request in flight, or it is above Available in one of its years
+	 * «Nueva solicitud»: the caller asks for days of a Leave type, or enters them for a person as
+	 * an HR officer or that person's Jefatura; the Request is the person's and waits for its
+	 * decider, who is notified. A first day already past is allowed and marked «Ingresada
+	 * después». It is refused when the person's record is incomplete, they are on honorarios,
+	 * Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps
+	 * another Request in flight, it is above Available in one of its years, or unpaid leave goes
+	 * above the year's days
 	 *
-	 * @param 'annualLeave'|'administrativeDay' $leaveType The Leave type
+	 * @param 'annualLeave'|'administrativeDay'|'training'|'unpaidLeave'|'marriage'|'bereavement'|'birth' $leaveType The Leave type
 	 * @param string $from The first day, YYYY-MM-DD
-	 * @param string $to The last day, YYYY-MM-DD, counted too
+	 * @param string $to The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another
 	 * @param string $comment For the decider, up to 1000 characters
-	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @param 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null $relationship Who died, required for a bereavement and refused for any other type
+	 * @param string|null $rut The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 201: The pending Request
+	 * 404: The RUT is nobody the caller may enter a Request for
 	 * 422: A field is missing or wrong, or a check refuses it, with every reason
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests')]
-	public function askRequest(string $leaveType, string $from, string $to, string $comment = ''): DataResponse {
-		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment)],
+	public function askRequest(string $leaveType, string $from, string $to = '', string $comment = '', ?string $relationship = null, ?string $rut = null): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment, $relationship, $rut)],
 			Http::STATUS_CREATED);
 	}
 

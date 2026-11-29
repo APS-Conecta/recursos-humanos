@@ -60,3 +60,19 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `POST requests/{id}/cancellation/non-confirmation` and `POST requests/{id}/cancellation/registration`; a Request
   adds its `cancellation`; `GET decisions` adds the asked Cancellations and `GET registrations` the confirmed ones;
   new states `withdrawn` and `cancelled`, five trail step kinds and the Movement kind `cancellation`.
+- The other Legal leave types, each from its Rule version: Training (5 días hábiles a year, off its Balance), unpaid
+  leave «Sin goce de remuneraciones» (90 días corridos a year across the person's unpaid leave in flight or
+  Registered, refused above), and the fixed-length marriage or civil union (5 días hábiles, with a warning that never
+  refuses when it starts within 30 days), bereavement by relationship (10 or 7 días corridos, 7 or 4 días hábiles)
+  and birth (5 días hábiles), whose last day the app finds from the first. Types without a Balance write no Movement
+  on registration. An HR officer, or the person's Jefatura, enters a Request on the person's behalf from «En nombre
+  de»: it is the person's, goes through the same flow, and keeps who entered it, shown in the trail. A Request whose
+  first day has passed is allowed and carries the «Ingresada después» chip. API v1: `GET leave-types` and
+  `GET requests/on-behalf`; `GET requests/preview` and `POST requests` take `relationship` and `rut`, and `to` is
+  optional for a fixed-length type; the preview adds `to` and `warnings`, and a Request adds `relationship`,
+  `enteredBy` and `late`.
+
+### Fixed
+
+- «Nueva solicitud»'s calendar takes the chosen Leave type's unit before the first count, so a días corridos type opens
+  a year without a Public holiday list (#10).

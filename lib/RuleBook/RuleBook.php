@@ -31,6 +31,10 @@ class RuleBook {
 	public const ADMINISTRATIVE_DAYS = 'administrativeDays';
 	public const ADMINISTRATIVE_DAYS_MID_YEAR = 'administrativeDaysMidYear';
 	public const TRAINING_DAYS = 'trainingDays';
+	public const UNPAID_LEAVE_DAYS = 'unpaidLeaveDays';
+	public const MARRIAGE_DAYS = 'marriageDays';
+	public const BEREAVEMENT_DAYS = 'bereavementDays';
+	public const BIRTH_DAYS = 'birthDays';
 	public const ANNUAL_LEAVE_REJECTION = 'annualLeaveRejection';
 	public const SHIFT_STAFF_COUNT = 'shiftStaffCount';
 

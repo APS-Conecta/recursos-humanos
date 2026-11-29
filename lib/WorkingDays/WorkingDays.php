@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\WorkingDays;
 
+use DateTimeImmutable;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
@@ -27,6 +28,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosSkippedDay from ResponseDefinitions
  */
 class WorkingDays {
 	private const SEEDS = __DIR__ . '/../../seeds';
@@ -77,18 +79,13 @@ class WorkingDays {
 		$counted = [];
 		$skipped = [];
 		for ($day = $first; $day <= $last; $day = $day->modify('+1 day')) {
-			$date = $day->format('Y-m-d');
-			$year = (int)$day->format('Y');
-			if ($unit === Unit::Habiles) {
-				$holiday = $this->listOf($year)[$date] ?? null;
-				$weekend = (int)$day->format('N') >= 6;
-				if ($weekend || $holiday !== null) {
-					$skipped[] = ['date' => $date, 'reason' => $weekend ? self::WEEKEND : self::HOLIDAY, 'name' => $holiday];
-					continue;
-				}
+			$skip = $this->skipped($day, $unit);
+			if ($skip !== null) {
+				$skipped[] = $skip;
+				continue;
 			}
-			$counted[] = $date;
-			$years[$year]++;
+			$counted[] = $day->format('Y-m-d');
+			$years[(int)$day->format('Y')]++;
 		}
 		return [
 			'days' => (float)count($counted),
@@ -96,6 +93,36 @@ class WorkingDays {
 			'skipped' => $skipped,
 			'years' => array_map(static fn (int $year, float $days): array => ['year' => $year, 'days' => $days], array_keys($years), $years),
 		];
+	}
+
+	/**
+	 * The day on which $days days in $unit, counted from $from, run out: the last day of a Leave
+	 * type that lasts that long.
+	 *
+	 * @throws Refused a malformed day or unit, or, in días hábiles, a year with no Public holiday list
+	 */
+	public function end(string $from, int $days, string $unit): string {
+		$day = Day::of($from, self::FROM);
+		$unit = Unit::tryFrom($unit) ?? throw new Refused(self::UNIT);
+		for ($left = $days; ; $day = $day->modify('+1 day')) {
+			if ($unit === Unit::Habiles && $this->listOf((int)$day->format('Y')) === null) {
+				throw new Refused(sprintf(self::NO_LIST, (int)$day->format('Y')));
+			}
+			if ($this->skipped($day, $unit) === null && --$left <= 0) {
+				return $day->format('Y-m-d');
+			}
+		}
+	}
+
+	/** @return RecursosHumanosSkippedDay|null why $day does not count in $unit; null when it counts */
+	private function skipped(DateTimeImmutable $day, Unit $unit): ?array {
+		if ($unit !== Unit::Habiles) {
+			return null;
+		}
+		$date = $day->format('Y-m-d');
+		$holiday = $this->listOf((int)$day->format('Y'))[$date] ?? null;
+		$weekend = (int)$day->format('N') >= 6;
+		return $weekend || $holiday !== null ? ['date' => $date, 'reason' => $weekend ? self::WEEKEND : self::HOLIDAY, 'name' => $holiday] : null;
 	}
 
 	/** @return array<string, string>|null the year's holidays' names by date, or null when the app ships no list for it */

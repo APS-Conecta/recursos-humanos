@@ -68,5 +68,45 @@
 		"basis": "Ley 19.378 art. 43",
 		"from": "1995-04-13",
 		"establishmentRule": false
+	},
+	{
+		"rule": "unpaidLeaveDays",
+		"version": 1,
+		"title": "Permiso sin goce de remuneraciones",
+		"summary": "Hasta 3 meses por año calendario, contados como 90 días corridos entre todas las solicitudes del año.",
+		"value": {"days": 90, "unit": "corridos"},
+		"basis": "Ley 19.378 art. 17 inc. 2",
+		"from": "1995-04-13",
+		"establishmentRule": false
+	},
+	{
+		"rule": "marriageDays",
+		"version": 1,
+		"title": "Matrimonio o unión civil",
+		"summary": "5 días hábiles continuos desde el día que elige la persona. Se avisa con 30 días de anticipación: sin ese aviso, la app lo advierte, sin rechazar la solicitud.",
+		"value": {"days": 5, "unit": "habiles", "noticeDays": 30},
+		"basis": "Código del Trabajo art. 207 bis; Ley 21.042",
+		"from": "2017-11-08",
+		"establishmentRule": false
+	},
+	{
+		"rule": "bereavementDays",
+		"version": 1,
+		"title": "Fallecimiento",
+		"summary": "Según el parentesco: hijo o hija, 10 días corridos; cónyuge o conviviente civil, 7 días corridos; hijo o hija en gestación, 7 días hábiles; padre, madre, hermano o hermana, 4 días hábiles. Desde el día del fallecimiento.",
+		"value": {"relationships": {"child": {"days": 10, "unit": "corridos"}, "spouse": {"days": 7, "unit": "corridos"}, "childInGestation": {"days": 7, "unit": "habiles"}, "parentOrSibling": {"days": 4, "unit": "habiles"}}},
+		"basis": "Código del Trabajo art. 66; Ley 18.883 art. 108 bis",
+		"from": "2022-05-09",
+		"establishmentRule": false
+	},
+	{
+		"rule": "birthDays",
+		"version": 1,
+		"title": "Nacimiento",
+		"summary": "5 días continuos desde el día que elige la persona, contados como días hábiles mientras la ley no lo aclare.",
+		"value": {"days": 5, "unit": "habiles"},
+		"basis": "Código del Trabajo art. 195 inc. 2",
+		"from": "2011-10-17",
+		"establishmentRule": false
 	}
 ]

@@ -34,6 +34,12 @@ use OCP\AppFramework\Db\Entity;
  * @method void setFolio(?int $folio)
  * @method string|null getCancellation()
  * @method void setCancellation(?string $cancellation)
+ * @method string|null getRelationship()
+ * @method void setRelationship(?string $relationship)
+ * @method string|null getEnteredBy()
+ * @method void setEnteredBy(?string $enteredBy)
+ * @method bool|null getLate()
+ * @method void setLate(bool $late)
  */
 class Request extends Entity {
 	protected ?string $uid = null;
@@ -52,11 +58,18 @@ class Request extends Entity {
 	protected ?int $folio = null;
 	/** Where its Cancellation is, a CancellationState; null while nobody asked for one. */
 	protected ?string $cancellation = null;
+	/** A bereavement's Relationship; null for every other Leave type. */
+	protected ?string $relationship = null;
+	/** The HR officer or Jefatura who entered it for the person; null when the person asked. */
+	protected ?string $enteredBy = null;
+	/** «Ingresada después»: its first day had passed when it was asked. */
+	protected ?bool $late = null;
 
 	public function __construct() {
 		$this->addType('days', 'float');
 		$this->addType('adjustedDays', 'float');
 		$this->addType('folio', 'integer');
+		$this->addType('late', 'boolean');
 	}
 
 	/** @return list<array{rule: string, version: int}> */

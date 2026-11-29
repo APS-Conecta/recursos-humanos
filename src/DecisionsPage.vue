@@ -32,6 +32,7 @@
 								{{ cargoLine(request.person.cargos) }}
 							</div>
 						</div>
+						<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
 						<NcChip v-if="request.cancellation === 'asked'" :text="CANCELLATIONS.asked.name" :variant="CANCELLATIONS.asked.variant" no-close />
 						<NcChip v-else :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
 					</div>
@@ -134,7 +135,7 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { daysWord, number, runs } from './days.js'
 import { mdiAccountCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CANCELLATIONS, CAPACITIES, STATES, afterwards, delegationText, rangeText, typeName } from './requests.js'
+import { CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, delegationText, rangeText, typeName } from './requests.js'
 
 /**
  * «Por decidir» (recursos-humanos#6): the pending Requests the viewer decides, oldest first, each
@@ -146,7 +147,7 @@ export default {
 	name: 'DecisionsPage',
 	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea },
 	emits: ['decided'],
-	setup: () => ({ CANCELLATIONS, CAPACITIES, STATES, afterwards, cargoLine, daysWord, mdiAccountCheckOutline, number, rangeText, runs, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, cargoLine, daysWord, mdiAccountCheckOutline, number, rangeText, runs, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],

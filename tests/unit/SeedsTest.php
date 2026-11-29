@@ -69,6 +69,17 @@ class SeedsTest extends TestCase {
 			'shiftStaffCount' => static fn (array $value): bool => is_bool($value['adjustable'] ?? null),
 			'trainingDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] >= 0
 				&& in_array($value['unit'] ?? null, self::UNITS, true),
+			'unpaidLeaveDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0
+				&& in_array($value['unit'] ?? null, self::UNITS, true),
+			'marriageDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0
+				&& in_array($value['unit'] ?? null, self::UNITS, true) && is_int($value['noticeDays'] ?? null) && $value['noticeDays'] >= 0,
+			// One line per relationship the app asks for, each a whole number of days in a unit.
+			'bereavementDays' => static fn (array $value): bool => is_array($value['relationships'] ?? null)
+				&& array_keys($value['relationships']) === ['child', 'spouse', 'childInGestation', 'parentOrSibling']
+				&& array_filter($value['relationships'], static fn (mixed $line): bool => !is_array($line) || !is_int($line['days'] ?? null) || $line['days'] <= 0
+					|| !in_array($line['unit'] ?? null, self::UNITS, true)) === [],
+			'birthDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0
+				&& in_array($value['unit'] ?? null, self::UNITS, true),
 		];
 		$versions = json_decode((string)file_get_contents(self::SEEDS . '/rule-versions.json'), true, flags: JSON_THROW_ON_ERROR);
 		self::assertIsList($versions, 'rule-versions.json is a list of Rule versions');
