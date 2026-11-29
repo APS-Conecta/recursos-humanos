@@ -504,26 +504,26 @@ class Requests {
 
 	/** @return RecursosHumanosRequest */
 	private function decide(string $viewer, int $id, StepKind $kind, ?string $reason): array {
-		$request = $this->visible($viewer, $id);
-		$decider = $this->decider($viewer, $request);
-		if ($request->getState() !== RequestState::Pending->value) {
-			throw new Refused(self::DECIDED);
-		}
-		$delegation = $this->delegation($decider);
-		$cited = $request->cited();
-		if ($kind === StepKind::Rejected) {
-			$reason = self::reason($reason, self::REASON);
-			if ($request->getLeaveType() === LeaveType::AnnualLeave->value) {
-				$rule = $this->rules->at(RuleBook::ANNUAL_LEAVE_REJECTION, Day::today($this->time));
-				if ($rule->value()['rejectable'] !== true) {
-					throw new Refused(self::NOT_REJECTABLE);
-				}
-				$cited[] = ['rule' => $rule->getRuleId(), 'version' => $rule->getVersion()];
+		[$request, $decider] = $this->atomic(function () use ($viewer, $id, $kind, &$reason): array {
+			$request = $this->lockedVisible($viewer, $id);
+			$decider = $this->decider($viewer, $request);
+			if ($request->getState() !== RequestState::Pending->value) {
+				throw new Refused(self::DECIDED);
 			}
-		}
+			$delegation = $this->delegation($decider);
+			$cited = $request->cited();
+			if ($kind === StepKind::Rejected) {
+				$reason = self::reason($reason, self::REASON);
+				if ($request->getLeaveType() === LeaveType::AnnualLeave->value) {
+					$rule = $this->rules->at(RuleBook::ANNUAL_LEAVE_REJECTION, Day::today($this->time));
+					if ($rule->value()['rejectable'] !== true) {
+						throw new Refused(self::NOT_REJECTABLE);
+					}
+					$cited[] = ['rule' => $rule->getRuleId(), 'version' => $rule->getVersion()];
+				}
+			}
 
-		$state = $kind === StepKind::Approved ? RequestState::Approved : RequestState::Rejected;
-		$this->atomic(function () use ($request, $state, $cited, $kind, $viewer, $decider, $delegation, $reason): void {
+			$state = $kind === StepKind::Approved ? RequestState::Approved : RequestState::Rejected;
 			// Another decider may have got there first.
 			if (!$this->requests->move($request->getId(), RequestState::Pending->value, $state->value)) {
 				throw new Refused(self::DECIDED);
@@ -533,6 +533,7 @@ class Requests {
 				$this->requests->update($request);
 			}
 			$this->steps->insert($this->step($request, $kind, $viewer, $decider->capacity, $delegation?->getId(), $reason));
+			return [$request, $decider];
 		}, $this->db);
 
 		$this->notices->decided($request, $this->accounts->name($viewer), $kind, $decider->capacity, $reason);
@@ -547,10 +548,7 @@ class Requests {
 	 */
 	private function decideCancellation(string $viewer, int $id, StepKind $kind, ?string $reason): array {
 		$request = $this->atomic(function () use ($viewer, $id, $kind, &$reason): Request {
-			$request = $this->requests->lock($id);
-			if ($request === null || !$this->reads($viewer, $request)) {
-				throw new DoesNotExistException(self::NO_REQUEST);
-			}
+			$request = $this->lockedVisible($viewer, $id);
 			$decider = $this->decider($viewer, $request);
 			if ($request->getCancellation() !== CancellationState::Asked->value) {
 				throw new Refused(self::NO_CANCELLATION);
@@ -604,10 +602,7 @@ class Requests {
 	 * @throws Forbidden the viewer reads it, but it is someone else's
 	 */
 	private function theirs(string $viewer, int $id): Request {
-		$request = $this->requests->lock($id);
-		if ($request === null || !$this->reads($viewer, $request)) {
-			throw new DoesNotExistException(self::NO_REQUEST);
-		}
+		$request = $this->lockedVisible($viewer, $id);
 		if ($request->getUid() !== $viewer) {
 			throw new Forbidden(self::NOT_THEIRS);
 		}
@@ -796,6 +791,19 @@ class Requests {
 	/** @throws DoesNotExistException no such Request, or not the viewer's to read */
 	private function visible(string $viewer, int $id): Request {
 		$request = $this->requests->byId($id);
+		if ($request === null || !$this->reads($viewer, $request)) {
+			throw new DoesNotExistException(self::NO_REQUEST);
+		}
+		return $request;
+	}
+
+	/**
+	 * The Request, its row locked until the transaction ends, when the viewer reads it.
+	 *
+	 * @throws DoesNotExistException no such Request, or not the viewer's to read
+	 */
+	private function lockedVisible(string $viewer, int $id): Request {
+		$request = $this->requests->lock($id);
 		if ($request === null || !$this->reads($viewer, $request)) {
 			throw new DoesNotExistException(self::NO_REQUEST);
 		}

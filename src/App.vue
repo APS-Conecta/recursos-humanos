@@ -183,7 +183,7 @@ export default {
 				// The counter is a hint; «Por registrar» itself says when it cannot load.
 			}
 		},
-		/** A Request its sidebar just withdrew or asked to cancel: the sidebar and the list show it as it is now. */
+		/** A Request its sidebar just withdrew or asked the Cancellation of: the sidebar and the list show it as it is now. */
 		changed(request) {
 			this.request = request
 			this.version++
