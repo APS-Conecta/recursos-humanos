@@ -6,10 +6,12 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Ledger;
 
-/** What a Movement is (recursos-humanos#1, Schema); later tickets add uses, cancellations and the rest. */
+/** What a Movement is (recursos-humanos#1, Schema); later tickets add cancellations and the rest. */
 enum MovementKind: string {
 	/** The year's days of a Leave type. */
 	case Grant = 'grant';
 	/** Annual leave rising on the day Years of service reach a step. */
 	case ServiceRise = 'serviceRise';
+	/** A Registered Request's days, taken from one year's Balance. */
+	case Use = 'use';
 }

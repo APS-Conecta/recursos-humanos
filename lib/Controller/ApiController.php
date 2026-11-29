@@ -349,6 +349,64 @@ class ApiController extends OCSController {
 	}
 
 	/**
+	 * «Por registrar»: the approved Requests, oldest first, each with the Balance and Available
+	 * before it, for HR to register
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{requests: list<RecursosHumanosRequest>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: The queue, empty when nothing waits for registration
+	 * 403: The caller is not an HR officer
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/registrations')]
+	public function registrations(): DataResponse {
+		return $this->answer(fn (): array => ['requests' => $this->requests->toRegister((string)$this->userId)]);
+	}
+
+	/**
+	 * «Registrar»: an HR officer registers an approved Request; it takes the next Receipt folio,
+	 * one use Movement per year it touches takes its days off the Balance, and the person is
+	 * notified
+	 *
+	 * @param int $id The Request's id
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Registered Request
+	 * 403: The caller is not an HR officer
+	 * 404: No such Request
+	 * 422: It is not approved, or it is already registered
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/registration', requirements: ['id' => '\d+'])]
+	public function registerRequest(int $id): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->register((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Ajustar días»: an HR officer changes the days counted for a shift person's approved Request
+	 * before registering it, with a reason the trail keeps beside the app's count; the Request
+	 * cites the establishment rule that allows it
+	 *
+	 * @param int $id The Request's id
+	 * @param float $days The days it takes, from 0.5 to the calendar days of its range, in half days
+	 * @param string $reason Why, up to 1000 characters
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Request with its adjusted days
+	 * 403: The caller is not an HR officer
+	 * 404: No such Request
+	 * 422: It is not approved or already registered, the person is not shift staff, it crosses 31 December, the Rule version in force forbids it, the reason is missing or too long, the days are out of range, or they are above Available
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/adjustment', requirements: ['id' => '\d+'])]
+	public function adjustRequest(int $id, float $days, string $reason): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->adjust((string)$this->userId, $id, $days, $reason)], Http::STATUS_CREATED);
+	}
+
+	/**
 	 * «Ajustes › Delegación»: the Director's Delegation in force, which lets the Jefaturas decide
 	 * on the Director's behalf
 	 *

@@ -31,6 +31,14 @@
 				</template>
 				<template v-if="roles.hrOfficer">
 					<NcAppNavigationCaption name="Recursos Humanos" />
+					<NcAppNavigationItem name="Por registrar" :active="view === 'registrations'" @click="show('registrations')">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiClipboardCheckOutline" />
+						</template>
+						<template v-if="toRegister > 0" #counter>
+							<NcCounterBubble :count="toRegister" type="highlighted" />
+						</template>
+					</NcAppNavigationItem>
 					<NcAppNavigationItem name="Personal" :active="view === 'staff'" @click="show('staff')">
 						<template #icon>
 							<NcIconSvgWrapper :path="mdiAccountGroupOutline" />
@@ -53,6 +61,7 @@
 				@loaded="people = $event" />
 			<SettingsPage v-else-if="view === 'settings'" />
 			<DecisionsPage v-else-if="view === 'decisions'" @decided="countToDecide" />
+			<RegistrationsPage v-else-if="view === 'registrations'" @registered="countToRegister" />
 			<MyRequestsPage v-else-if="view === 'my-requests'"
 				:selected="request?.id ?? null"
 				:version="version"
@@ -88,10 +97,11 @@ import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { ocsGet } from './api.js'
 import DecisionsPage from './DecisionsPage.vue'
-import { mdiAccountCheckOutline, mdiAccountGroupOutline, mdiCalendarAccountOutline, mdiCogOutline, mdiFormatListBulleted, mdiPlus } from './icons.js'
+import { mdiAccountCheckOutline, mdiAccountGroupOutline, mdiCalendarAccountOutline, mdiClipboardCheckOutline, mdiCogOutline, mdiFormatListBulleted, mdiPlus } from './icons.js'
 import MyDaysPage from './MyDaysPage.vue'
 import MyRequestsPage from './MyRequestsPage.vue'
 import PersonSidebar from './PersonSidebar.vue'
+import RegistrationsPage from './RegistrationsPage.vue'
 import RequestDialog from './RequestDialog.vue'
 import RequestSidebar from './RequestSidebar.vue'
 import SettingsPage from './SettingsPage.vue'
@@ -104,16 +114,16 @@ const ENTRIES = [
 ]
 
 /** Each page's heading. */
-const HEADINGS = { 'my-days': 'Mis días', 'my-requests': 'Mis solicitudes', decisions: 'Por decidir', staff: 'Personal', settings: 'Ajustes' }
+const HEADINGS = { 'my-days': 'Mis días', 'my-requests': 'Mis solicitudes', decisions: 'Por decidir', registrations: 'Por registrar', staff: 'Personal', settings: 'Ajustes' }
 
 /** The pages a link may open by its #fragment, as the notifications do (Notifier). */
-const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions' }
+const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations' }
 
 export default {
 	name: 'App',
 	components: { DecisionsPage, MyDaysPage, MyRequestsPage, NcAppContent, NcAppNavigation, NcAppNavigationCaption, NcAppNavigationItem, NcAppNavigationNew,
-		NcContent, NcCounterBubble, NcIconSvgWrapper, PersonSidebar, RequestDialog, RequestSidebar, SettingsPage, StaffPage },
-	setup: () => ({ ENTRIES, HEADINGS, mdiAccountCheckOutline, mdiAccountGroupOutline, mdiCogOutline, mdiPlus }),
+		NcContent, NcCounterBubble, NcIconSvgWrapper, PersonSidebar, RegistrationsPage, RequestDialog, RequestSidebar, SettingsPage, StaffPage },
+	setup: () => ({ ENTRIES, HEADINGS, mdiAccountCheckOutline, mdiAccountGroupOutline, mdiClipboardCheckOutline, mdiCogOutline, mdiPlus }),
 	data: () => ({
 		view: LINKS[window.location.hash.slice(1)] ?? 'my-days',
 		uid: '',
@@ -122,6 +132,8 @@ export default {
 		person: null,
 		/** How many Requests wait for the viewer's decision. */
 		toDecide: 0,
+		/** How many approved Requests wait for HR to register them. */
+		toRegister: 0,
 		/** «Personal»'s entries, for the Jefatura picker. */
 		people: [],
 		/** The «Personal» entry whose sidebar is open. */
@@ -142,6 +154,7 @@ export default {
 			// Without the roles the menu keeps everyone's pages, which need none.
 		}
 		this.countToDecide()
+		this.countToRegister()
 	},
 	methods: {
 		show(view) {
@@ -157,6 +170,16 @@ export default {
 				this.toDecide = (await ocsGet('decisions')).requests.length
 			} catch {
 				// The counter is a hint; «Por decidir» itself says when it cannot load.
+			}
+		},
+		async countToRegister() {
+			if (!this.roles.hrOfficer) {
+				return
+			}
+			try {
+				this.toRegister = (await ocsGet('registrations')).requests.length
+			} catch {
+				// The counter is a hint; «Por registrar» itself says when it cannot load.
 			}
 		},
 		/** A Request just sent opens in «Mis solicitudes», with its sidebar. */
@@ -202,6 +225,39 @@ export default {
 
 .rh-number {
 	font-variant-numeric: tabular-nums;
+}
+
+/* A Request in a queue («Por decidir», «Por registrar»): its head, its facts, a form and its buttons. */
+.rh-card {
+	max-width: 720px;
+	margin-block: calc(var(--default-grid-baseline) * 3);
+	padding: calc(var(--default-grid-baseline) * 3.5) calc(var(--default-grid-baseline) * 4);
+	border: 1px solid var(--color-border-dark);
+	border-radius: var(--border-radius-large);
+}
+
+.rh-card__head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: calc(var(--default-grid-baseline) * 2);
+}
+
+.rh-card__foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: calc(var(--default-grid-baseline) * 2);
+	margin-top: calc(var(--default-grid-baseline) * 3);
+}
+
+.rh-card__foot .rh-hint {
+	flex: 1 1 260px;
+}
+
+.rh-card .rh-form {
+	margin-top: calc(var(--default-grid-baseline) * 3);
 }
 
 /* A sidebar's body, and its sections. */

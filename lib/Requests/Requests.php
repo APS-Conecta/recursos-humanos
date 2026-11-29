@@ -20,6 +20,7 @@ use OCA\RecursosHumanos\Forbidden;
 use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\Ledger;
+use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\People\Regime;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
@@ -34,9 +35,8 @@ use OCP\IDBConnection;
 use OCP\IUserManager;
 
 /**
- * Requests (recursos-humanos#1, Modules): a person asks for days of a Leave type, and its decider
- * approves or rejects it. Registration (recursos-humanos#7), withdrawal and Cancellation (#8)
- * come next.
+ * Requests (recursos-humanos#1, Modules): a person asks for days of a Leave type, its decider
+ * approves or rejects it, and HR registers it. Withdrawal and Cancellation (#8) come next.
  *
  * - **Checks at submission**, the same the preview lists while the form changes: a complete
  *   record under the Estatuto APS on those days; Annual leave only from more than a year of
@@ -49,6 +49,12 @@ use OCP\IUserManager;
  *   leave also cites the establishment rule that allows the rejection (ADR 0005).
  * - **Only the decider decides, and only once**; the trail records the capacity and, for a
  *   Jefatura, the Delegation, which must be on record.
+ * - **Only HR registers, and only an approved Request** (ADR 0001): registering gives it the next
+ *   Receipt folio and writes one use Movement per year it touches; only then does the Balance
+ *   change, and the person hears of it.
+ * - **HR changes the days counted for shift staff** before registering, by the establishment
+ *   rule in force (ADR 0005), which the Request then cites: always with a reason, recorded in the
+ *   trail beside the app's count, and never above Available.
  * - **Who reads a Request**: the person, its decider, whoever acted on it, and HR.
  *
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
@@ -86,6 +92,17 @@ class Requests {
 	private const REASON = 'Escribe el motivo del rechazo: la persona lo ve en su solicitud.';
 	private const LONG_REASON = 'El motivo va en a lo más 1000 caracteres.';
 	private const NOT_REJECTABLE = 'El feriado legal no puede rechazarse: solo el Director/a puede moverlo dentro del año.';
+	private const NOT_HR = 'Solo Recursos Humanos registra las solicitudes.';
+	private const NOT_APPROVED = 'Solo se registra una solicitud aprobada.';
+	private const REGISTERED = 'Esta solicitud ya está registrada.';
+	private const USE = 'Folio %d: %s, %s.';
+	private const NOT_ADJUSTABLE = 'Solo se ajustan los días de una solicitud aprobada.';
+	private const NOT_SHIFT = 'Solo se ajustan los días del personal de turno: esta persona no lo es en su ficha.';
+	private const ONE_YEAR = 'Solo se ajustan los días de una solicitud dentro de un mismo año.';
+	private const NO_ADJUSTMENT = 'La norma vigente no permite ajustar los días del personal de turno.';
+	private const ADJUSTMENT_REASON = 'Escribe el motivo del ajuste: queda en el recorrido de la solicitud.';
+	private const ADJUSTMENT_RANGE = 'Los días van de 0,5 a %s, en días enteros o medios días.';
+	private const ADJUSTMENT_ABOVE = '%d: %s son más que el disponible de la persona: %s.';
 
 	/** @var array<int, RecursosHumanosCount> each Request's count, as read so far */
 	private array $counts = [];
@@ -231,6 +248,118 @@ class Requests {
 		return $this->decide($viewer, $id, StepKind::Rejected, $reason);
 	}
 
+	/**
+	 * «Por registrar»: the approved Requests, oldest first, for HR to register.
+	 *
+	 * @return list<RecursosHumanosRequest>
+	 * @throws Forbidden the viewer is not an HR officer
+	 */
+	public function toRegister(string $viewer): array {
+		$this->hr($viewer);
+		return $this->views($this->requests->inStates([RequestState::Approved->value]));
+	}
+
+	/**
+	 * HR registers an approved Request: it takes the next folio, one use Movement per year it
+	 * touches takes its days off that year's Balance, and the person hears of it.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws Forbidden the viewer is not an HR officer
+	 * @throws DoesNotExistException no such Request
+	 * @throws Refused not approved, or already registered
+	 */
+	public function register(string $viewer, int $id): array {
+		$this->hr($viewer);
+		$request = $this->approved($id, self::NOT_APPROVED);
+		$type = LeaveType::from($request->getLeaveType());
+		$this->atomic(function () use ($request, $type, $viewer): void {
+			// Another HR officer may have got there first, or an adjustment is being saved.
+			if (!$this->requests->move($request->getId(), RequestState::Approved->value, RequestState::Registered->value)) {
+				throw new Refused(self::REGISTERED);
+			}
+			$request->setFolio($this->requests->nextFolio($request->getId()));
+			$this->requests->update($request);
+			foreach ($this->takes($request) as $line) {
+				$first = max($request->getStartsOn(), $line['year'] . '-01-01');
+				$last = min($request->getEndsOn(), $line['year'] . '-12-31');
+				$use = $this->ledger->movement($request->getUid(), $type, MovementKind::Use, $first, -$line['days'], $this->rules->at($type->rule(), $first),
+					sprintf(self::USE, (int)$request->getFolio(), $type->title(), Spanish::range($first, $last)));
+				$use->setActor($viewer);
+				$use->setRequestId($request->getId());
+				$this->ledger->write($use);
+			}
+			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, null));
+		}, $this->db);
+
+		$this->notices->registered($request, $this->accounts->name($viewer));
+		return $this->one($viewer, $id);
+	}
+
+	/**
+	 * HR changes the days counted for a shift person's approved Request before registering it,
+	 * with a reason the trail keeps beside the app's count; the Request cites the establishment
+	 * rule that allows it.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws Forbidden the viewer is not an HR officer
+	 * @throws DoesNotExistException no such Request
+	 * @throws Refused not approved, not shift staff, across two years, the rule in force forbids
+	 *                 it, no reason or a long one, days out of range, or above Available
+	 */
+	public function adjust(string $viewer, int $id, float $days, string $reason): array {
+		$this->hr($viewer);
+		$this->atomic(function () use ($viewer, $id, $days, $reason): void {
+			$request = $this->approved($id, self::NOT_ADJUSTABLE);
+			// Asks of the person's are checked one after the other, this adjustment among them.
+			$this->people->lock($request->getUid());
+			$request = $this->requests->lock($id);
+			if ($request === null || $request->getState() !== RequestState::Approved->value) {
+				throw new Refused(self::REGISTERED);
+			}
+			if ($this->people->byUid($request->getUid())?->getShift() !== true) {
+				throw new Refused(self::NOT_SHIFT);
+			}
+			$years = $this->count($request)['years'];
+			if (count($years) !== 1) {
+				throw new Refused(self::ONE_YEAR);
+			}
+			$rule = $this->rules->at(RuleBook::SHIFT_STAFF_COUNT, Day::today($this->time));
+			if ($rule->value()['adjustable'] !== true) {
+				throw new Refused(self::NO_ADJUSTMENT);
+			}
+			$reason = trim($reason);
+			if ($reason === '') {
+				throw new Refused(self::ADJUSTMENT_REASON);
+			}
+			if (mb_strlen($reason) > self::TEXT_LENGTH) {
+				throw new Refused(self::LONG_REASON);
+			}
+			$most = $this->workingDays->count($request->getStartsOn(), $request->getEndsOn(), Unit::Corridos->value)['days'];
+			if ($days <= 0 || $days > $most || fmod($days * 2, 1.0) !== 0.0) {
+				throw new Refused(sprintf(self::ADJUSTMENT_RANGE, Spanish::number($most)));
+			}
+			$type = LeaveType::from($request->getLeaveType());
+			$available = $this->available($request->getUid(), $type, $years, $this->requests->of($request->getUid()), $id)[0];
+			if ($days > $available['available']) {
+				throw new Refused(sprintf(self::ADJUSTMENT_ABOVE, $available['year'], Spanish::days($days, $this->ledger->unit($type, $request->getStartsOn())),
+					Spanish::number(max(0.0, $available['available']))));
+			}
+
+			$cited = $request->cited();
+			$cite = ['rule' => $rule->getRuleId(), 'version' => $rule->getVersion()];
+			if (!in_array($cite, $cited, true)) {
+				$cited[] = $cite;
+			}
+			$request->setAdjustedDays($days);
+			$request->setRuleVersions(json_encode($cited, JSON_THROW_ON_ERROR));
+			$this->requests->update($request);
+			$step = $this->step($request, StepKind::Adjusted, $viewer, null, null, $reason);
+			$step->setDays($days);
+			$this->steps->insert($step);
+		}, $this->db);
+		return $this->one($viewer, $id);
+	}
+
 	/** @return array<string, float> the days of the person's Requests in flight in $year, by Leave type */
 	public function inFlight(string $uid, int $year): array {
 		return $this->inFlightOf($this->requests->of($uid), null)[$year] ?? [];
@@ -365,11 +494,42 @@ class Requests {
 				continue;
 			}
 			$type = $request->getLeaveType();
-			foreach ($this->count($request)['years'] as $line) {
+			foreach ($this->takes($request) as $line) {
 				$days[$line['year']][$type] = ($days[$line['year']][$type] ?? 0.0) + $line['days'];
 			}
 		}
 		return $days;
+	}
+
+	/** @throws Forbidden the viewer is not an HR officer */
+	private function hr(string $viewer): void {
+		if (!$this->access->writes($viewer)) {
+			throw new Forbidden(self::NOT_HR);
+		}
+	}
+
+	/**
+	 * @throws DoesNotExistException no such Request
+	 * @throws Refused it is registered, or not approved ($refusal)
+	 */
+	private function approved(int $id, string $refusal): Request {
+		$request = $this->requests->byId($id) ?? throw new DoesNotExistException(self::NO_REQUEST);
+		return match ($request->getState()) {
+			RequestState::Approved->value => $request,
+			RequestState::Registered->value => throw new Refused(self::REGISTERED),
+			default => throw new Refused($refusal),
+		};
+	}
+
+	/**
+	 * The days the Request takes off each year it touches: the app's count, or the days HR
+	 * adjusted, which lie in one year.
+	 *
+	 * @return list<RecursosHumanosYearCount>
+	 */
+	private function takes(Request $request): array {
+		$adjusted = $request->getAdjustedDays();
+		return $adjusted === null ? $this->count($request)['years'] : [['year' => Day::year($request->getStartsOn()), 'days' => $adjusted]];
 	}
 
 	/** @return RecursosHumanosCount the Request's range, counted in its Leave type's unit */
@@ -465,16 +625,19 @@ class Requests {
 				'name' => $this->accounts->name($uid),
 				'rut' => (string)$person?->getRut(),
 				'cargos' => $user === null ? [] : $this->access->cargosOf($user),
+				'shift' => $person?->getShift() === true,
 			],
 			'leaveType' => $type->value,
 			'from' => $request->getStartsOn(),
 			'to' => $request->getEndsOn(),
 			'unit' => $this->ledger->unit($type, $request->getStartsOn())->value,
 			'days' => $request->getDays(),
+			'adjustedDays' => $request->getAdjustedDays(),
 			'years' => $count['years'],
 			'counted' => $count['counted'],
 			'skipped' => $count['skipped'],
 			'state' => $state->value,
+			'folio' => $request->getFolio(),
 			'comment' => $request->getComment(),
 			'decider' => $state === RequestState::Pending && $person !== null ? $this->deciders->view($this->deciders->of($person)) : null,
 			'available' => $state->inFlight() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [],
@@ -496,6 +659,7 @@ class Requests {
 			'capacity' => $step->getCapacity(),
 			'delegation' => $delegation === null ? null : $this->deciders->delegationView($delegation),
 			'note' => $step->getNote(),
+			'days' => $step->getDays(),
 		];
 	}
 

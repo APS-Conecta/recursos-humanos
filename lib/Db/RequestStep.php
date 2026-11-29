@@ -26,6 +26,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setAt(int $at)
  * @method string|null getNote()
  * @method void setNote(?string $note)
+ * @method float|null getDays()
+ * @method void setDays(?float $days)
  */
 class RequestStep extends Entity {
 	protected ?int $requestId = null;
@@ -36,10 +38,13 @@ class RequestStep extends Entity {
 	/** Unix time. */
 	protected ?int $at = null;
 	protected ?string $note = null;
+	/** The days an adjustment set. */
+	protected ?float $days = null;
 
 	public function __construct() {
 		$this->addType('requestId', 'integer');
 		$this->addType('delegationId', 'integer');
 		$this->addType('at', 'integer');
+		$this->addType('days', 'float');
 	}
 }

@@ -13,6 +13,7 @@ export const LEAVE_TYPES = {
 export const MOVEMENT_KINDS = {
 	grant: 'Concesión anual',
 	serviceRise: 'Concesión por años de servicio',
+	use: 'Uso',
 }
 
 /** Who wrote a Movement: its account, or the app on its own. */

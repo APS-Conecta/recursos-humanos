@@ -11,6 +11,7 @@ export const STATES = {
 	pending: { name: 'Pendiente', variant: 'warning' },
 	approved: { name: 'Aprobada', variant: 'primary' },
 	rejected: { name: 'Rechazada', variant: 'error' },
+	registered: { name: 'Registrada', variant: 'success' },
 }
 
 /** How a decision reads, by its capacity: «Aprobó por delegación del Director/a». */
@@ -20,7 +21,7 @@ export const CAPACITIES = {
 	external: 'fuera de la app',
 }
 
-const STEPS = { asked: 'Pidió', approved: 'Aprobó', rejected: 'Rechazó' }
+const STEPS = { asked: 'Pidió', approved: 'Aprobó', rejected: 'Rechazó', adjusted: 'Ajustó los días', registered: 'Registró' }
 
 /** A trail step's headline: «Aprobó por delegación del Director/a». */
 export const stepText = (step) => [STEPS[step.kind], CAPACITIES[step.capacity]].filter(Boolean).join(' ')
@@ -56,12 +57,34 @@ export function deciderText(decider) {
 }
 
 /**
+ * The days a Request or a preview takes off each year, by year: its count, or the days HR
+ * adjusted, which lie in one year.
+ *
+ * @param {object} counted a Request or a preview: its {years, adjustedDays}
+ */
+function taken(counted) {
+	return counted.adjustedDays == null
+		? Object.fromEntries(counted.years.map((line) => [line.year, line.days]))
+		: { [counted.years[0].year]: counted.adjustedDays }
+}
+
+/**
  * Available in each year of a Request in flight, or of a preview, before it and after its days
  * come off (story 28): the API's Available leaves the Request itself out.
  *
- * @param {object} counted a Request or a preview: its {years, available}
+ * @param {object} counted a Request or a preview: its {years, adjustedDays, available}
  */
 export function afterwards(counted) {
-	const days = Object.fromEntries(counted.years.map((line) => [line.year, line.days]))
+	const days = taken(counted)
 	return counted.available.map((line) => ({ year: line.year, before: line.available, after: line.available - (days[line.year] ?? 0) }))
+}
+
+/**
+ * The Balance in each year of an approved Request, before and after registering it (story 49).
+ *
+ * @param {object} request the API's Request: its {years, adjustedDays, available}
+ */
+export function balanceAfter(request) {
+	const days = taken(request)
+	return request.available.map((line) => ({ year: line.year, before: line.balance, after: line.balance - (days[line.year] ?? 0) }))
 }

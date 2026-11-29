@@ -7,8 +7,10 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Ledger;
 
 use OCA\RecursosHumanos\Accounts;
+use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\MovementMapper;
+use OCA\RecursosHumanos\Db\RuleVersion;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\WorkingDays\Unit;
@@ -53,6 +55,26 @@ class Ledger {
 		}
 		$this->holders[$onceKey][$uid] = true;
 		return true;
+	}
+
+	/** Writes a Movement that may repeat, such as a Registered Request's use. */
+	public function write(Movement $movement): void {
+		$this->movements->insert($movement);
+	}
+
+	/** A new Movement of the person's, by the Rule version it applies, not yet written. */
+	public function movement(string $uid, LeaveType $type, MovementKind $kind, string $day, float $quantity, RuleVersion $rule, string $reason): Movement {
+		$movement = new Movement();
+		$movement->setUid($uid);
+		$movement->setLeaveType($type->value);
+		$movement->setPeriodYear(Day::year($day));
+		$movement->setEffectiveOn($day);
+		$movement->setKind($kind->value);
+		$movement->setQuantity($quantity);
+		$movement->setReason($reason);
+		$movement->setRuleId($rule->getRuleId());
+		$movement->setRuleVersion($rule->getVersion());
+		return $movement;
 	}
 
 	/** Whether the person has the once-only Movement $onceKey; one query per key for everyone. */
@@ -113,6 +135,7 @@ class Ledger {
 			'quantity' => $movement->getQuantity(),
 			'actor' => $actor === null ? null : $this->accounts->view($actor),
 			'reason' => $movement->getReason(),
+			'request' => $movement->getRequestId(),
 			'ruleVersion' => $rule === null ? null : [
 				'rule' => $rule,
 				'version' => (int)$movement->getRuleVersion(),

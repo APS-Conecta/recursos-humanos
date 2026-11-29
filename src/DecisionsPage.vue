@@ -24,8 +24,8 @@
 				<p class="rh-hint">
 					{{ requests.length === 1 ? '1 solicitud' : `${requests.length} solicitudes` }}, la más antigua primero.
 				</p>
-				<article v-for="request in requests" :key="request.id" class="rh-decision" :aria-label="`Solicitud de ${request.person.name}`">
-					<div class="rh-decision__head">
+				<article v-for="request in requests" :key="request.id" class="rh-card" :aria-label="`Solicitud de ${request.person.name}`">
+					<div class="rh-card__head">
 						<div>
 							<strong>{{ request.person.name }}</strong>
 							<div v-if="request.person.cargos.length > 0" class="rh-hint">
@@ -69,7 +69,7 @@
 					<p v-if="errors[request.id]" class="rh-error">
 						{{ errors[request.id] }}
 					</p>
-					<div class="rh-decision__foot">
+					<div class="rh-card__foot">
 						<span class="rh-hint">Decides {{ CAPACITIES[request.decider?.capacity] ?? '' }}. Si la apruebas, pasa a Recursos Humanos: el saldo cambia recién cuando la registra.</span>
 						<template v-if="rejecting === request.id">
 							<NcButton variant="tertiary" @click="rejecting = null">
@@ -184,37 +184,3 @@ export default {
 	},
 }
 </script>
-
-<style scoped>
-.rh-decision {
-	max-width: 720px;
-	margin-block: calc(var(--default-grid-baseline) * 3);
-	padding: calc(var(--default-grid-baseline) * 3.5) calc(var(--default-grid-baseline) * 4);
-	border: 1px solid var(--color-border-dark);
-	border-radius: var(--border-radius-large);
-}
-
-.rh-decision__head {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: calc(var(--default-grid-baseline) * 2);
-}
-
-.rh-decision__foot {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: calc(var(--default-grid-baseline) * 2);
-	margin-top: calc(var(--default-grid-baseline) * 3);
-}
-
-.rh-decision__foot .rh-hint {
-	flex: 1 1 260px;
-}
-
-.rh-form {
-	margin-top: calc(var(--default-grid-baseline) * 3);
-}
-</style>

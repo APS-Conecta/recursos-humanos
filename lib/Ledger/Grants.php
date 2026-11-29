@@ -122,7 +122,7 @@ class Grants {
 		if ($days < 0 || $days > $most || fmod($days * 2, 1.0) !== 0.0) {
 			throw new Refused(sprintf(self::RANGE, Spanish::number($most)));
 		}
-		$grant = $this->movement($person, LeaveType::AdministrativeDay, MovementKind::Grant, $day, $days,
+		$grant = $this->ledger->movement($person->getUid(), LeaveType::AdministrativeDay, MovementKind::Grant, $day, $days,
 			$this->rules->at(RuleBook::ADMINISTRATIVE_DAYS_MID_YEAR, $day),
 			sprintf('Días administrativos %d fijados por Recursos Humanos: ingresó a mitad de año.', $year));
 		$grant->setActor($actor);
@@ -185,7 +185,7 @@ class Grants {
 			$rule = $this->rules->at(RuleBook::ANNUAL_LEAVE_DAYS, $from);
 			$months = Service::months($start, $prior, $from);
 			$days = $this->annualLeaveDays($rule, $months);
-			$owed[] = $this->movement($person, LeaveType::AnnualLeave, MovementKind::Grant, $from, $days, $rule,
+			$owed[] = $this->ledger->movement($person->getUid(), LeaveType::AnnualLeave, MovementKind::Grant, $from, $days, $rule,
 				sprintf('Feriado legal %d: %s días hábiles por %s de servicio.', $year, Spanish::number($days), Service::text($months)));
 			foreach ($rule->value()['steps'] as $step) {
 				$on = Service::reached($start, $prior, $step['years'] * 12);
@@ -195,22 +195,22 @@ class Grants {
 				$riseRule = $this->rules->at(RuleBook::ANNUAL_LEAVE_DAYS, $on);
 				$after = $this->annualLeaveDays($riseRule, Service::months($start, $prior, $on));
 				$before = $this->annualLeaveDays($riseRule, Service::months($start, $prior, Day::after($on, -1)));
-				$owed[] = $this->movement($person, LeaveType::AnnualLeave, MovementKind::ServiceRise, $on, $after - $before, $riseRule,
+				$owed[] = $this->ledger->movement($person->getUid(), LeaveType::AnnualLeave, MovementKind::ServiceRise, $on, $after - $before, $riseRule,
 					sprintf('Cumple %d años de servicio: el feriado legal %d sube a %s días hábiles.', $step['years'], $year, Spanish::number($after)));
 			}
 		}
 
 		if ($joined === $first) {
 			$rule = $this->rules->at(RuleBook::ADMINISTRATIVE_DAYS, $first);
-			$owed[] = $this->movement($person, LeaveType::AdministrativeDay, MovementKind::Grant, $first, (float)$rule->value()['days'], $rule,
+			$owed[] = $this->ledger->movement($person->getUid(), LeaveType::AdministrativeDay, MovementKind::Grant, $first, (float)$rule->value()['days'], $rule,
 				sprintf('Días administrativos %d.', $year));
 		} elseif (($days = $this->midYearDays($joined)) !== null) {
-			$owed[] = $this->movement($person, LeaveType::AdministrativeDay, MovementKind::Grant, $joined, $days,
+			$owed[] = $this->ledger->movement($person->getUid(), LeaveType::AdministrativeDay, MovementKind::Grant, $joined, $days,
 				$this->rules->at(RuleBook::ADMINISTRATIVE_DAYS_MID_YEAR, $joined), sprintf('Días administrativos %d, desde su ingreso.', $year));
 		}
 
 		$rule = $this->rules->at(RuleBook::TRAINING_DAYS, $joined);
-		$owed[] = $this->movement($person, LeaveType::Training, MovementKind::Grant, $joined, (float)$rule->value()['days'], $rule,
+		$owed[] = $this->ledger->movement($person->getUid(), LeaveType::Training, MovementKind::Grant, $joined, (float)$rule->value()['days'], $rule,
 			sprintf('Capacitación %d%s.', $year, $joined > $first ? ', desde su ingreso' : ''));
 		return $owed;
 	}
@@ -259,20 +259,6 @@ class Grants {
 	private function midYearDays(string $joined): ?float {
 		$days = $this->rules->at(RuleBook::ADMINISTRATIVE_DAYS_MID_YEAR, $joined)->value()['days'];
 		return $days === null ? null : (float)$days;
-	}
-
-	private function movement(Person $person, LeaveType $type, MovementKind $kind, string $day, float $quantity, RuleVersion $rule, string $reason): Movement {
-		$movement = new Movement();
-		$movement->setUid($person->getUid());
-		$movement->setLeaveType($type->value);
-		$movement->setPeriodYear(Day::year($day));
-		$movement->setEffectiveOn($day);
-		$movement->setKind($kind->value);
-		$movement->setQuantity($quantity);
-		$movement->setReason($reason);
-		$movement->setRuleId($rule->getRuleId());
-		$movement->setRuleVersion($rule->getVersion());
-		return $movement;
 	}
 
 	/** A grant's once-key: one grant of a Leave type per year, one service rise per day. */

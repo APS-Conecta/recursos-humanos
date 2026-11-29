@@ -16,14 +16,16 @@ use OCP\Notification\INotification;
 
 /**
  * The Nextcloud notifications a Request sends (recursos-humanos#1, Nextcloud integration; stories
- * 18, 39): its deciders hear of the ask, the person of the decision. Each carries what the
- * Notifier writes in Spanish, and a decision clears the ask from every decider's list.
+ * 18, 39): its deciders hear of the ask, the person of the decision and of the registration.
+ * Each carries what the Notifier writes in Spanish, and a decision clears the ask from every
+ * decider's list.
  */
 class Notices {
 	public const OBJECT = 'request';
 	public const ASKED = 'asked';
 	public const APPROVED = 'approved';
 	public const REJECTED = 'rejected';
+	public const REGISTERED = 'registered';
 
 	public function __construct(
 		private IManager $notifications,
@@ -46,6 +48,11 @@ class Notices {
 
 		$this->notifications->notify($this->notification($request, $request->getUid(), $kind === StepKind::Approved ? self::APPROVED : self::REJECTED,
 			['name' => $name, 'capacity' => $capacity->value, 'reason' => $reason]));
+	}
+
+	/** The person hears that HR registered the Request, and its folio. */
+	public function registered(Request $request, string $name): void {
+		$this->notifications->notify($this->notification($request, $request->getUid(), self::REGISTERED, ['name' => $name, 'folio' => (string)$request->getFolio()]));
 	}
 
 	/** @param array<string, string|null> $about */

@@ -41,3 +41,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `POST requests/{id}/rejection`, `GET` and `POST settings/delegation`; `GET requests/preview` takes an optional
   `leaveType`, which sets the unit, and answers the unit, the refusal reasons and Available; `GET me` adds the
   Jefatura role, Available on each Balance and who decides the person's Requests.
+- «Por registrar» for HR officers: the approved Requests, oldest first, with the Balance before and after each.
+  Registering gives the Request its Receipt folio and writes one «Uso» Movement per year it touches; only then does
+  the Balance change, and the person is notified. For shift staff, HR may first change the days counted, with a
+  required reason the trail keeps beside «la app contó N», never above Available, by the establishment Rule version
+  «Personal de turno: se cuenta de lunes a viernes», which the Request then cites. API v1: `GET registrations`,
+  `POST requests/{id}/registration` and `POST requests/{id}/adjustment`; a Request adds `folio`, `adjustedDays` and
+  the person's `shift`, a trail step its `days`, and a Movement the `request` it came from.

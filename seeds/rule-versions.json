@@ -50,6 +50,16 @@
 		"establishmentRule": true
 	},
 	{
+		"rule": "shiftStaffCount",
+		"version": 1,
+		"title": "Personal de turno: se cuenta de lunes a viernes",
+		"summary": "Los días del personal de turno se cuentan de lunes a viernes, como los de todos; Recursos Humanos puede ajustar los días contados antes de registrar, siempre con motivo.",
+		"value": {"adjustable": true},
+		"basis": "Ley 19.378 art. 18; el dictamen CGR 11.162/2015 cuenta cada día del turno",
+		"from": "2026-11-19",
+		"establishmentRule": true
+	},
+	{
 		"rule": "trainingDays",
 		"version": 1,
 		"title": "Capacitación",

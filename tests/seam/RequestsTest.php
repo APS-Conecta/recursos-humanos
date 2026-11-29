@@ -14,9 +14,11 @@ use DateTimeZone;
  * Administrative day; Available is the Balance minus the Requests in flight, and nothing goes
  * above it; the assigned Jefatura decides «por delegación del Director/a», the Director decides
  * for a person without one; a rejection carries its reason; each step is in the trail, and the
- * decider and the person are notified. The days asked are in the first two weeks of March of the
- * current year, which hold no Public holiday in any year (Good Friday falls on 20 March at the
- * earliest), so the suite reads the same any day it runs.
+ * decider and the person are notified. HR registers an approved Request from «Por registrar»
+ * (recursos-humanos#7): only then does the Balance move, by a «Uso» Movement, and a shift
+ * person's days counted may change first, with a reason. The days asked are in the first two
+ * weeks of March of the current year, which hold no Public holiday in any year (Good Friday falls
+ * on 20 March at the earliest), so the suite reads the same any day it runs.
  */
 class RequestsTest extends SeamTestCase {
 	private const API = '/apps/recursos_humanos/api/v1';
@@ -230,6 +232,101 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame('Ley 19.378 art. 17', $mine[0]['ruleVersions'][0]['basis']);
 	}
 
+	public function testHrRegistersAnApprovedRequestFromPorRegistrarAndOnlyThenTheBalanceMoves(): void {
+		$person = self::completed(self::$jefatura);
+		$first = self::approved($person, 'annualLeave', self::march(1, 0), self::march(1, 4));
+		$second = self::approved($person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+
+		foreach ([$person, self::$jefatura] as $other) {
+			self::assertSame([403, ['message' => 'Solo Recursos Humanos registra las solicitudes.']],
+				self::answer(self::ocs($other, 'GET', self::API . '/registrations')));
+			self::assertSame(403, self::ocs($other, 'POST', self::API . "/requests/$first/registration")['status']);
+		}
+		$queue = array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id');
+		self::assertSame([$first, $second], array_values(array_intersect($queue, [$first, $second])), '«Por registrar»: the approved Requests, oldest first');
+		self::assertSame([15, 10], array_values(array_intersect_key(self::balance($person, 'annualLeave'), ['balance' => 0, 'available' => 0])));
+
+		$registered = self::ocs(self::$officer, 'POST', self::API . "/requests/$first/registration");
+
+		self::assertSame(201, $registered['status'], json_encode($registered['data']));
+		$request = $registered['data']['request'];
+		self::assertSame('registered', $request['state']);
+		self::assertIsInt($request['folio']);
+		self::assertSame(['kind' => 'registered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($request)[2]);
+		self::assertSame(['leaveType' => 'annualLeave', 'unit' => 'habiles', 'balance' => 10, 'granted' => 15, 'available' => 10],
+			self::balance($person, 'annualLeave'), 'registration moves the Balance by the days Available had already set aside');
+		self::assertSame([['leaveType' => 'annualLeave', 'period' => self::$year, 'date' => self::march(1, 0), 'quantity' => -5, 'request' => $first]],
+			array_map(static fn (array $movement): array => array_intersect_key($movement, ['leaveType' => 0, 'period' => 0, 'date' => 0, 'quantity' => 0, 'request' => 0]),
+				self::movements($person, 'use')), 'one «Uso» Movement for the one year the Request touches');
+		self::assertNotContains($first, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'));
+		self::assertSame([422, ['message' => 'Esta solicitud ya está registrada.']], self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$first/registration")));
+		$notice = self::notification($person, $first);
+		self::assertSame(self::$officer . ' registró tu solicitud', $notice['subject']);
+		self::assertStringContainsString("folio {$request['folio']}", $notice['message']);
+
+		$next = self::ocs(self::$officer, 'POST', self::API . "/requests/$second/registration")['data']['request'];
+		self::assertGreaterThan($request['folio'], $next['folio'], 'each registration takes the next folio');
+	}
+
+	public function testOnlyAnApprovedRequestIsRegistered(): void {
+		$person = self::completed(self::$jefatura);
+		$pending = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
+		$rejected = self::asks($person, 'administrativeDay', self::march(1, 1), self::march(1, 1))['data']['request']['id'];
+		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$rejected/rejection", ['reason' => 'Ese día hay campaña.'])['status']);
+
+		foreach ([$pending, $rejected] as $id) {
+			self::assertSame([422, ['message' => 'Solo se registra una solicitud aprobada.']],
+				self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")));
+		}
+		self::assertSame(404, self::ocs(self::$officer, 'POST', self::API . '/requests/2147483000/registration')['status']);
+		self::assertSame(6, self::balance($person, 'administrativeDay')['balance']);
+	}
+
+	public function testHrChangesTheDaysCountedForShiftStaffWithAReasonAndTheTrailKeepsTheAppsCount(): void {
+		$person = self::completed(self::$jefatura, ['shift' => true]);
+		$id = self::approved($person, 'administrativeDay', self::march(1, 0), self::march(1, 6));
+		$adjusts = static fn (array $body, ?string $who = null): array => self::answer(self::ocs($who ?? self::$officer, 'POST', self::API . "/requests/$id/adjustment", $body));
+		$reason = 'Turno 4x4: en esa semana tiene cuatro días de turno.';
+
+		self::assertSame(403, $adjusts(['days' => 4, 'reason' => $reason], self::$jefatura)[0]);
+		self::assertSame([422, ['message' => 'Escribe el motivo del ajuste: queda en el recorrido de la solicitud.']], $adjusts(['days' => 4, 'reason' => ' ']));
+		self::assertSame([422, ['message' => 'El motivo va en a lo más 1000 caracteres.']], $adjusts(['days' => 4, 'reason' => str_repeat('a', 1001)]));
+		foreach ([0, 4.25, 7.5] as $days) {
+			self::assertSame([422, ['message' => 'Los días van de 0,5 a 7, en días enteros o medios días.']], $adjusts(['days' => $days, 'reason' => $reason]), "$days days");
+		}
+		self::assertSame([422, ['message' => sprintf('%d: 6,5 días hábiles son más que el disponible de la persona: 6.', self::$year)]],
+			$adjusts(['days' => 6.5, 'reason' => $reason]));
+
+		[$status, $data] = $adjusts(['days' => 4, 'reason' => $reason]);
+
+		self::assertSame(201, $status, json_encode($data));
+		self::assertSame([5, 4], [$data['request']['days'], $data['request']['adjustedDays']], 'the app\'s count stays beside HR\'s');
+		$step = $data['request']['trail'][2];
+		self::assertSame(['adjusted', self::$officer, 4, $reason], [$step['kind'], $step['actor']['uid'], $step['days'], $step['note']]);
+		$rule = array_column($data['request']['ruleVersions'], null, 'rule')['shiftStaffCount'] ?? null;
+		self::assertNotNull($rule, 'the adjusted Request cites the establishment rule for shift staff');
+		self::assertTrue($rule['establishmentRule']);
+		self::assertSame(2, self::balance($person, 'administrativeDay')['available'], 'Available sets aside the adjusted days');
+
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
+		self::assertSame([-4], array_column(self::movements($person, 'use'), 'quantity'), 'registration uses the adjusted days');
+		self::assertSame([422, ['message' => 'Esta solicitud ya está registrada.']], $adjusts(['days' => 3, 'reason' => $reason]));
+	}
+
+	public function testOnlyAnApprovedRequestOfShiftStaffHasItsDaysChanged(): void {
+		$regular = self::completed(self::$jefatura);
+		$approved = self::approved($regular, 'administrativeDay', self::march(1, 0), self::march(1, 1));
+		$shift = self::completed(self::$jefatura, ['shift' => true]);
+		$pending = self::asks($shift, 'administrativeDay', self::march(1, 0), self::march(1, 1))['data']['request']['id'];
+		$body = ['days' => 1, 'reason' => 'Turno de noche.'];
+
+		self::assertSame([422, ['message' => 'Solo se ajustan los días del personal de turno: esta persona no lo es en su ficha.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$approved/adjustment", $body)));
+		self::assertSame([422, ['message' => 'Solo se ajustan los días de una solicitud aprobada.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$pending/adjustment", $body)));
+		self::assertSame(404, self::ocs(self::$officer, 'POST', self::API . '/requests/2147483000/adjustment', $body)['status']);
+	}
+
 	/**
 	 * A complete record under the Estatuto APS with more than a year of service, so this year's
 	 * Annual leave (15) and Administrative days (6) are granted; $jefatura decides its Requests.
@@ -246,6 +343,19 @@ class RequestsTest extends SeamTestCase {
 	/** @return array{status: int, data: mixed} */
 	private static function asks(string $person, string $leaveType, string $from, string $to): array {
 		return self::ocs($person, 'POST', self::API . '/requests', ['leaveType' => $leaveType, 'from' => $from, 'to' => $to]);
+	}
+
+	/** A Request the person asks and self::$jefatura, their Jefatura, approves; its id. */
+	private static function approved(string $person, string $leaveType, string $from, string $to): int {
+		$id = self::asks($person, $leaveType, $from, $to)['data']['request']['id'];
+		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval")['status']);
+		return $id;
+	}
+
+	/** @return list<array<string, mixed>> the person's Movements of one kind, newest first, as «Mis días» reads them */
+	private static function movements(string $person, string $kind): array {
+		return array_values(array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'],
+			static fn (array $movement): bool => $movement['kind'] === $kind));
 	}
 
 	/** A weekday of March this year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
