@@ -16,9 +16,12 @@ use DateTimeZone;
  * for a person without one; a rejection carries its reason; each step is in the trail, and the
  * decider and the person are notified. HR registers an approved Request from «Por registrar»
  * (recursos-humanos#7): only then does the Balance move, by a «Uso» Movement, and a shift
- * person's days counted may change first, with a reason. The days asked are in the first two
- * weeks of March of the current year, which hold no Public holiday in any year (Good Friday falls
- * on 20 March at the earliest), so the suite reads the same any day it runs.
+ * person's days counted may change first, with a reason. The person Withdraws a pending Request
+ * and asks for the Cancellation of an approved one before it starts, which the decider confirms
+ * or not and HR registers (recursos-humanos#8). The days asked are in the first two weeks of
+ * March, which hold no Public holiday in any year (Good Friday falls on 20 March at the
+ * earliest): of the current year, or of next year for a Request that must not have started, so
+ * the suite reads the same any day it runs.
  */
 class RequestsTest extends SeamTestCase {
 	private const API = '/apps/recursos_humanos/api/v1';
@@ -327,6 +330,153 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(404, self::ocs(self::$officer, 'POST', self::API . '/requests/2147483000/adjustment', $body)['status']);
 	}
 
+	public function testThePersonWithdrawsAPendingRequestWhichLeavesNoMovementAndFreesAvailable(): void {
+		$person = self::completed(self::$jefatura);
+		$id = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 1))['data']['request']['id'];
+		$movements = self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'];
+		self::assertSame(4, self::balance($person, 'administrativeDay')['available']);
+
+		self::assertSame(403, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/withdrawal")['status'], 'the decider decides, the person withdraws');
+		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/withdrawal")['status']);
+		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/withdrawal")['status']);
+		self::assertSame(404, self::ocs($person, 'POST', self::API . '/requests/2147483000/withdrawal')['status']);
+
+		$withdrawn = self::ocs($person, 'POST', self::API . "/requests/$id/withdrawal");
+
+		self::assertSame(201, $withdrawn['status'], json_encode($withdrawn['data']));
+		self::assertSame('withdrawn', $withdrawn['data']['request']['state']);
+		self::assertSame(['kind' => 'withdrawn', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($withdrawn['data']['request'])[1]);
+		self::assertSame(['balance' => 6, 'available' => 6], array_intersect_key(self::balance($person, 'administrativeDay'), ['balance' => 0, 'available' => 0]));
+		self::assertSame($movements, self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a Withdraw writes no Movement');
+		self::assertNotContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertSame(["$person desistió de su solicitud"], array_column(self::notifications(self::$jefatura, $id), 'subject'),
+			'the decider is told, and the ask leaves their notifications');
+		self::assertSame(201, self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 1))['status'], 'a withdrawn Request overlaps nothing');
+		self::assertSame([422, ['message' => 'Solo se desiste de una solicitud que nadie ha decidido; si ya está aprobada, pide su anulación.']],
+			self::answer(self::ocs($person, 'POST', self::API . "/requests/$id/withdrawal")));
+		$approved = self::approved($person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+		self::assertSame(422, self::ocs($person, 'POST', self::API . "/requests/$approved/withdrawal")['status'], 'an approved Request is not withdrawn');
+	}
+
+	public function testAConfirmedCancellationOfARegisteredRequestReturnsTheDaysByAnAnulacionMovementOnceHrRegistersIt(): void {
+		$person = self::completed(self::$jefatura);
+		[$id, $from, $to] = self::approvedAhead($person, 'annualLeave');
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
+		self::assertSame(['balance' => 10, 'inFlight' => 0, 'available' => 10], self::availableIn($person, 'annualLeave', $from, $to));
+
+		$asked = self::ocs($person, 'POST', self::API . "/requests/$id/cancellation");
+
+		self::assertSame(201, $asked['status'], json_encode($asked['data']));
+		self::assertSame(['registered', 'asked'], [$asked['data']['request']['state'], $asked['data']['request']['cancellation']]);
+		self::assertSame(['kind' => 'cancellationAsked', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($asked['data']['request'])[3]);
+		self::assertSame("$person pide anular su solicitud", self::notification(self::$jefatura, $id)['subject']);
+		self::assertContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'), '«Por decidir» lists the Cancellation');
+		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status'], 'HR registers, it does not confirm');
+		self::assertSame(403, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		foreach (['confirmation' => self::$jefatura, 'non-confirmation' => self::$jefatura, 'registration' => self::$officer] as $step => $who) {
+			self::assertSame(404, self::ocs($who, 'POST', self::API . "/requests/2147483000/cancellation/$step", ['reason' => 'Sin motivo.'])['status'], $step);
+		}
+		self::assertSame([422, ['message' => 'Solo se registra una anulación confirmada por quien decide la solicitud.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")));
+
+		$confirmed = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/confirmation");
+
+		self::assertSame(201, $confirmed['status'], json_encode($confirmed['data']));
+		self::assertSame(['registered', 'confirmed'], [$confirmed['data']['request']['state'], $confirmed['data']['request']['cancellation']]);
+		self::assertSame(['kind' => 'cancellationConfirmed', 'actor' => self::$jefatura, 'capacity' => 'delegation', 'delegation' => ['number' => '1234', 'date' => self::$year . '-01-01'], 'note' => null],
+			self::trail($confirmed['data']['request'])[4]);
+		self::assertSame([422, ['message' => 'No hay una anulación pedida por decidir en esta solicitud.']],
+			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/confirmation")));
+		self::assertNotContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertNull(self::notification(self::$jefatura, $id), 'the decided Cancellation leaves the decider\'s notifications');
+		self::assertSame(['balance' => 10, 'inFlight' => 0, 'available' => 10], self::availableIn($person, 'annualLeave', $from, $to), 'only HR\'s registration returns the days');
+		self::assertContains($id, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'), '«Por registrar» lists the confirmed Cancellation');
+		self::assertSame(403, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/registration")['status']);
+
+		$cancelled = self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration");
+
+		self::assertSame(201, $cancelled['status'], json_encode($cancelled['data']));
+		self::assertSame('cancelled', $cancelled['data']['request']['state']);
+		self::assertSame(['kind' => 'cancellationRegistered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($cancelled['data']['request'])[5]);
+		$folio = $cancelled['data']['request']['folio'];
+		$next = self::$year + 1;
+		self::assertSame([['period' => $next, 'date' => $from, 'quantity' => 5, 'request' => $id, 'actor' => self::$officer,
+			'reason' => sprintf('Anulación del folio %d: Feriado legal, del %d al %d de marzo de %d.', $folio, (int)substr($from, 8), (int)substr($to, 8), $next)]],
+			array_map(static fn (array $movement): array => ['period' => $movement['period'], 'date' => $movement['date'], 'quantity' => $movement['quantity'],
+				'request' => $movement['request'], 'actor' => $movement['actor']['uid'], 'reason' => $movement['reason']], self::movements($person, 'cancellation')),
+			'one «Anulación» Movement gives back the days of the «Uso» it undoes');
+		self::assertSame(['balance' => 15, 'inFlight' => 0, 'available' => 15], self::availableIn($person, 'annualLeave', $from, $to));
+		self::assertNotContains($id, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'));
+		self::assertSame([422, ['message' => 'Esta anulación ya está registrada.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")));
+		$notice = self::notification($person, $id);
+		self::assertSame(self::$officer . ' registró la anulación de tu solicitud', $notice['subject']);
+		self::assertStringContainsString('los días vuelven a tu disponible', $notice['message']);
+	}
+
+	public function testAConfirmedCancellationOfAnApprovedRequestFreesAvailableWithoutAMovement(): void {
+		$person = self::completed(self::$jefatura);
+		[$id, $from, $to] = self::approvedAhead($person, 'administrativeDay');
+		self::assertSame(201, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation")['status']);
+		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		self::assertSame(['balance' => 6, 'inFlight' => 5, 'available' => 1], self::availableIn($person, 'administrativeDay', $from, $to));
+
+		self::assertSame([422, ['message' => 'Esta solicitud tiene una anulación confirmada: registra la anulación.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")));
+		$cancelled = self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration");
+
+		self::assertSame(201, $cancelled['status'], json_encode($cancelled['data']));
+		self::assertSame(['cancelled', null], [$cancelled['data']['request']['state'], $cancelled['data']['request']['folio']]);
+		self::assertSame([], self::movements($person, 'cancellation'), 'an unregistered Request took no days, so none come back');
+		self::assertSame(['balance' => 6, 'inFlight' => 0, 'available' => 6], self::availableIn($person, 'administrativeDay', $from, $to));
+	}
+
+	public function testNotConfirmingACancellationNeedsAReasonAndLeavesTheRequestAsItWas(): void {
+		$person = self::completed(self::$jefatura);
+		[$id, $from, $to] = self::approvedAhead($person, 'annualLeave');
+		self::assertSame(201, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation")['status']);
+		$refuses = static fn (string $reason): array => self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/non-confirmation", ['reason' => $reason]));
+		$reason = 'Esa semana ya está cubierta con tu reemplazo: mantengamos tu feriado.';
+
+		self::assertSame([422, ['message' => 'Escribe el motivo: la persona lo ve en su solicitud.']], $refuses('  '));
+		self::assertSame([422, ['message' => 'El motivo va en a lo más 1000 caracteres.']], $refuses(str_repeat('a', 1001)));
+		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/non-confirmation", ['reason' => $reason])['status']);
+
+		[$status, $data] = $refuses($reason);
+
+		self::assertSame(201, $status, json_encode($data));
+		self::assertSame(['approved', 'notConfirmed'], [$data['request']['state'], $data['request']['cancellation']]);
+		self::assertSame(['kind' => 'cancellationNotConfirmed', 'actor' => self::$jefatura, 'capacity' => 'delegation', 'delegation' => ['number' => '1234', 'date' => self::$year . '-01-01'], 'note' => $reason],
+			self::trail($data['request'])[3]);
+		self::assertSame(['balance' => 15, 'inFlight' => 5, 'available' => 10], self::availableIn($person, 'annualLeave', $from, $to), 'still approved, still in flight');
+		$notice = self::notification($person, $id);
+		self::assertSame(self::$jefatura . ' no confirmó la anulación de tu solicitud', $notice['subject']);
+		self::assertStringContainsString("«{$reason}»", $notice['message']);
+		self::assertSame([422, ['message' => 'Solo se registra una anulación confirmada por quien decide la solicitud.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")));
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status'], 'HR registers it as before');
+		self::assertSame(201, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation")['status'], 'the person may ask again');
+	}
+
+	public function testACancellationIsAskedOnlyByThePersonOfAnApprovedRequestBeforeItsDatesStart(): void {
+		$person = self::completed(self::$jefatura);
+		$year = self::$year;
+		$started = self::approved($person, 'annualLeave', "$year-01-01", "$year-01-07");
+		$pending = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
+		[$ahead] = self::approvedAhead($person, 'administrativeDay');
+		$asks = static fn (int $id, ?string $who = null): array => self::answer(self::ocs($who ?? $person, 'POST', self::API . "/requests/$id/cancellation"));
+
+		self::assertSame([422, ['message' => 'Esta solicitud ya empezó: desde su primer día, solo Recursos Humanos la corrige.']], $asks($started));
+		self::assertSame([422, ['message' => 'Solo se pide la anulación de una solicitud aprobada; si nadie la ha decidido, desiste de ella.']], $asks($pending));
+		self::assertSame(403, $asks($ahead, self::$jefatura)[0]);
+		self::assertSame(403, $asks($ahead, self::$officer)[0]);
+		self::assertSame(404, $asks($ahead, self::person())[0]);
+		self::assertSame(404, $asks(2147483000)[0]);
+		self::assertSame(201, $asks($ahead)[0]);
+		self::assertSame([422, ['message' => 'La anulación de esta solicitud ya está pedida.']], $asks($ahead));
+	}
+
 	/**
 	 * A complete record under the Estatuto APS with more than a year of service, so this year's
 	 * Annual leave (15) and Administrative days (6) are granted; $jefatura decides its Requests.
@@ -352,15 +502,37 @@ class RequestsTest extends SeamTestCase {
 		return $id;
 	}
 
+	/**
+	 * A Request whose dates have not started on any day this suite runs: the person gets next
+	 * year's grants, as `occ recursos_humanos:grants` writes them on 1 January, and asks for the
+	 * first week of next March, which self::$jefatura approves.
+	 *
+	 * @return array{int, string, string} its id, first and last day
+	 */
+	private static function approvedAhead(string $person, string $leaveType): array {
+		$next = self::$year + 1;
+		self::occ('recursos_humanos:grants', "--date=$next-01-01");
+		$from = self::march(1, 0, $next);
+		$to = self::march(1, 4, $next);
+		return [self::approved($person, $leaveType, $from, $to), $from, $to];
+	}
+
+	/** @return array{balance: int|float, inFlight: int|float, available: int|float} the person's Balance and Available in the year of $from, as «Nueva solicitud» shows them */
+	private static function availableIn(string $person, string $leaveType, string $from, string $to): array {
+		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query(['from' => $from, 'to' => $to, 'leaveType' => $leaveType]));
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		return array_intersect_key($preview['data']['available'][0], ['balance' => 0, 'inFlight' => 0, 'available' => 0]);
+	}
+
 	/** @return list<array<string, mixed>> the person's Movements of one kind, newest first, as «Mis días» reads them */
 	private static function movements(string $person, string $kind): array {
 		return array_values(array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'],
 			static fn (array $movement): bool => $movement['kind'] === $kind));
 	}
 
-	/** A weekday of March this year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
-	private static function march(int $week, int $offset): string {
-		return (new DateTimeImmutable(sprintf('first monday of march %d', self::$year), new DateTimeZone('UTC')))
+	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
+	private static function march(int $week, int $offset, ?int $year = null): string {
+		return (new DateTimeImmutable(sprintf('first monday of march %d', $year ?? self::$year), new DateTimeZone('UTC')))
 			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
 	}
 
@@ -385,12 +557,14 @@ class RequestsTest extends SeamTestCase {
 
 	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
 	private static function notification(string $person, int $request): ?array {
-		foreach (self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [] as $notification) {
-			if ($notification['app'] === 'recursos_humanos' && $notification['object_type'] === 'request' && $notification['object_id'] === (string)$request) {
-				return $notification;
-			}
-		}
-		return null;
+		return self::notifications($person, $request)[0] ?? null;
+	}
+
+	/** @return list<array<string, mixed>> the person's notifications from this app about the Request, newest first */
+	private static function notifications(string $person, int $request): array {
+		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
+			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === 'request'
+				&& $notification['object_id'] === (string)$request));
 	}
 
 	/**

@@ -12,7 +12,24 @@ export const STATES = {
 	approved: { name: 'Aprobada', variant: 'primary' },
 	rejected: { name: 'Rechazada', variant: 'error' },
 	registered: { name: 'Registrada', variant: 'success' },
+	withdrawn: { name: 'Desistida', variant: 'tertiary' },
+	cancelled: { name: 'Anulada', variant: 'tertiary' },
 }
+
+/** Each Cancellation's chip, beside the state's: its words and NcChip variant. */
+export const CANCELLATIONS = {
+	asked: { name: 'Anulación pedida', variant: 'warning' },
+	confirmed: { name: 'Anulación confirmada', variant: 'primary' },
+	notConfirmed: { name: 'Anulación no confirmada', variant: 'error' },
+}
+
+/** «Mis solicitudes»' filter: each option's words and the states it shows; null shows them all. */
+export const FILTERS = [
+	{ id: 'all', name: 'Todas', states: null },
+	{ id: 'inFlight', name: 'En curso', states: ['pending', 'approved'] },
+	{ id: 'registered', name: 'Registradas', states: ['registered'] },
+	{ id: 'closed', name: 'Rechazadas, desistidas o anuladas', states: ['rejected', 'withdrawn', 'cancelled'] },
+]
 
 /** How a decision reads, by its capacity: «Aprobó por delegación del Director/a». */
 export const CAPACITIES = {
@@ -21,7 +38,18 @@ export const CAPACITIES = {
 	external: 'fuera de la app',
 }
 
-const STEPS = { asked: 'Pidió', approved: 'Aprobó', rejected: 'Rechazó', adjusted: 'Ajustó los días', registered: 'Registró' }
+const STEPS = {
+	asked: 'Pidió',
+	approved: 'Aprobó',
+	rejected: 'Rechazó',
+	adjusted: 'Ajustó los días',
+	registered: 'Registró',
+	withdrawn: 'Desistió',
+	cancellationAsked: 'Pidió la anulación',
+	cancellationConfirmed: 'Confirmó la anulación',
+	cancellationNotConfirmed: 'No confirmó la anulación',
+	cancellationRegistered: 'Registró la anulación',
+}
 
 /** A trail step's headline: «Aprobó por delegación del Director/a». */
 export const stepText = (step) => [STEPS[step.kind], CAPACITIES[step.capacity]].filter(Boolean).join(' ')
@@ -35,8 +63,24 @@ export const rangeText = (request) => (request.from === request.to ? longDay(req
 /** What a Request asks for, in a list: Feriado legal. */
 export const typeName = (request) => LEAVE_TYPES[request.leaveType].name
 
+/** The latest trail step of a kind, such as the approval or the rejection; null when there is none. */
+export const latestStep = (request, kind) => [...request.trail].reverse().find((step) => step.kind === kind) ?? null
+
 /** The rejected step, with the reason the person reads; null for any other state. */
-export const rejection = (request) => (request.state === 'rejected' ? [...request.trail].reverse().find((step) => step.kind === 'rejected') ?? null : null)
+export const rejection = (request) => (request.state === 'rejected' ? latestStep(request, 'rejected') : null)
+
+/** The step that did not confirm the Cancellation, with its reason; null unless that is where the Cancellation is. */
+export const cancellationRefusal = (request) => (request.cancellation === 'notConfirmed' ? latestStep(request, 'cancellationNotConfirmed') : null)
+
+/**
+ * Whether the person may ask for the Request's Cancellation: approved or Registered, no
+ * Cancellation under way, and its first day still ahead (the API refuses the rest).
+ *
+ * @param {object} request the API's Request
+ * @param {string} today YYYY-MM-DD
+ */
+export const cancellable = (request, today) => ['approved', 'registered'].includes(request.state)
+	&& !['asked', 'confirmed'].includes(request.cancellation) && request.from > today
 
 /**
  * Who decides the viewer's Requests, as the form's foot and «Mis días» say it (story 15).

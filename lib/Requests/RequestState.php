@@ -6,7 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Requests;
 
-/** Where a Request is in its lifecycle (recursos-humanos#1, Requests); later tickets add withdrawal and cancellation. */
+/** Where a Request is in its lifecycle (recursos-humanos#1, Requests); its Cancellation's own steps are a CancellationState. */
 enum RequestState: string {
 	/** Waiting for its decider. */
 	case Pending = 'pending';
@@ -16,6 +16,10 @@ enum RequestState: string {
 	case Rejected = 'rejected';
 	/** Registered by HR: its use Movements changed the Balance, and it has its folio. */
 	case Registered = 'registered';
+	/** Withdrawn by the person before a decision: it leaves no Movement. */
+	case Withdrawn = 'withdrawn';
+	/** Its Cancellation is Registered: a Registered Request's days came back by cancellation Movements. */
+	case Cancelled = 'cancelled';
 
 	/** Whether its days still come off Available (CONTEXT.md): waiting, or approved but not registered. */
 	public function inFlight(): bool {

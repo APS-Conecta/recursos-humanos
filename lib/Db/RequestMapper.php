@@ -58,13 +58,17 @@ class RequestMapper extends QBMapper {
 
 	/**
 	 * @param list<string> $states
+	 * @param string|null $cancellation only those whose Cancellation is there; null for any
 	 * @return list<Request> everyone's Requests in these states, oldest first
 	 */
-	public function inStates(array $states): array {
+	public function inStates(array $states, ?string $cancellation = null): array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('*')->from($this->getTableName())
 			->where($query->expr()->in('state', $query->createNamedParameter($states, IQueryBuilder::PARAM_STR_ARRAY)))
 			->orderBy('id', 'ASC');
+		if ($cancellation !== null) {
+			$query->andWhere($query->expr()->eq('cancellation', $query->createNamedParameter($cancellation)));
+		}
 		return $this->findEntities($query);
 	}
 
