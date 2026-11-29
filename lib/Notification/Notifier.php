@@ -59,6 +59,11 @@ class Notifier implements INotifier {
 				sprintf('%s: «%s»', $what, $about['reason']),
 				'mis-solicitudes',
 			],
+			Notices::REGISTERED => [
+				sprintf('%s registró tu solicitud', $about['name']),
+				sprintf('%s, folio %s. Ya se descontó de tu saldo.', $what, $about['folio']),
+				'mis-solicitudes',
+			],
 			default => throw new UnknownNotificationException(),
 		};
 		return $notification

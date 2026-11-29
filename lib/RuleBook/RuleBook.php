@@ -32,6 +32,7 @@ class RuleBook {
 	public const ADMINISTRATIVE_DAYS_MID_YEAR = 'administrativeDaysMidYear';
 	public const TRAINING_DAYS = 'trainingDays';
 	public const ANNUAL_LEAVE_REJECTION = 'annualLeaveRejection';
+	public const SHIFT_STAFF_COUNT = 'shiftStaffCount';
 
 	private const SEED = __DIR__ . '/../../seeds/rule-versions.json';
 

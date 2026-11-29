@@ -28,6 +28,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setComment(?string $comment)
  * @method string getRuleVersions()
  * @method void setRuleVersions(string $ruleVersions)
+ * @method float|null getAdjustedDays()
+ * @method void setAdjustedDays(?float $adjustedDays)
+ * @method int|null getFolio()
+ * @method void setFolio(?int $folio)
  */
 class Request extends Entity {
 	protected ?string $uid = null;
@@ -40,9 +44,15 @@ class Request extends Entity {
 	protected ?string $comment = null;
 	/** JSON [{rule, version}]. */
 	protected ?string $ruleVersions = null;
+	/** The days HR set for shift staff; null keeps the app's count, $days. */
+	protected ?float $adjustedDays = null;
+	/** The Receipt folio, given on registration. */
+	protected ?int $folio = null;
 
 	public function __construct() {
 		$this->addType('days', 'float');
+		$this->addType('adjustedDays', 'float');
+		$this->addType('folio', 'integer');
 	}
 
 	/** @return list<array{rule: string, version: int}> */

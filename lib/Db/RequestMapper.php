@@ -18,9 +18,28 @@ class RequestMapper extends QBMapper {
 	}
 
 	public function byId(int $id): ?Request {
+		return $this->find($id, false);
+	}
+
+	/** The Request, its row locked until the transaction ends, so a registration waits for it. */
+	public function lock(int $id): ?Request {
+		return $this->find($id, true);
+	}
+
+	/** The next Receipt folio, now the Request's: one counter row per folio, so no two Requests share one. */
+	public function nextFolio(int $id): int {
+		$query = $this->db->getQueryBuilder();
+		$query->insert('rh_folios')->values(['request_id' => $query->createNamedParameter($id, IQueryBuilder::PARAM_INT)])->executeStatement();
+		return $query->getLastInsertId();
+	}
+
+	private function find(int $id, bool $lock): ?Request {
 		$query = $this->db->getQueryBuilder();
 		$query->select('*')->from($this->getTableName())
 			->where($query->expr()->eq('id', $query->createNamedParameter($id)));
+		if ($lock) {
+			$query->forUpdate();
+		}
 		try {
 			return $this->findEntity($query);
 		} catch (DoesNotExistException) {

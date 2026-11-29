@@ -34,6 +34,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setRuleVersion(?int $ruleVersion)
  * @method string|null getOnceKey()
  * @method void setOnceKey(?string $onceKey)
+ * @method int|null getRequestId()
+ * @method void setRequestId(?int $requestId)
  */
 class Movement extends Entity {
 	protected ?string $uid = null;
@@ -49,10 +51,13 @@ class Movement extends Entity {
 	protected ?int $ruleVersion = null;
 	/** Set on a Movement a person may have only once, such as a year's grant. */
 	protected ?string $onceKey = null;
+	/** The Request a use came from. */
+	protected ?int $requestId = null;
 
 	public function __construct() {
 		$this->addType('periodYear', 'integer');
 		$this->addType('quantity', 'float');
 		$this->addType('ruleVersion', 'integer');
+		$this->addType('requestId', 'integer');
 	}
 }

@@ -55,10 +55,11 @@ namespace OCA\RecursosHumanos;
  *     leaveType: 'annualLeave'|'administrativeDay'|'training',
  *     period: int,
  *     date: string,
- *     kind: 'grant'|'serviceRise',
+ *     kind: 'grant'|'serviceRise'|'use',
  *     quantity: float,
  *     actor: ?RecursosHumanosAccount,
  *     reason: string,
+ *     request: ?int,
  *     ruleVersion: ?array{rule: string, version: int, title: string},
  * }
  *
@@ -139,26 +140,29 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosRequestStep = array{
- *     kind: 'asked'|'approved'|'rejected',
+ *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     capacity: 'delegation'|'director'|null,
  *     delegation: ?RecursosHumanosDelegation,
  *     note: ?string,
+ *     days: ?float,
  * }
  *
  * @psalm-type RecursosHumanosRequest = array{
  *     id: int,
- *     person: array{uid: string, name: string, rut: string, cargos: list<string>},
+ *     person: array{uid: string, name: string, rut: string, cargos: list<string>, shift: bool},
  *     leaveType: 'annualLeave'|'administrativeDay'|'training',
  *     from: string,
  *     to: string,
  *     unit: 'habiles'|'corridos',
  *     days: float,
+ *     adjustedDays: ?float,
  *     years: list<RecursosHumanosYearCount>,
  *     counted: list<string>,
  *     skipped: list<RecursosHumanosSkippedDay>,
- *     state: 'pending'|'approved'|'rejected',
+ *     state: 'pending'|'approved'|'rejected'|'registered',
+ *     folio: ?int,
  *     comment: ?string,
  *     decider: ?RecursosHumanosDecider,
  *     available: list<RecursosHumanosAvailable>,

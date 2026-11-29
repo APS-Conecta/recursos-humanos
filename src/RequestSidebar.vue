@@ -21,6 +21,14 @@
 				<dd>{{ rangeText(request) }}</dd>
 				<dt>Días contados</dt>
 				<dd>{{ number(request.days) }} {{ daysWord(request.days, request.unit) }}</dd>
+				<template v-if="request.adjustedDays !== null">
+					<dt>Días ajustados por Recursos Humanos</dt>
+					<dd>{{ number(request.adjustedDays) }} {{ daysWord(request.adjustedDays, request.unit) }}</dd>
+				</template>
+				<template v-if="request.folio !== null">
+					<dt>Folio</dt>
+					<dd>{{ request.folio }}</dd>
+				</template>
 				<dt>Se cuentan</dt>
 				<dd>{{ runs(request.counted) || 'ninguno' }}</dd>
 				<template v-if="request.skipped.length > 0">
@@ -62,6 +70,9 @@
 							· {{ delegationText(step.delegation) }}
 						</template>
 					</div>
+					<div v-if="step.kind === 'adjusted'">
+						A {{ number(step.days) }} {{ daysWord(step.days, request.unit) }} · la app contó {{ number(request.days) }}
+					</div>
 					<div v-if="step.note">
 						{{ step.note }}
 					</div>
@@ -80,8 +91,9 @@ import { stamp } from './people.js'
 import { STATES, afterwards, deciderText, delegationText, rangeText, rejection, stepText, typeName } from './requests.js'
 
 /**
- * A Request's sidebar (recursos-humanos#6): its state, the reason of a rejection, its days, who
- * decides it, the Rule versions it was counted with and its trail.
+ * A Request's sidebar (recursos-humanos#6): its state, the reason of a rejection, its days and
+ * those HR adjusted, its folio, who decides it, the Rule versions it was counted with and its
+ * trail.
  */
 export default {
 	name: 'RequestSidebar',

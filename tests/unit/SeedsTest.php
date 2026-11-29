@@ -66,6 +66,7 @@ class SeedsTest extends TestCase {
 			'administrativeDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] >= 0
 				&& in_array($value['unit'] ?? null, self::UNITS, true),
 			'administrativeDaysMidYear' => static fn (array $value): bool => array_key_exists('days', $value) && ($value['days'] === null || is_int($value['days'])),
+			'shiftStaffCount' => static fn (array $value): bool => is_bool($value['adjustable'] ?? null),
 			'trainingDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] >= 0
 				&& in_array($value['unit'] ?? null, self::UNITS, true),
 		];
