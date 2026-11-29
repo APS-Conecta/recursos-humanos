@@ -205,7 +205,7 @@
 				<p v-else class="rh-hint">
 					Sin movimientos{{ person.regime === 'honorarios' ? ': a honorarios no hay saldos.' : '.' }}
 				</p>
-				<ul class="rh-totals">
+				<ul v-if="person.movements.length > 0" class="rh-totals">
 					<li v-for="total in totals" :key="total.key">
 						Saldo de {{ total.name }} {{ total.period }} = suma de sus movimientos: <strong class="rh-number">{{ number(total.balance) }}</strong>
 					</li>
@@ -292,16 +292,14 @@ export default {
 			const cargo = cargoLine(this.entry.cargos) || '—'
 			return this.person.shift ? `${cargo} · trabaja en turnos (el feriado legal se cuenta de lunes a viernes)` : cargo
 		},
-		/** Each Balance in the Ledger, newest period first: the sum of its Movements. */
+		/** The Balance of every open period, as the API sums it, newest period first. */
 		totals() {
-			const totals = {}
-			for (const movement of this.person.movements) {
-				const key = `${movement.period}/${movement.leaveType}`
-				totals[key] ??= { key, period: movement.period, name: LEAVE_TYPES[movement.leaveType].name.toLowerCase(), balance: 0 }
-				totals[key].balance += movement.quantity
-			}
-			const order = Object.keys(LEAVE_TYPES)
-			return Object.values(totals).sort((a, b) => b.period - a.period || order.indexOf(a.key.split('/')[1]) - order.indexOf(b.key.split('/')[1]))
+			return [...this.person.days.periods].reverse().map((balance) => ({
+				key: `${balance.period}/${balance.leaveType}`,
+				period: balance.period,
+				name: LEAVE_TYPES[balance.leaveType].name.toLowerCase(),
+				balance: balance.balance,
+			}))
 		},
 		jefaturas() {
 			return this.people.filter((person) => person.uid !== this.entry.uid).map(({ uid, name }) => ({ uid, name }))

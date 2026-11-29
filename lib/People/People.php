@@ -294,7 +294,7 @@ class People {
 			'shift' => (bool)$person->getShift(),
 			'regimes' => array_map(static fn (RegimeLine $line): array => ['regime' => $line->getRegime(), 'from' => $line->getStartsOn()], $lines),
 			'trail' => array_map(fn (PersonLogEntry $entry): array => $this->trailStep($entry), $this->log->of($uid)),
-			'days' => $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($uid, Day::year($today)), $today),
+			'days' => $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($uid), $today),
 			'decider' => $this->deciders->view($this->deciders->of($person)),
 			'movements' => array_map($this->ledger->view(...), $movements),
 		];

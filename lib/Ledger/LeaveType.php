@@ -31,7 +31,7 @@ enum LeaveType: string {
 	 */
 	public function countedWith(): array {
 		return match ($this) {
-			self::AnnualLeave => [RuleBook::ANNUAL_LEAVE_DAYS, RuleBook::ANNUAL_LEAVE_ELIGIBILITY],
+			self::AnnualLeave => [RuleBook::ANNUAL_LEAVE_DAYS, RuleBook::ANNUAL_LEAVE_ELIGIBILITY, RuleBook::ANNUAL_LEAVE_BLOCK],
 			default => [$this->rule()],
 		};
 	}

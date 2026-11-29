@@ -30,6 +30,26 @@
 		"establishmentRule": false
 	},
 	{
+		"rule": "annualLeaveBlock",
+		"version": 1,
+		"title": "Feriado legal: un bloque de al menos 10 días",
+		"summary": "Si el feriado legal se toma en partes, una de ellas es de al menos 10 días hábiles. La app lo advierte y no rechaza la solicitud.",
+		"value": {"days": 10},
+		"basis": "Ley 19.378 art. 18",
+		"from": "1995-04-13",
+		"establishmentRule": false
+	},
+	{
+		"rule": "annualLeaveAccumulation",
+		"version": 1,
+		"title": "Feriado legal: acumulación",
+		"summary": "Solo si la persona lo pide expresamente, para juntarlo con el del año siguiente; nunca se guardan más de dos períodos.",
+		"value": {"periods": 2},
+		"basis": "Ley 19.378 art. 18",
+		"from": "1995-04-13",
+		"establishmentRule": false
+	},
+	{
 		"rule": "administrativeDays",
 		"version": 1,
 		"title": "Días administrativos",
@@ -48,6 +68,16 @@
 		"basis": "Ley 19.378 art. 17, que no dice si son proporcionales",
 		"from": "2026-11-19",
 		"establishmentRule": true
+	},
+	{
+		"rule": "halfDays",
+		"version": 1,
+		"title": "Medio día",
+		"summary": "Los días administrativos se piden enteros o por medio día, en la mañana o en la tarde; el feriado legal, por días enteros.",
+		"value": {"leaveTypes": ["administrativeDay"]},
+		"basis": "Ley 19.378 art. 17",
+		"from": "1995-04-13",
+		"establishmentRule": false
 	},
 	{
 		"rule": "shiftStaffCount",

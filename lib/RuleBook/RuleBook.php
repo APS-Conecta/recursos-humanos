@@ -33,6 +33,9 @@ class RuleBook {
 	public const TRAINING_DAYS = 'trainingDays';
 	public const ANNUAL_LEAVE_REJECTION = 'annualLeaveRejection';
 	public const SHIFT_STAFF_COUNT = 'shiftStaffCount';
+	public const ANNUAL_LEAVE_BLOCK = 'annualLeaveBlock';
+	public const ANNUAL_LEAVE_ACCUMULATION = 'annualLeaveAccumulation';
+	public const HALF_DAYS = 'halfDays';
 
 	private const SEED = __DIR__ . '/../../seeds/rule-versions.json';
 

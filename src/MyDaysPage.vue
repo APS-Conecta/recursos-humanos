@@ -57,6 +57,10 @@
 						<div class="rh-meter" aria-hidden="true">
 							<span :style="{ width: `${share(balance)}%` }" />
 						</div>
+						<p v-if="balance.leaveType === 'annualLeave' && accumulated">
+							Acumulado de {{ accumulated.period }}: <strong class="rh-number">{{ number(accumulated.balance) }}</strong> {{ daysWord(accumulated.balance, accumulated.unit) }},
+							disponible <strong class="rh-number">{{ number(accumulated.available) }}</strong>. Se usa antes que el de {{ days.year }}.
+						</p>
 					</template>
 				</section>
 			</div>
@@ -93,8 +97,8 @@ import { REGIMES } from './people.js'
 import { deciderText } from './requests.js'
 
 /**
- * «Mis días» (recursos-humanos#5, #6): this year's Balance and Available days of each Leave type,
- * the person's Years of service, the day their Annual leave rises, and who decides their Requests;
+ * «Mis días» (recursos-humanos#5, #6, #9): this year's Balance and Available days of each Leave
+ * type, the accumulated Annual leave apart, the person's Years of service, the day their Annual leave rises, and who decides their Requests;
  * empty until HR completes the record.
  */
 export default {
@@ -109,6 +113,10 @@ export default {
 	computed: {
 		days() {
 			return this.person.days
+		},
+		/** The accumulated period: last year's Annual leave while it holds days, shown apart (story 3). */
+		accumulated() {
+			return this.days.periods.find((balance) => balance.leaveType === 'annualLeave' && balance.period === this.days.year - 1) ?? null
 		},
 		honorarios() {
 			return this.person.regime === 'honorarios'

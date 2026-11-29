@@ -49,6 +49,9 @@
 					<dd>«{{ request.comment }}»</dd>
 				</template>
 			</dl>
+			<NcNoteCard v-for="warning in request.warnings" :key="warning" type="warning">
+				{{ warning }}
+			</NcNoteCard>
 			<h3>Normativa aplicada</h3>
 			<ul class="rh-norms">
 				<li v-for="rule in request.ruleVersions" :key="`${rule.rule}/${rule.version}`">

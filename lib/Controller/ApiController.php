@@ -35,6 +35,7 @@ use OCP\IRequest;
  * who may see what is checked inside each action, through Access. A refusal answers
  * aps-common's client error shape, `{message}`, with the Spanish reason the screens show.
  *
+ * @psalm-import-type RecursosHumanosAccumulationPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
@@ -218,23 +219,62 @@ class ApiController extends OCSController {
 	/**
 	 * A Request's count before it is sent, as «Nueva solicitud» shows it while the dates change: the
 	 * days counted, the days skipped with their reason and holiday name, and the days per year.
-	 * With a Leave type it counts in that type's unit and adds, for the caller, what a send would
-	 * refuse on and Available in each year of the range; it writes nothing
+	 * With a Leave type it counts in that type's unit, a half day as 0,5, and adds, for the caller,
+	 * what a send would refuse on, what it warns of (the 10-day block of Annual leave), and
+	 * Available in each year of the range: this year's Annual leave with the accumulated period, a
+	 * later year with what its Year close will grant; it writes nothing
 	 *
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too
 	 * @param 'habiles'|'corridos'|null $unit días hábiles skip Saturdays, Sundays and Public holidays; días corridos count every day. Required without a Leave type; with one, it must be that type's
 	 * @param 'annualLeave'|'administrativeDay'|null $leaveType The Leave type asked for, which sets the unit
+	 * @param 'morning'|'afternoon'|null $half A half day, the morning or the afternoon of the one day of a Leave type taken by halves (Administrative days); none: whole days
 	 * @return DataResponse<Http::STATUS_OK, RecursosHumanosPreview, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 200: The count and its unit, with the reasons a send would be refused (none: it may be sent)
-	 * 422: A date, the unit or the Leave type is missing or wrong, the unit is not the Leave type's, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
+	 * 200: The count and its unit, with the reasons a send would be refused (none: it may be sent) and its warnings, which never refuse
+	 * 422: A date, the unit, the Leave type or the half day is missing or wrong, the unit is not the Leave type's, a half day has no Leave type, one taken by halves or one day, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/preview')]
-	public function previewRequest(string $from, string $to, ?string $unit = null, ?string $leaveType = null): DataResponse {
-		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType));
+	public function previewRequest(string $from, string $to, ?string $unit = null, ?string $leaveType = null, ?string $half = null): DataResponse {
+		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType, $half));
+	}
+
+	/**
+	 * «Pedir acumulación del feriado legal» before it is sent: the days of this year's Annual leave
+	 * left after the caller's Requests in flight, what a send would refuse on, and what it warns of
+	 * (keeping more periods than the law allows, so the oldest lapses); it writes nothing
+	 *
+	 * @return DataResponse<Http::STATUS_OK, RecursosHumanosAccumulationPreview, array{}>
+	 *
+	 * 200: The year, its days, the reasons a send would be refused (none: it may be sent) and its warnings, which never refuse
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/accumulation/preview')]
+	public function previewAccumulation(): DataResponse {
+		return new DataResponse($this->requests->previewAccumulation((string)$this->userId));
+	}
+
+	/**
+	 * «Pedir acumulación del feriado legal»: the caller asks to carry this year's unused Annual
+	 * leave into the next year; the Request waits for its decider, who is notified, and is decided
+	 * and registered like any other, taking no days. It is refused when the caller may not ask for
+	 * Annual leave today, nobody can decide it, no day of this year's is left, or this year's
+	 * Accumulation is already in flight or registered
+	 *
+	 * @param string $comment For the decider, up to 1000 characters; empty for none
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The pending Accumulation
+	 * 422: The comment is too long, or a check refuses it, with every reason
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/accumulation')]
+	public function askAccumulation(string $comment): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->askAccumulation((string)$this->userId, $comment)], Http::STATUS_CREATED);
 	}
 
 	/**
@@ -253,15 +293,17 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Nueva solicitud»: the caller asks for days of a Leave type; the Request waits for its
-	 * decider, who is notified. It is refused when the caller's record is incomplete, they are on
-	 * honorarios, Annual leave has not started for them, nobody can decide it, it counts no day,
-	 * it overlaps another Request in flight, or it is above Available in one of its years
+	 * «Nueva solicitud»: the caller asks for days of a Leave type, whole or a half day; the Request
+	 * waits for its decider, who is notified. It is refused when the caller's record is
+	 * incomplete, they are on honorarios, Annual leave has not started for them, nobody can decide
+	 * it, it counts no day, it overlaps another Request in flight, or it is above Available in one
+	 * of its years; a warning, such as the 10-day block, never refuses it
 	 *
 	 * @param 'annualLeave'|'administrativeDay' $leaveType The Leave type
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too
 	 * @param string $comment For the decider, up to 1000 characters
+	 * @param 'morning'|'afternoon'|null $half A half day, the morning or the afternoon of the one day of a Leave type taken by halves (Administrative days); none: whole days
 	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 201: The pending Request
@@ -270,8 +312,8 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests')]
-	public function askRequest(string $leaveType, string $from, string $to, string $comment = ''): DataResponse {
-		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment)],
+	public function askRequest(string $leaveType, string $from, string $to, string $comment = '', ?string $half = null): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment, $half)],
 			Http::STATUS_CREATED);
 	}
 

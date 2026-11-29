@@ -48,3 +48,17 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   «Personal de turno: se cuenta de lunes a viernes», which the Request then cites. API v1: `GET registrations`,
   `POST requests/{id}/registration` and `POST requests/{id}/adjustment`; a Request adds `folio`, `adjustedDays` and
   the person's `shift`, a trail step its `days`, and a Movement the `request` it came from.
+- Half days, 31 December, the 10-day block and Accumulation (#9). An Administrative day is asked whole or as a half
+  day, morning or afternoon, which counts 0,5 and counts no day on a weekend or a Public holiday (Rule version
+  «Medio día»). A Request across 31 December takes each day from its own year: next year's Balance is what its Year
+  close will grant, and registering writes one «Uso» Movement per year. A split Annual leave that leaves no room for
+  a part of at least 10 días hábiles in its year shows a warning, in the form and to the Jefatura, and never refuses
+  (Rule version «Feriado legal: un bloque de al menos 10 días»). «Pedir acumulación del feriado legal» asks to carry
+  this year's unused Annual leave into the next year: once a year, decided and registered like any Request, taking
+  no days; it warns when it would keep more than two periods, so the oldest lapses (Rule version «Feriado legal:
+  acumulación»). Last year's Annual leave that still holds days is the accumulated period: «Mis días» shows it apart,
+  this year's Available adds it, and registering takes this year's Annual leave off it first. The form shows a
+  Saldo / Disponible / Pides / Queda table per year. API v1: `GET requests/accumulation/preview` and
+  `POST requests/accumulation`; `GET requests/preview` and `POST requests` take `half`; the preview adds `warnings`;
+  a Request adds `kind`, `half` and `warnings`; each Available line adds `accumulated`; a Balance adds `period`, and
+  `GET me` and `GET people/{rut}` add `days.periods`, the Balance of every open period.

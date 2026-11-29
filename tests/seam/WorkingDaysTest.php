@@ -36,6 +36,7 @@ class WorkingDaysTest extends SeamTestCase {
 			'years' => [['year' => 2026, 'days' => 6]],
 			'unit' => 'habiles',
 			'errors' => [],
+			'warnings' => [],
 			'available' => [],
 		], $count['data']);
 	}

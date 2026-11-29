@@ -46,13 +46,15 @@
 								No se cuentan: {{ runs(request.skipped.map((day) => day.date)) }}
 							</div>
 						</dd>
-						<dt>Disponible</dt>
-						<dd class="rh-number">
-							<div v-for="line in afterwards(request)" :key="line.year">
-								{{ line.year }}: {{ number(line.before) }} → <span :class="{ 'rh-error': line.after < 0 }">{{ number(line.after) }}</span>
-							</div>
-							<span class="rh-hint">El saldo menos sus otras solicitudes en curso.</span>
-						</dd>
+						<template v-if="request.available.length > 0">
+							<dt>Disponible</dt>
+							<dd class="rh-number">
+								<div v-for="line in afterwards(request)" :key="line.year">
+									{{ line.year }}: {{ number(line.before) }} → <span :class="{ 'rh-error': line.after < 0 }">{{ number(line.after) }}</span>
+								</div>
+								<span class="rh-hint">El saldo menos sus otras solicitudes en curso.</span>
+							</dd>
+						</template>
 						<template v-if="request.comment">
 							<dt>Comentario</dt>
 							<dd>«{{ request.comment }}»</dd>
@@ -60,6 +62,9 @@
 						<dt>Pedida</dt>
 						<dd>{{ stamp(request.trail[0].at) }}</dd>
 					</dl>
+					<NcNoteCard v-for="warning in request.warnings" :key="warning" type="warning">
+						{{ warning }}
+					</NcNoteCard>
 					<div v-if="rejecting === request.id" class="rh-form">
 						<NcTextArea v-model="reason"
 							label="Motivo del rechazo (obligatorio)"

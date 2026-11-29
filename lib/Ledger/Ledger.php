@@ -100,7 +100,7 @@ class Ledger {
 	public function balances(array $movements, int $period, array $inFlight = []): array {
 		$balances = [];
 		foreach (LeaveType::cases() as $type) {
-			$balances[$type->value] = ['leaveType' => $type->value, 'unit' => $this->unit($type, "$period-01-01")->value, 'balance' => 0.0, 'granted' => 0.0, 'available' => 0.0];
+			$balances[$type->value] = ['leaveType' => $type->value, 'period' => $period, 'unit' => $this->unit($type, "$period-01-01")->value, 'balance' => 0.0, 'granted' => 0.0, 'available' => 0.0];
 		}
 		foreach ($movements as $movement) {
 			if ($movement->getPeriodYear() !== $period || !isset($balances[$movement->getLeaveType()])) {
@@ -115,6 +115,63 @@ class Ledger {
 			$balances[$type]['available'] = $balance['balance'] - ($inFlight[$type] ?? 0.0);
 		}
 		return array_values($balances);
+	}
+
+	/**
+	 * The person's Balance of every open period in $year, oldest first: the accumulated period,
+	 * the previous year's Annual leave while it holds days; each Leave type's Balance of $year;
+	 * and the Balance of a later year a Movement already reached. Annual leave days in flight in
+	 * $year come off the accumulated period first.
+	 *
+	 * @param list<Movement> $movements the person's
+	 * @param array<int, array<string, float>> $inFlight the days of the person's Requests in flight, by year, then by Leave type
+	 * @return list<RecursosHumanosBalance>
+	 */
+	public function open(array $movements, int $year, array $inFlight): array {
+		$accumulated = $this->accumulated($movements, $year);
+		$annualLeave = $inFlight[$year][LeaveType::AnnualLeave->value] ?? 0.0;
+		$first = min($annualLeave, $accumulated);
+		$open = $accumulated > 0
+			? [$this->balance($movements, $year - 1, LeaveType::AnnualLeave, [LeaveType::AnnualLeave->value => $first])]
+			: [];
+		$thisYear = $inFlight[$year] ?? [];
+		$thisYear[LeaveType::AnnualLeave->value] = $annualLeave - $first;
+		array_push($open, ...$this->balances($movements, $year, $thisYear));
+		$later = [];
+		foreach ($movements as $movement) {
+			if ($movement->getPeriodYear() > $year) {
+				$later[$movement->getPeriodYear()][$movement->getLeaveType()] = true;
+			}
+		}
+		ksort($later);
+		foreach ($later as $period => $types) {
+			foreach ($this->balances($movements, $period, $inFlight[$period] ?? []) as $balance) {
+				if (isset($types[$balance['leaveType']])) {
+					$open[] = $balance;
+				}
+			}
+		}
+		return $open;
+	}
+
+	/**
+	 * The person's accumulated Annual leave in $year: what the previous year's period still holds.
+	 *
+	 * @param list<Movement> $movements the person's
+	 */
+	public function accumulated(array $movements, int $year): float {
+		return max(0.0, $this->balance($movements, $year - 1, LeaveType::AnnualLeave)['balance']);
+	}
+
+	/**
+	 * The person's Balance of one Leave type in $period, as balances() gives it.
+	 *
+	 * @param list<Movement> $movements the person's
+	 * @param array<string, float> $inFlight the days of the person's Requests in flight in $period, by Leave type
+	 * @return RecursosHumanosBalance
+	 */
+	public function balance(array $movements, int $period, LeaveType $type, array $inFlight = []): array {
+		return array_column($this->balances($movements, $period, $inFlight), null, 'leaveType')[$type->value];
 	}
 
 	/** The unit a Leave type's days count in on $day, as the rule that grants it says. */

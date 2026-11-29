@@ -10,6 +10,8 @@ use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Delegation;
+use OCA\RecursosHumanos\Db\Movement;
+use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\RegimeLineMapper;
 use OCA\RecursosHumanos\Db\Request;
@@ -35,8 +37,9 @@ use OCP\IDBConnection;
 use OCP\IUserManager;
 
 /**
- * Requests (recursos-humanos#1, Modules): a person asks for days of a Leave type, its decider
- * approves or rejects it, and HR registers it. Withdrawal and Cancellation (#8) come next.
+ * Requests (recursos-humanos#1, Modules): a person asks for days of a Leave type, or for an
+ * Accumulation, its decider approves or rejects it, and HR registers it. Withdrawal and
+ * Cancellation (#8) come next.
  *
  * - **Checks at submission**, the same the preview lists while the form changes: a complete
  *   record under the Estatuto APS on those days; Annual leave only from more than a year of
@@ -44,19 +47,29 @@ use OCP\IUserManager;
  *   flight; and never above Available, year by year (stories 2, 10). A failed check refuses the
  *   send and is a line in the preview's errors, so the form keeps its count.
  * - **Available** is the Balance minus the days of the person's Requests in flight (CONTEXT.md),
- *   each day off its own year.
+ *   each day off its own year. This year's Annual leave adds the accumulated period; a later
+ *   year's Balance adds what its Year close will grant.
+ * - **A half day** is one day of a Leave type the Rule version allows halves for, morning or
+ *   afternoon, and counts 0,5; on a weekend or a Public holiday it counts no day.
+ * - **Warnings never refuse** (stories 11, 12): a split Annual leave that leaves no room for the
+ *   10-day block in its year, and an Accumulation that would keep more periods than the rule
+ *   allows, so the oldest lapses. The preview, and the Request while in flight, carry them.
+ * - **An Accumulation** carries this year's unused Annual leave into the next year: asked once a
+ *   year, decided and registered like any Request; it takes no days and writes no Movement.
  * - **Each Request cites the Rule versions it was counted with** (ADR 0002); a rejected Annual
  *   leave also cites the establishment rule that allows the rejection (ADR 0005).
  * - **Only the decider decides, and only once**; the trail records the capacity and, for a
  *   Jefatura, the Delegation, which must be on record.
  * - **Only HR registers, and only an approved Request** (ADR 0001): registering gives it the next
- *   Receipt folio and writes one use Movement per year it touches; only then does the Balance
- *   change, and the person hears of it.
+ *   Receipt folio and writes one use Movement per year it touches, Annual leave taking this
+ *   year's days off the accumulated period first; only then does the Balance change, and the
+ *   person hears of it.
  * - **HR changes the days counted for shift staff** before registering, by the establishment
  *   rule in force (ADR 0005), which the Request then cites: always with a reason, recorded in the
  *   trail beside the app's count, and never above Available.
  * - **Who reads a Request**: the person, its decider, whoever acted on it, and HR.
  *
+ * @psalm-import-type RecursosHumanosAccumulationPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
@@ -103,6 +116,15 @@ class Requests {
 	private const ADJUSTMENT_REASON = 'Escribe el motivo del ajuste: queda en el recorrido de la solicitud.';
 	private const ADJUSTMENT_RANGE = 'Los días van de 0,5 a %s, en días enteros o medios días.';
 	private const ADJUSTMENT_ABOVE = '%d: %s son más que el disponible de la persona: %s.';
+	private const HALF = 'Elige mañana o tarde para el medio día.';
+	private const WHOLE_DAYS = '%s: se pide por días enteros.';
+	private const ONE_HALF = 'Un medio día empieza y termina el mismo día.';
+	private const BLOCK = '%d: tras esta solicitud quedan %s de feriado legal, y ninguna parte del año es de al menos %s, como pide la ley.';
+	private const ACCUMULATION_ASKED = 'Ya pediste acumular tu feriado legal %d.';
+	private const NOTHING_TO_ACCUMULATE = 'No te queda feriado legal %d sin usar para acumular.';
+	private const THREE_PERIODS = 'Ya tienes acumulado el feriado legal %d: si acumulas el de %d, al cierre del año caduca el de %d, porque nunca se guardan más de %d períodos.';
+	private const ACCUMULATION_DAYS = 'Una acumulación no cuenta días: sus días no se ajustan.';
+	private const FROM_ACCUMULATED = ' Del período acumulado %d.';
 
 	/** @var array<int, RecursosHumanosCount> each Request's count, as read so far */
 	private array $counts = [];
@@ -128,68 +150,88 @@ class Requests {
 
 	/**
 	 * The count «Nueva solicitud» shows as the dates change, and the unit it counted in. With a
-	 * Leave type, it counts in that type's unit, and adds what a send would refuse on and
-	 * Available in each year of the range. It writes nothing.
+	 * Leave type, it counts in that type's unit, a half day as 0,5, and adds what a send would
+	 * refuse on, what it warns of, and Available in each year of the range. It writes nothing.
 	 *
 	 * @return RecursosHumanosPreview
-	 * @throws Refused malformed input: a date, the unit or the Leave type
+	 * @throws Refused malformed input: a date, the unit, the Leave type or the half day
 	 */
-	public function preview(string $viewer, string $from, string $to, ?string $unit, ?string $leaveType): array {
+	public function preview(string $viewer, string $from, string $to, ?string $unit, ?string $leaveType, ?string $half): array {
 		if ($leaveType === null || $leaveType === '') {
-			return $this->workingDays->count($from, $to, (string)$unit) + ['unit' => (string)$unit, 'errors' => [], 'available' => []];
+			if ($half !== null && $half !== '') {
+				throw new Refused(self::LEAVE_TYPE);
+			}
+			return $this->workingDays->count($from, $to, (string)$unit) + ['unit' => (string)$unit, 'errors' => [], 'warnings' => [], 'available' => []];
 		}
 		$type = self::type($leaveType);
 		$typeUnit = $this->ledger->unit($type, $from);
 		if ($unit !== null && $unit !== '' && $unit !== $typeUnit->value) {
 			throw new Refused(sprintf(self::UNIT_OF_TYPE, $type->title(), Spanish::unit($typeUnit)));
 		}
-		$count = $this->workingDays->count($from, $to, $typeUnit->value);
-		[$errors, $available] = $this->check($viewer, $type, $typeUnit, $count, $from, $to);
-		return $count + ['unit' => $typeUnit->value, 'errors' => $errors, 'available' => $available];
+		$count = $this->counted($from, $to, $typeUnit, $this->half($type, $from, $to, $half));
+		[$errors, $available, $warnings] = $this->check($viewer, $type, $typeUnit, $count, $from, $to);
+		return $count + ['unit' => $typeUnit->value, 'errors' => $errors, 'warnings' => $warnings, 'available' => $available];
 	}
 
 	/**
-	 * A person asks for days of a Leave type: checked as the preview checks it, then pending
-	 * before its decider, who hears of it.
+	 * A person asks for days of a Leave type, whole or a half day: checked as the preview checks
+	 * it, then pending before its decider, who hears of it.
 	 *
 	 * @return RecursosHumanosRequest
 	 * @throws Refused malformed input, or a check refuses it
 	 */
-	public function ask(string $viewer, string $leaveType, string $from, string $to, string $comment): array {
+	public function ask(string $viewer, string $leaveType, string $from, string $to, string $comment, ?string $half): array {
 		$type = self::type($leaveType);
 		$unit = $this->ledger->unit($type, $from);
-		$count = $this->workingDays->count($from, $to, $unit->value);
-		$comment = trim($comment);
-		if (mb_strlen($comment) > self::TEXT_LENGTH) {
-			throw new Refused(self::LONG_COMMENT);
-		}
+		$taken = $this->half($type, $from, $to, $half);
+		$count = $this->counted($from, $to, $unit, $taken);
+		$comment = self::comment($comment);
 
-		$request = $this->atomic(function () use ($viewer, $type, $unit, $count, $from, $to, $comment): Request {
+		$request = $this->atomic(function () use ($viewer, $type, $unit, $count, $from, $to, $comment, $taken): Request {
 			// Two sends at the same moment are checked one after the other.
 			$this->people->lock($viewer);
 			[$errors] = $this->check($viewer, $type, $unit, $count, $from, $to);
 			if ($errors !== []) {
 				throw new Refused(implode(' ', $errors));
 			}
-			$request = new Request();
-			$request->setUid($viewer);
-			$request->setLeaveType($type->value);
-			$request->setStartsOn($from);
-			$request->setEndsOn($to);
-			$request->setDays($count['days']);
-			$request->setState(RequestState::Pending->value);
-			$request->setComment($comment === '' ? null : $comment);
-			$request->setRuleVersions(json_encode($this->cite($type, $from, $to), JSON_THROW_ON_ERROR));
-			$this->requests->insert($request);
-			$this->steps->insert($this->step($request, StepKind::Asked, $viewer, null, null, null));
-			return $request;
+			return $this->create($viewer, $type, RequestKind::Leave, $from, $to, $count['days'], $taken, $comment, $this->cite($type, $from, $to, $taken));
 		}, $this->db);
+		return $this->asked($request, $unit);
+	}
 
-		$person = $this->people->byUid($viewer);
-		if ($person !== null) {
-			$this->notices->asked($request, $unit, $this->accounts->name($viewer), $this->deciders->of($person));
-		}
-		return $this->views([$request])[0];
+	/**
+	 * What asking for an Accumulation of this year's Annual leave would carry: the days left
+	 * after the Requests in flight, what a send would refuse on and what it warns of. It writes
+	 * nothing.
+	 *
+	 * @return RecursosHumanosAccumulationPreview
+	 */
+	public function previewAccumulation(string $viewer): array {
+		return $this->accumulation($viewer);
+	}
+
+	/**
+	 * A person asks to carry this year's unused Annual leave into the next year: checked as its
+	 * preview checks it, then pending before its decider, who hears of it.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws Refused a long comment, or a check refuses it
+	 */
+	public function askAccumulation(string $viewer, string $comment): array {
+		$comment = self::comment($comment);
+		$request = $this->atomic(function () use ($viewer, $comment): Request {
+			// Two sends at the same moment are checked one after the other.
+			$this->people->lock($viewer);
+			$accumulation = $this->accumulation($viewer);
+			if ($accumulation['errors'] !== []) {
+				throw new Refused(implode(' ', $accumulation['errors']));
+			}
+			$last = $accumulation['year'] . '-12-31';
+			$rule = $this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, $last);
+			return $this->create($viewer, LeaveType::AnnualLeave, RequestKind::Accumulation, $last, $last, $accumulation['days'], null, $comment,
+				[['rule' => $rule->getRuleId(), 'version' => $rule->getVersion()]]);
+		}, $this->db);
+		return $this->asked($request, $this->ledger->unit(LeaveType::AnnualLeave, $request->getEndsOn()));
 	}
 
 	/** @return list<RecursosHumanosRequest> the viewer's own Requests, newest first */
@@ -261,7 +303,8 @@ class Requests {
 
 	/**
 	 * HR registers an approved Request: it takes the next folio, one use Movement per year it
-	 * touches takes its days off that year's Balance, and the person hears of it.
+	 * touches takes its days off that year's Balance, this year's Annual leave off the
+	 * accumulated period first, and the person hears of it. An Accumulation writes no Movement.
 	 *
 	 * @return RecursosHumanosRequest
 	 * @throws Forbidden the viewer is not an HR officer
@@ -282,14 +325,24 @@ class Requests {
 			$type = LeaveType::from($request->getLeaveType());
 			$request->setFolio($this->requests->nextFolio($request->getId()));
 			$this->requests->update($request);
+			$movements = $this->ledger->of($request->getUid());
+			$thisYear = Day::year(Day::today($this->time));
 			foreach ($this->takes($request) as $line) {
 				$first = max($request->getStartsOn(), $line['year'] . '-01-01');
 				$last = min($request->getEndsOn(), $line['year'] . '-12-31');
-				$use = $this->ledger->movement($request->getUid(), $type, MovementKind::Use, $first, -$line['days'], $this->rules->at($type->rule(), $first),
-					sprintf(self::USE, (int)$request->getFolio(), $type->title(), Spanish::range($first, $last)));
-				$use->setActor($viewer);
-				$use->setRequestId($request->getId());
-				$this->ledger->write($use);
+				$accumulated = $type === LeaveType::AnnualLeave && $line['year'] === $thisYear ? min($line['days'], $this->ledger->accumulated($movements, $thisYear)) : 0.0;
+				// This year's Annual leave days come off the accumulated period first.
+				foreach ([$line['year'] - 1 => $accumulated, $line['year'] => $line['days'] - $accumulated] as $period => $days) {
+					if ($days <= 0) {
+						continue;
+					}
+					$use = $this->ledger->movement($request->getUid(), $type, MovementKind::Use, $first, -$days, $this->rules->at($type->rule(), $first),
+						sprintf(self::USE, (int)$request->getFolio(), $type->title(), Spanish::range($first, $last)) . ($period < $line['year'] ? sprintf(self::FROM_ACCUMULATED, $period) : ''));
+					$use->setPeriodYear($period);
+					$use->setActor($viewer);
+					$use->setRequestId($request->getId());
+					$this->ledger->write($use);
+				}
 			}
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, null));
 			return $request;
@@ -307,8 +360,8 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws Forbidden the viewer is not an HR officer
 	 * @throws DoesNotExistException no such Request
-	 * @throws Refused not approved, not shift staff, across two years, the rule in force forbids
-	 *                 it, no reason or a long one, days out of range, or above Available
+	 * @throws Refused not approved, an Accumulation, not shift staff, across two years, the rule in
+	 *                 force forbids it, no reason or a long one, days out of range, or above Available
 	 */
 	public function adjust(string $viewer, int $id, float $days, string $reason): array {
 		$this->hr($viewer);
@@ -319,6 +372,9 @@ class Requests {
 			$request = $this->requests->lock($id);
 			if ($request === null || $request->getState() !== RequestState::Approved->value) {
 				throw new Refused(self::REGISTERED);
+			}
+			if ($request->getKind() === RequestKind::Accumulation->value) {
+				throw new Refused(self::ACCUMULATION_DAYS);
 			}
 			if ($this->people->byUid($request->getUid())?->getShift() !== true) {
 				throw new Refused(self::NOT_SHIFT);
@@ -364,9 +420,9 @@ class Requests {
 		return $this->one($viewer, $id);
 	}
 
-	/** @return array<string, float> the days of the person's Requests in flight in $year, by Leave type */
-	public function inFlight(string $uid, int $year): array {
-		return $this->inFlightOf($this->requests->of($uid), null)[$year] ?? [];
+	/** @return array<int, array<string, float>> the days of the person's Requests in flight, by year, then by Leave type */
+	public function inFlight(string $uid): array {
+		return $this->inFlightOf($this->requests->of($uid), null);
 	}
 
 	/** @return RecursosHumanosRequest */
@@ -417,40 +473,27 @@ class Requests {
 	}
 
 	/**
-	 * What a send would refuse on, and Available in each year the range touches.
+	 * What a send would refuse on, Available in each year the range touches, and what the send
+	 * warns of.
 	 *
 	 * @param RecursosHumanosCount $count
-	 * @return array{list<string>, list<RecursosHumanosAvailable>}
+	 * @return array{list<string>, list<RecursosHumanosAvailable>, list<string>}
 	 */
 	private function check(string $uid, LeaveType $type, Unit $unit, array $count, string $from, string $to): array {
 		$person = $this->people->byUid($uid);
-		if ($person === null) {
-			return [[self::NO_RECORD], []];
-		}
-		$lines = $this->regimes->of($uid);
-		$today = Day::today($this->time);
-		if ($this->grants->missing($person, $lines, $today) !== []) {
-			return [[sprintf(self::MISSING_DAYS, Day::year($today))], []];
-		}
-		if (Regime::inForce($lines, $from) !== Regime::EstatutoAps || Regime::inForce($lines, $to) !== Regime::EstatutoAps) {
-			return [[self::HONORARIOS], []];
-		}
-		$annualLeaveFrom = $this->grants->annualLeaveFrom($person);
-		if ($type === LeaveType::AnnualLeave && $from < $annualLeaveFrom) {
-			return [[sprintf(self::NOT_YET, Spanish::day($annualLeaveFrom))], []];
+		$refusal = $this->standing($person, $type, $from, $to);
+		if ($person === null || $refusal !== null) {
+			return [[$refusal ?? self::NO_RECORD], [], []];
 		}
 
-		$errors = [];
-		$decider = $this->deciders->of($person);
-		if ($decider->capacity !== Capacity::External && $decider->uids === []) {
-			$errors[] = self::NOBODY;
-		}
+		$errors = $this->nobody($person) ? [self::NOBODY] : [];
 		if ($count['days'] <= 0) {
 			$errors[] = self::NO_DAYS;
 		}
 		$theirs = $this->requests->of($uid);
 		foreach ($theirs as $other) {
-			if (RequestState::from($other->getState())->inFlight() && $other->getStartsOn() <= $to && $other->getEndsOn() >= $from) {
+			if ($other->getKind() === RequestKind::Leave->value && RequestState::from($other->getState())->inFlight()
+				&& $other->getStartsOn() <= $to && $other->getEndsOn() >= $from) {
 				$errors[] = sprintf(self::OVERLAP, mb_strtolower(LeaveType::from($other->getLeaveType())->title()),
 					Spanish::range($other->getStartsOn(), $other->getEndsOn()));
 				break;
@@ -464,12 +507,139 @@ class Requests {
 					Spanish::number($year['balance']), $year['inFlight'] > 0 ? sprintf(self::ABOVE_IN_FLIGHT, Spanish::number($year['inFlight'])) : '');
 			}
 		}
-		return [$errors, $available];
+		return [$errors, $available, $this->blockWarnings($type, $count['years'], $available, $theirs, null)];
+	}
+
+	/** Why the person cannot ask for days of $type from $from to $to at all; null when they can. */
+	private function standing(?Person $person, LeaveType $type, string $from, string $to): ?string {
+		if ($person === null) {
+			return self::NO_RECORD;
+		}
+		$lines = $this->regimes->of($person->getUid());
+		$today = Day::today($this->time);
+		if ($this->grants->missing($person, $lines, $today) !== []) {
+			return sprintf(self::MISSING_DAYS, Day::year($today));
+		}
+		if (Regime::inForce($lines, $from) !== Regime::EstatutoAps || Regime::inForce($lines, $to) !== Regime::EstatutoAps) {
+			return self::HONORARIOS;
+		}
+		$annualLeaveFrom = $this->grants->annualLeaveFrom($person);
+		if ($type === LeaveType::AnnualLeave && $from < $annualLeaveFrom) {
+			return sprintf(self::NOT_YET, Spanish::day($annualLeaveFrom));
+		}
+		return null;
+	}
+
+	/** Whether nobody in the app can decide the person's Requests. */
+	private function nobody(Person $person): bool {
+		$decider = $this->deciders->of($person);
+		return $decider->capacity !== Capacity::External && $decider->uids === [];
+	}
+
+	/**
+	 * The 10-day block warning (story 11) for each year where an Annual leave Request takes fewer
+	 * days than the block, the year has no block registered or in flight, and what stays
+	 * Available after it could not hold one.
+	 *
+	 * @param list<RecursosHumanosYearCount> $years the Request's days by year
+	 * @param list<RecursosHumanosAvailable> $available before it, by year, as $years
+	 * @param list<Request> $theirs the person's Requests
+	 * @return list<string>
+	 */
+	private function blockWarnings(LeaveType $type, array $years, array $available, array $theirs, ?int $except): array {
+		if ($type !== LeaveType::AnnualLeave) {
+			return [];
+		}
+		$warnings = [];
+		foreach ($years as $i => $line) {
+			$first = $line['year'] . '-01-01';
+			$block = (float)$this->rules->at(RuleBook::ANNUAL_LEAVE_BLOCK, $first)->value()['days'];
+			$left = $available[$i]['available'] - $line['days'];
+			if ($line['days'] < $block && $left < $block && !$this->hasBlock($theirs, $line['year'], $block, $except)) {
+				$unit = $this->ledger->unit($type, $first);
+				$warnings[] = sprintf(self::BLOCK, $line['year'], Spanish::days(max(0.0, $left), $unit), Spanish::days($block, $unit));
+			}
+		}
+		return $warnings;
+	}
+
+	/**
+	 * Whether one of the person's Annual leave Requests, in flight or registered, takes at least
+	 * $block days of $year.
+	 *
+	 * @param list<Request> $theirs
+	 */
+	private function hasBlock(array $theirs, int $year, float $block, ?int $except): bool {
+		foreach ($theirs as $request) {
+			$state = RequestState::from($request->getState());
+			if ($request->getId() === $except || $request->getLeaveType() !== LeaveType::AnnualLeave->value
+				|| (!$state->inFlight() && $state !== RequestState::Registered)) {
+				continue;
+			}
+			foreach ($this->takes($request) as $line) {
+				if ($line['year'] === $year && $line['days'] >= $block) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * An Accumulation of this year's Annual leave, as its preview shows it and a send checks it:
+	 * the days left after the Requests in flight; refused without a record that may ask Annual
+	 * leave today, without a decider, with no day left, or once one is in flight or registered.
+	 *
+	 * @return RecursosHumanosAccumulationPreview
+	 */
+	private function accumulation(string $uid): array {
+		$today = Day::today($this->time);
+		$year = Day::year($today);
+		$person = $this->people->byUid($uid);
+		$refusal = $this->standing($person, LeaveType::AnnualLeave, $today, $today);
+		if ($person === null || $refusal !== null) {
+			return ['year' => $year, 'days' => 0.0, 'errors' => [$refusal ?? self::NO_RECORD], 'warnings' => []];
+		}
+		$theirs = $this->requests->of($uid);
+		$movements = $this->ledger->of($uid);
+		$days = 0.0;
+		foreach ($this->ledger->open($movements, $year, $this->inFlightOf($theirs, null)) as $balance) {
+			if ($balance['period'] === $year && $balance['leaveType'] === LeaveType::AnnualLeave->value) {
+				$days = $balance['available'];
+			}
+		}
+		$errors = $this->nobody($person) ? [self::NOBODY] : [];
+		foreach ($theirs as $other) {
+			$state = RequestState::from($other->getState());
+			if ($other->getKind() === RequestKind::Accumulation->value && Day::year($other->getEndsOn()) === $year
+				&& ($state->inFlight() || $state === RequestState::Registered)) {
+				$errors[] = sprintf(self::ACCUMULATION_ASKED, $year);
+				break;
+			}
+		}
+		if ($days <= 0) {
+			$errors[] = sprintf(self::NOTHING_TO_ACCUMULATE, $year);
+		}
+		return ['year' => $year, 'days' => max(0.0, $days), 'errors' => $errors, 'warnings' => $this->accumulationWarnings($movements, $year)];
+	}
+
+	/**
+	 * The warning (story 12) that accumulating $year's Annual leave keeps more periods than the
+	 * Rule version allows (the accumulated one, $year's and the next year's), so the oldest lapses.
+	 *
+	 * @param list<Movement> $movements the person's
+	 * @return list<string>
+	 */
+	private function accumulationWarnings(array $movements, int $year): array {
+		$periods = (int)$this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, "$year-12-31")->value()['periods'];
+		$kept = ($this->ledger->accumulated($movements, $year) > 0 ? 1 : 0) + 2;
+		return $kept > $periods ? [sprintf(self::THREE_PERIODS, $year - 1, $year, $year - 1, $periods)] : [];
 	}
 
 	/**
 	 * Available in each of $years for days of $type: the Balance minus the days of the person's
-	 * Requests in flight, $except left out.
+	 * Requests in flight, $except left out. This year's Annual leave Balance includes the
+	 * accumulated period; a later year's, what its Year close will grant on 1 January.
 	 *
 	 * @param list<RecursosHumanosYearCount> $years
 	 * @param list<Request> $theirs the person's Requests
@@ -478,11 +648,16 @@ class Requests {
 	private function available(string $uid, LeaveType $type, array $years, array $theirs, ?int $except): array {
 		$movements = $this->ledger->of($uid);
 		$inFlight = $this->inFlightOf($theirs, $except);
+		$thisYear = Day::year(Day::today($this->time));
+		$person = $this->people->byUid($uid);
 		$lines = [];
 		foreach ($years as $line) {
 			$year = $line['year'];
-			$balance = array_column($this->ledger->balances($movements, $year, $inFlight[$year] ?? []), null, 'leaveType')[$type->value];
-			$lines[] = ['year' => $year, 'balance' => $balance['balance'], 'inFlight' => $inFlight[$year][$type->value] ?? 0.0, 'available' => $balance['available']];
+			$accumulated = $type === LeaveType::AnnualLeave && $year === $thisYear ? $this->ledger->accumulated($movements, $year) : 0.0;
+			$ahead = $year > $thisYear && $person !== null ? $this->grants->ahead($person, $this->regimes->of($uid), "$year-01-01")[$type->value] ?? 0.0 : 0.0;
+			$balance = $this->ledger->balance($movements, $year, $type)['balance'] + $accumulated + $ahead;
+			$days = $inFlight[$year][$type->value] ?? 0.0;
+			$lines[] = ['year' => $year, 'balance' => $balance, 'inFlight' => $days, 'available' => $balance - $days, 'accumulated' => $accumulated];
 		}
 		return $lines;
 	}
@@ -527,25 +702,66 @@ class Requests {
 
 	/**
 	 * The days the Request takes off each year it touches: the app's count, or the days HR
-	 * adjusted, which lie in one year.
+	 * adjusted, which lie in one year; an Accumulation takes none.
 	 *
 	 * @return list<RecursosHumanosYearCount>
 	 */
 	private function takes(Request $request): array {
+		if ($request->getKind() === RequestKind::Accumulation->value) {
+			return [];
+		}
 		$adjusted = $request->getAdjustedDays();
 		return $adjusted === null ? $this->count($request)['years'] : [['year' => Day::year($request->getStartsOn()), 'days' => $adjusted]];
 	}
 
-	/** @return RecursosHumanosCount the Request's range, counted in its Leave type's unit */
+	/**
+	 * @return RecursosHumanosCount the Request's range, counted in its Leave type's unit, a half
+	 *                              day as 0,5; an Accumulation, its days in its year, none counted
+	 */
 	private function count(Request $request): array {
-		return $this->counts[$request->getId()] ??= $this->workingDays->count($request->getStartsOn(), $request->getEndsOn(),
-			$this->ledger->unit(LeaveType::from($request->getLeaveType()), $request->getStartsOn())->value);
+		if ($request->getKind() === RequestKind::Accumulation->value) {
+			return ['days' => $request->getDays(), 'counted' => [], 'skipped' => [], 'years' => [['year' => Day::year($request->getEndsOn()), 'days' => $request->getDays()]]];
+		}
+		return $this->counts[$request->getId()] ??= $this->counted($request->getStartsOn(), $request->getEndsOn(),
+			$this->ledger->unit(LeaveType::from($request->getLeaveType()), $request->getStartsOn()), Half::tryFrom((string)$request->getHalf()));
 	}
 
-	/** @return list<array{rule: string, version: int}> the versions of the type's rules in force on the range's first and last day */
-	private function cite(LeaveType $type, string $from, string $to): array {
+	/** @return RecursosHumanosCount the range counted in $unit; a half day counts 0,5 */
+	private function counted(string $from, string $to, Unit $unit, ?Half $half): array {
+		$count = $this->workingDays->count($from, $to, $unit->value);
+		if ($half !== null) {
+			$count['days'] /= 2;
+			$count['years'] = array_map(static fn (array $line): array => ['year' => $line['year'], 'days' => $line['days'] / 2], $count['years']);
+		}
+		return $count;
+	}
+
+	/**
+	 * The half day asked for; null for whole days.
+	 *
+	 * @throws Refused not morning or afternoon, a Leave type taken in whole days, or more than one day
+	 */
+	private function half(LeaveType $type, string $from, string $to, ?string $half): ?Half {
+		if ($half === null || $half === '') {
+			return null;
+		}
+		$taken = Half::tryFrom($half) ?? throw new Refused(self::HALF);
+		if (!in_array($type->value, $this->rules->at(RuleBook::HALF_DAYS, $from)->value()['leaveTypes'], true)) {
+			throw new Refused(sprintf(self::WHOLE_DAYS, $type->title()));
+		}
+		if ($from !== $to) {
+			throw new Refused(self::ONE_HALF);
+		}
+		return $taken;
+	}
+
+	/**
+	 * @return list<array{rule: string, version: int}> the versions of the type's rules in force on
+	 *                                                 the range's first and last day, with the half-day rule's for a half day
+	 */
+	private function cite(LeaveType $type, string $from, string $to, ?Half $half): array {
 		$cited = [];
-		foreach ($type->countedWith() as $rule) {
+		foreach ([...$type->countedWith(), ...($half === null ? [] : [RuleBook::HALF_DAYS])] as $rule) {
 			foreach ([$from, $to] as $day) {
 				$version = $this->rules->at($rule, $day)->getVersion();
 				$cited["$rule/$version"] = ['rule' => $rule, 'version' => $version];
@@ -553,6 +769,56 @@ class Requests {
 		}
 		return array_values($cited);
 	}
+
+	/**
+	 * A new pending Request with its asked step.
+	 *
+	 * @param list<array{rule: string, version: int}> $cited
+	 */
+	private function create(string $viewer, LeaveType $type, RequestKind $kind, string $from, string $to, float $days, ?Half $half, ?string $comment, array $cited): Request {
+		$request = new Request();
+		$request->setUid($viewer);
+		$request->setLeaveType($type->value);
+		$request->setKind($kind->value);
+		$request->setStartsOn($from);
+		$request->setEndsOn($to);
+		$request->setDays($days);
+		$request->setHalf($half?->value);
+		$request->setState(RequestState::Pending->value);
+		$request->setComment($comment);
+		$request->setRuleVersions(json_encode($cited, JSON_THROW_ON_ERROR));
+		$this->requests->insert($request);
+		$this->steps->insert($this->step($request, StepKind::Asked, $viewer, null, null, null));
+		return $request;
+	}
+
+	/**
+	 * The decider hears of the Request just asked.
+	 *
+	 * @return RecursosHumanosRequest
+	 */
+	private function asked(Request $request, Unit $unit): array {
+		$uid = $request->getUid();
+		$person = $this->people->byUid($uid);
+		if ($person !== null) {
+			$this->notices->asked($request, $unit, $this->accounts->name($uid), $this->deciders->of($person));
+		}
+		return $this->views([$request])[0];
+	}
+
+	/**
+	 * The comment trimmed; null when blank.
+	 *
+	 * @throws Refused over the length a comment may have
+	 */
+	private static function comment(string $comment): ?string {
+		$comment = trim($comment);
+		if (mb_strlen($comment) > self::TEXT_LENGTH) {
+			throw new Refused(self::LONG_COMMENT);
+		}
+		return $comment === '' ? null : $comment;
+	}
+
 
 	/** @throws DoesNotExistException no such Request, or not the viewer's to read */
 	private function visible(string $viewer, int $id): Request {
@@ -613,6 +879,8 @@ class Requests {
 		$type = LeaveType::from($request->getLeaveType());
 		$state = RequestState::from($request->getState());
 		$count = $this->count($request);
+		$accumulation = $request->getKind() === RequestKind::Accumulation->value;
+		$available = $state->inFlight() && !$accumulation ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [];
 		$person = $this->people->byUid($uid);
 		$user = $this->users->get($uid);
 		$cited = [];
@@ -631,10 +899,12 @@ class Requests {
 				'cargos' => $user === null ? [] : $this->access->cargosOf($user),
 				'shift' => $person?->getShift() === true,
 			],
+			'kind' => $request->getKind(),
 			'leaveType' => $type->value,
 			'from' => $request->getStartsOn(),
 			'to' => $request->getEndsOn(),
 			'unit' => $this->ledger->unit($type, $request->getStartsOn())->value,
+			'half' => $request->getHalf(),
 			'days' => $request->getDays(),
 			'adjustedDays' => $request->getAdjustedDays(),
 			'years' => $count['years'],
@@ -644,7 +914,9 @@ class Requests {
 			'folio' => $request->getFolio(),
 			'comment' => $request->getComment(),
 			'decider' => $state === RequestState::Pending && $person !== null ? $this->deciders->view($this->deciders->of($person)) : null,
-			'available' => $state->inFlight() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [],
+			'available' => $available,
+			'warnings' => !$state->inFlight() ? [] : ($accumulation ? $this->accumulationWarnings($this->ledger->of($uid), Day::year($request->getEndsOn()))
+				: $this->blockWarnings($type, $count['years'], $available, $theirs, $request->getId())),
 			'ruleVersions' => $cited,
 			'trail' => array_map(fn (RequestStep $step): array => $this->stepView($step, $delegations), $trail),
 		];

@@ -29,11 +29,23 @@ export const stepText = (step) => [STEPS[step.kind], CAPACITIES[step.capacity]].
 /** The Delegation as approvals cite it: Resolución exenta N° 1234 del 5 ene 2026. */
 export const delegationText = (delegation) => `Resolución exenta N° ${delegation.number} del ${longDay(delegation.date)}`
 
-/** The range of a Request: 2 mar 2026, or 2 mar 2026 – 6 mar 2026. */
-export const rangeText = (request) => (request.from === request.to ? longDay(request.from) : `${longDay(request.from)} – ${longDay(request.to)}`)
+/** The half of the day a half-day Request takes, by its API value. */
+export const HALVES = { morning: 'mañana', afternoon: 'tarde' }
 
-/** What a Request asks for, in a list: Feriado legal. */
-export const typeName = (request) => LEAVE_TYPES[request.leaveType].name
+/** The year an Accumulation carries: the year of its last day, 31 December. */
+const accumulatedYear = (request) => Number(request.to.slice(0, 4))
+
+/** The range of a Request: 2 mar 2026, 2 mar 2026 – 6 mar 2026, 2 mar 2026 · mañana, or an Accumulation's «Al cierre de 2026». */
+export function rangeText(request) {
+	if (request.kind === 'accumulation') {
+		return `Al cierre de ${accumulatedYear(request)}`
+	}
+	const range = request.from === request.to ? longDay(request.from) : `${longDay(request.from)} – ${longDay(request.to)}`
+	return request.half ? `${range} · medio día, ${HALVES[request.half]}` : range
+}
+
+/** What a Request asks for, in a list: Feriado legal, or Acumulación del feriado legal 2026. */
+export const typeName = (request) => (request.kind === 'accumulation' ? `Acumulación del feriado legal ${accumulatedYear(request)}` : LEAVE_TYPES[request.leaveType].name)
 
 /** The rejected step, with the reason the person reads; null for any other state. */
 export const rejection = (request) => (request.state === 'rejected' ? [...request.trail].reverse().find((step) => step.kind === 'rejected') ?? null : null)
@@ -70,13 +82,22 @@ function taken(counted) {
 
 /**
  * Available in each year of a Request in flight, or of a preview, before it and after its days
- * come off (story 28): the API's Available leaves the Request itself out.
+ * come off (story 28), with the year's Balance, its accumulated part and the days asked: the
+ * per-year Saldo / Disponible / Pides / Queda table. The API's Available leaves the Request
+ * itself out.
  *
  * @param {object} counted a Request or a preview: its {years, adjustedDays, available}
  */
 export function afterwards(counted) {
 	const days = taken(counted)
-	return counted.available.map((line) => ({ year: line.year, before: line.available, after: line.available - (days[line.year] ?? 0) }))
+	return counted.available.map((line) => ({
+		year: line.year,
+		balance: line.balance,
+		accumulated: line.accumulated,
+		asked: days[line.year] ?? 0,
+		before: line.available,
+		after: line.available - (days[line.year] ?? 0),
+	}))
 }
 
 /**

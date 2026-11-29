@@ -7,9 +7,11 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Notification;
 
 use OCA\RecursosHumanos\AppInfo\Application;
+use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Requests\Capacity;
 use OCA\RecursosHumanos\Requests\Notices;
+use OCA\RecursosHumanos\Requests\RequestKind;
 use OCA\RecursosHumanos\Spanish;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\IURLGenerator;
@@ -42,9 +44,16 @@ class Notifier implements INotifier {
 			throw new UnknownNotificationException();
 		}
 		$range = Spanish::range((string)$about['from'], (string)$about['to']);
-		$what = sprintf('%s, %s', $type->title(), $range);
+		// An Accumulation names its year, not a range; a notice without a kind is days of a Leave type.
+		$year = Day::year((string)$about['to']);
+		$accumulation = ($about['kind'] ?? null) === RequestKind::Accumulation->value;
+		$what = $accumulation ? sprintf('Acumulación del feriado legal %d', $year) : sprintf('%s, %s', $type->title(), $range);
 		[$subject, $message, $page] = match ($notification->getSubject()) {
-			Notices::ASKED => [
+			Notices::ASKED => $accumulation ? [
+				sprintf('%s pide acumular su feriado legal %d', $about['name'], $year),
+				sprintf('Feriado legal %d sin usar: %s', $year, Spanish::days((float)$about['days'], Unit::from((string)$about['unit']))),
+				'por-decidir',
+			] : [
 				sprintf('%s pide %s', $about['name'], mb_strtolower($type->title())),
 				sprintf('%s · %s', ucfirst($range), Spanish::days((float)$about['days'], Unit::from((string)$about['unit']))),
 				'por-decidir',
@@ -61,7 +70,8 @@ class Notifier implements INotifier {
 			],
 			Notices::REGISTERED => [
 				sprintf('%s registró tu solicitud', $about['name']),
-				sprintf('%s, folio %s. Ya se descontó de tu saldo.', $what, $about['folio']),
+				$accumulation ? sprintf('%s, folio %s. Al cierre del año, tu feriado legal %d sin usar pasa a %d.', $what, $about['folio'], $year, $year + 1)
+					: sprintf('%s, folio %s. Ya se descontó de tu saldo.', $what, $about['folio']),
 				'mis-solicitudes',
 			],
 			default => throw new UnknownNotificationException(),

@@ -63,6 +63,7 @@ class Notices {
 			->setDateTime(new DateTime('@' . $this->time->getTime()))
 			->setObject(self::OBJECT, (string)$request->getId())
 			->setSubject($subject, $about + [
+				'kind' => $request->getKind(),
 				'leaveType' => $request->getLeaveType(),
 				'from' => $request->getStartsOn(),
 				'to' => $request->getEndsOn(),
