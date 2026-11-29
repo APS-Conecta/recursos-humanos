@@ -22,6 +22,11 @@ final class LocalLeaveType implements LeaveType {
 	/** The start of every Local leave type's id: «local-» and a number. */
 	public const PREFIX = 'local-';
 
+	/** The number in a Local leave type's id, after «local-». */
+	public static function numberOf(string $id): int {
+		return (int)substr($id, strlen(self::PREFIX));
+	}
+
 	/**
 	 * @param list<RuleVersion> $versions its rule's versions, oldest first
 	 */

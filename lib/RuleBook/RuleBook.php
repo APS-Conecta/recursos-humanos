@@ -134,7 +134,7 @@ class RuleBook {
 	/** @return list<LocalLeaveType> the Local leave types, oldest first */
 	public function localLeaveTypes(): array {
 		$local = array_filter($this->versions(), static fn (string $rule): bool => str_starts_with($rule, LocalLeaveType::PREFIX), ARRAY_FILTER_USE_KEY);
-		uksort($local, static fn (string $a, string $b): int => (int)substr($a, strlen(LocalLeaveType::PREFIX)) <=> (int)substr($b, strlen(LocalLeaveType::PREFIX)));
+		uksort($local, static fn (string $a, string $b): int => LocalLeaveType::numberOf($a) <=> LocalLeaveType::numberOf($b));
 		return array_values(array_map(static fn (array $versions): LocalLeaveType => new LocalLeaveType($versions), $local));
 	}
 

@@ -82,7 +82,7 @@ fallback when the app is down.
 _Avoid_: planilla (alone: in the suite it means the people spreadsheet), base de datos, export
 
 **Request** (solicitud):
-A person's ask for days of one Leave type, which counts only after it is approved and then Registered.
+A person's ask for days or hours of one Leave type (hours for an hour-based Local leave type), which counts only after it is approved and then Registered.
 _Avoid_: petición, formulario, ticket
 
 **Registered** (registrada):
@@ -90,11 +90,11 @@ The state of a Request the HR officer has entered in the official record; only t
 _Avoid_: closed, finalizada, procesada
 
 **Balance** (saldo):
-The days a person still has of one Leave type in its period, as the official record stands.
+The days or hours a person still has of one Leave type in its period (hours for an hour-based Local leave type), as the official record stands.
 _Avoid_: cupo, contador
 
 **Available** (disponible):
-The Balance minus the days of Requests still waiting or approved but not yet Registered; no Request may go above it.
+The Balance minus the days or hours of Requests still waiting or approved but not yet Registered; no Request may go above it.
 _Avoid_: saldo libre, restante
 
 **Closed year** (año cerrado):

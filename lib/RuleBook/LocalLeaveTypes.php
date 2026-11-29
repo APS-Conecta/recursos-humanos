@@ -100,7 +100,7 @@ class LocalLeaveTypes {
 
 		$last = 0;
 		foreach ($this->rules->localLeaveTypes() as $type) {
-			$last = max($last, (int)substr($type->id(), strlen(LocalLeaveType::PREFIX)));
+			$last = max($last, LocalLeaveType::numberOf($type->id()));
 		}
 		$today = Day::today($this->time);
 		$version = new RuleVersion();

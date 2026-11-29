@@ -51,11 +51,11 @@ class LocalLeaveTypesTest extends SeamTestCase {
 
 		self::assertSame(['leaveType' => $id, 'leaveTypeTitle' => $name, 'measure' => 'days', 'unit' => 'habiles', 'balance' => 3, 'granted' => 3, 'available' => 3],
 			self::balance($staff, $id), '«Mis días» shows the year granted at once');
-		$grant = self::movements($staff, $id)[0];
+		$grant = self::movements($staff, 'leaveType', $id)[0];
 		self::assertSame(['leaveTypeTitle' => $name, 'kind' => 'grant', 'quantity' => 3], array_intersect_key($grant, ['leaveTypeTitle' => 0, 'kind' => 0, 'quantity' => 0]));
 		self::assertSame(['rule' => $id, 'version' => 1, 'title' => $name], $grant['ruleVersion']);
 		self::assertSame(0, self::balance($honorarios, $id)['balance'], 'on honorarios, nothing');
-		self::assertSame([], self::movements($honorarios, $id));
+		self::assertSame([], self::movements($honorarios, 'leaveType', $id));
 
 		$listed = array_column(self::ocs($staff, 'GET', self::API . '/leave-types')['data']['leaveTypes'], null, 'id')[$id];
 		self::assertSame(['id' => $id, 'title' => $name, 'balance' => true, 'unit' => 'habiles', 'days' => null, 'relationships' => [], 'measure' => 'days', 'needsApproval' => true], $listed);
@@ -91,7 +91,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		self::assertSame(['2 días corridos por año.', '4 días corridos por año.'], array_column($normativa, 'summary'));
 
 		self::occ('recursos_humanos:grants', "--date=$next-01-01");
-		$grants = array_map(static fn (array $grant): array => [$grant['period'], $grant['quantity'], $grant['ruleVersion']['version']], self::movements($staff, $id));
+		$grants = array_map(static fn (array $grant): array => [$grant['period'], $grant['quantity'], $grant['ruleVersion']['version']], self::movements($staff, 'leaveType', $id));
 		self::assertSame([[$next, 4, 2], [self::$year, 2, 1]], $grants, 'this year keeps version 1; next year is granted by version 2');
 		self::assertSame(2, self::balance($staff, $id)['balance']);
 		$asked = self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(1, 0), 'to' => self::march(1, 0)]);
@@ -131,7 +131,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		self::assertSame([$day, $day, 2.5, 'hours'], [$request['from'], $request['to'], $request['days'], $request['measure']]);
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/{$request['id']}/registration")['status']);
 		self::assertSame(13.5, self::balance($staff, $id)['balance'], '16 hours granted, 2,5 used');
-		self::assertSame(['grant' => 16, 'use' => -2.5], array_column(self::movements($staff, $id), 'quantity', 'kind'));
+		self::assertSame(['grant' => 16, 'use' => -2.5], array_column(self::movements($staff, 'leaveType', $id), 'quantity', 'kind'));
 
 		$sends = static fn (array $asked): array => self::answer(self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(2, 0)] + $asked));
 		foreach ([[], ['hours' => 0], ['hours' => 24.5], ['hours' => 1.25]] as $hours) {
@@ -214,11 +214,5 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	 */
 	private static function type(array $change): array {
 		return array_replace(['name' => '', 'measure' => 'days', 'unit' => 'habiles', 'perYear' => 1, 'halfDays' => false, 'lapses' => false, 'needsApproval' => true], $change);
-	}
-
-	/** @return list<array<string, mixed>> the person's Movements of a Leave type, newest first, as «Mis días» reads them */
-	private static function movements(string $person, string $leaveType): array {
-		return array_values(array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'],
-			static fn (array $movement): bool => $movement['leaveType'] === $leaveType));
 	}
 }

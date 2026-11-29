@@ -150,6 +150,12 @@ abstract class SeamTestCase extends TestCase {
 		return array_column(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['days']['balances'], null, 'leaveType')[$type];
 	}
 
+	/** @return list<array<string, mixed>> the person's Movements whose $field is $value, newest first, as «Mis días» reads them */
+	protected static function movements(string $person, string $field, string $value): array {
+		return array_values(array_filter(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['movements'],
+			static fn (array $movement): bool => $movement[$field] === $value));
+	}
+
 	/**
 	 * @param array{status: int, data: mixed} $answer
 	 * @return array{int, mixed}
