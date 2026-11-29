@@ -42,7 +42,7 @@ class RequestsTest extends SeamTestCase {
 		self::$director = self::person();
 		self::joins(self::$director, 'role-director-cesfam');
 		self::$jefatura = self::person();
-		self::$year = (int)(new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y');
+		self::$year = self::thisYear();
 		$recorded = self::ocs(self::$officer, 'POST', self::API . '/settings/delegation', ['number' => '1234', 'date' => self::$year . '-01-01']);
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
 	}
@@ -71,7 +71,7 @@ class RequestsTest extends SeamTestCase {
 		$request = $asked['data']['request'];
 		self::assertSame(['pending', 5, 'habiles', [['year' => self::$year, 'days' => 5]]],
 			[$request['state'], $request['days'], $request['unit'], $request['years']]);
-		self::assertSame(['leaveType' => 'annualLeave', 'unit' => 'habiles', 'balance' => 15, 'granted' => 15, 'available' => 10],
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'unit' => 'habiles', 'balance' => 15, 'granted' => 15, 'available' => 10],
 			self::balance($person, 'annualLeave'), 'Available drops by the pending days; the Balance waits for registration');
 	}
 
@@ -260,11 +260,11 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame('registered', $request['state']);
 		self::assertIsInt($request['folio']);
 		self::assertSame(['kind' => 'registered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($request)[2]);
-		self::assertSame(['leaveType' => 'annualLeave', 'unit' => 'habiles', 'balance' => 10, 'granted' => 15, 'available' => 10],
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'unit' => 'habiles', 'balance' => 10, 'granted' => 15, 'available' => 10],
 			self::balance($person, 'annualLeave'), 'registration moves the Balance by the days Available had already set aside');
 		self::assertSame([['leaveType' => 'annualLeave', 'period' => self::$year, 'date' => self::march(1, 0), 'quantity' => -5, 'request' => $first]],
 			array_map(static fn (array $movement): array => array_intersect_key($movement, ['leaveType' => 0, 'period' => 0, 'date' => 0, 'quantity' => 0, 'request' => 0]),
-				self::movements($person, 'use')), 'one «Uso» Movement for the one year the Request touches');
+				self::movements($person, 'kind', 'use')), 'one «Uso» Movement for the one year the Request touches');
 		self::assertNotContains($first, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'));
 		self::assertSame([422, ['message' => 'Esta solicitud ya está registrada.']], self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$first/registration")));
 		$notice = self::notification($person, $first);
@@ -316,7 +316,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(2, self::balance($person, 'administrativeDay')['available'], 'Available sets aside the adjusted days');
 
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
-		self::assertSame([-4], array_column(self::movements($person, 'use'), 'quantity'), 'registration uses the adjusted days');
+		self::assertSame([-4], array_column(self::movements($person, 'kind', 'use'), 'quantity'), 'registration uses the adjusted days');
 		self::assertSame([422, ['message' => 'Esta solicitud ya está registrada.']], $adjusts(['days' => 3, 'reason' => $reason]));
 	}
 
@@ -408,7 +408,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([['period' => $next, 'date' => $from, 'quantity' => 5, 'request' => $id, 'actor' => self::$officer,
 			'reason' => sprintf('Anulación del folio %d: Feriado legal, del %d al %d de marzo de %d.', $folio, (int)substr($from, 8), (int)substr($to, 8), $next)]],
 			array_map(static fn (array $movement): array => ['period' => $movement['period'], 'date' => $movement['date'], 'quantity' => $movement['quantity'],
-				'request' => $movement['request'], 'actor' => $movement['actor']['uid'], 'reason' => $movement['reason']], self::movements($person, 'cancellation')),
+				'request' => $movement['request'], 'actor' => $movement['actor']['uid'], 'reason' => $movement['reason']], self::movements($person, 'kind', 'cancellation')),
 			'one «Anulación» Movement gives back the days of the «Uso» it undoes');
 		self::assertSame(['balance' => 15, 'inFlight' => 0, 'available' => 15], self::availableIn($person, 'annualLeave', $from, $to));
 		self::assertNotContains($id, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'));
@@ -432,7 +432,7 @@ class RequestsTest extends SeamTestCase {
 
 		self::assertSame(201, $cancelled['status'], json_encode($cancelled['data']));
 		self::assertSame(['cancelled', null], [$cancelled['data']['request']['state'], $cancelled['data']['request']['folio']]);
-		self::assertSame([], self::movements($person, 'cancellation'), 'an unregistered Request took no days, so none come back');
+		self::assertSame([], self::movements($person, 'kind', 'cancellation'), 'an unregistered Request took no days, so none come back');
 		self::assertSame(['balance' => 6, 'inFlight' => 0, 'available' => 6], self::availableIn($person, 'administrativeDay', $from, $to));
 	}
 
@@ -485,7 +485,8 @@ class RequestsTest extends SeamTestCase {
 		$listed = self::ocs(self::person(), 'GET', self::API . '/leave-types');
 
 		self::assertSame(200, $listed['status'], json_encode($listed['data']));
-		$types = array_column($listed['data']['leaveTypes'], null, 'id');
+		// The Local leave types other tests add come after the seven Legal ones.
+		$types = array_slice(array_column($listed['data']['leaveTypes'], null, 'id'), 0, 7);
 		self::assertSame(['annualLeave', 'administrativeDay', 'training', 'unpaidLeave', 'marriage', 'bereavement', 'birth'], array_keys($types));
 		self::assertSame([
 			'annualLeave' => ['habiles', null, true],
@@ -581,7 +582,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([200, 11, 'corridos', [$reason]], [$preview['status'], $preview['data']['days'], $preview['data']['unit'], $preview['data']['errors']]);
 		self::assertSame([422, ['message' => $reason]], self::answer(self::asks($person, 'unpaidLeave', "$year-07-01", "$year-07-11")));
 		self::assertSame(201, self::asks($person, 'unpaidLeave', "$year-07-01", "$year-07-10")['status'], '60 + 20 + 10 is the most of the year');
-		self::assertSame([], self::movements($person, 'use'), 'a Leave type without a Balance writes no Movement');
+		self::assertSame([], self::movements($person, 'kind', 'use'), 'a Leave type without a Balance writes no Movement');
 	}
 
 	public function testTrainingIsAskedAgainstItsFiveDaysAYear(): void {
@@ -658,8 +659,7 @@ class RequestsTest extends SeamTestCase {
 	 */
 	private static function completed(?string $jefatura, array $change = []): string {
 		$uid = self::person();
-		$answer = self::ocs(self::$officer, 'POST', self::API . '/people', self::record($uid, ['jefatura' => $jefatura] + $change));
-		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		self::completes(self::$officer, $uid, ['jefatura' => $jefatura] + $change);
 		return $uid;
 	}
 
@@ -722,22 +722,7 @@ class RequestsTest extends SeamTestCase {
 		return array_intersect_key($preview['data']['available'][0], ['balance' => 0, 'inFlight' => 0, 'available' => 0]);
 	}
 
-	/** @return list<array<string, mixed>> the person's Movements of one kind, newest first, as «Mis días» reads them */
-	private static function movements(string $person, string $kind): array {
-		return array_values(array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'],
-			static fn (array $movement): bool => $movement['kind'] === $kind));
-	}
 
-	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
-	private static function march(int $week, int $offset, ?int $year = null): string {
-		return (new DateTimeImmutable(sprintf('first monday of march %d', $year ?? self::$year), new DateTimeZone('UTC')))
-			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
-	}
-
-	/** @return array<string, mixed> this year's Balance of a Leave type, as the person's «Mis días» reads it */
-	private static function balance(string $person, string $type): array {
-		return array_column(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['balances'], null, 'leaveType')[$type];
-	}
 
 	/**
 	 * @param array<string, mixed> $request
@@ -763,13 +748,5 @@ class RequestsTest extends SeamTestCase {
 		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
 			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === 'request'
 				&& $notification['object_id'] === (string)$request));
-	}
-
-	/**
-	 * @param array{status: int, data: mixed} $answer
-	 * @return array{int, mixed}
-	 */
-	private static function answer(array $answer): array {
-		return [$answer['status'], $answer['data']];
 	}
 }

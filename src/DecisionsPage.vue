@@ -43,7 +43,7 @@
 						<dd>{{ rangeText(request) }}</dd>
 						<dt>Días</dt>
 						<dd>
-							{{ number(request.days) }} {{ daysWord(request.days, request.unit) }}
+							{{ number(request.days) }} {{ quantityWord(request.days, request.unit, request.measure) }}
 							<div v-if="request.skipped.length > 0" class="rh-hint">
 								No se cuentan: {{ runs(request.skipped.map((day) => day.date)) }}
 							</div>
@@ -132,7 +132,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { daysWord, number, runs } from './days.js'
+import { number, quantityWord, runs } from './days.js'
 import { mdiAccountCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
 import { CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, delegationText, rangeText, typeName } from './requests.js'
@@ -147,7 +147,7 @@ export default {
 	name: 'DecisionsPage',
 	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea },
 	emits: ['decided'],
-	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, cargoLine, daysWord, mdiAccountCheckOutline, number, rangeText, runs, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, cargoLine, mdiAccountCheckOutline, number, quantityWord, rangeText, runs, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],

@@ -23,8 +23,8 @@
 			<div v-else class="rh-cards">
 				<section v-for="balance in days.balances" :key="balance.leaveType" class="rh-card">
 					<h4 class="rh-card__head">
-						<NcIconSvgWrapper :path="LEAVE_TYPES[balance.leaveType].icon" />
-						{{ LEAVE_TYPES[balance.leaveType].name }}
+						<NcIconSvgWrapper :path="typeIcon(balance.leaveType)" />
+						{{ balance.leaveTypeTitle }}
 					</h4>
 					<p v-if="balance.leaveType === 'annualLeave' && days.annualLeaveFrom">
 						Tendrás feriado legal desde el <strong>{{ longDay(days.annualLeaveFrom) }}</strong>, al cumplir más de un año de servicio.
@@ -52,7 +52,7 @@
 							</div>
 						</div>
 						<p class="rh-hint">
-							{{ daysWord(balance.granted, balance.unit) }}
+							{{ quantityWord(balance.granted, balance.unit, balance.measure) }}
 						</p>
 						<div class="rh-meter" aria-hidden="true">
 							<span :style="{ width: `${share(balance)}%` }" />
@@ -86,9 +86,9 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet } from './api.js'
-import { daysWord, longDay, number } from './days.js'
+import { longDay, number, quantityWord } from './days.js'
 import { mdiCalendarAccountOutline, mdiHistory } from './icons.js'
-import { LEAVE_TYPES, serviceText } from './ledger.js'
+import { serviceText, typeIcon } from './ledger.js'
 import { REGIMES } from './people.js'
 import { deciderText } from './requests.js'
 
@@ -100,7 +100,7 @@ import { deciderText } from './requests.js'
 export default {
 	name: 'MyDaysPage',
 	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
-	setup: () => ({ LEAVE_TYPES, REGIMES, daysWord, deciderText, longDay, mdiCalendarAccountOutline, mdiHistory, number, serviceText }),
+	setup: () => ({ REGIMES, deciderText, longDay, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
 	data: () => ({
 		state: 'loading',
 		/** The caller's record, null until HR completes it. */

@@ -7,9 +7,9 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Notification;
 
 use OCA\RecursosHumanos\AppInfo\Application;
-use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Requests\Capacity;
 use OCA\RecursosHumanos\Requests\Notices;
+use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\Spanish;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\IURLGenerator;
@@ -25,6 +25,7 @@ use OCP\Notification\UnknownNotificationException;
 class Notifier implements INotifier {
 	public function __construct(
 		private IURLGenerator $urls,
+		private RuleBook $rules,
 	) {
 	}
 
@@ -38,7 +39,7 @@ class Notifier implements INotifier {
 
 	public function prepare(INotification $notification, string $languageCode): INotification {
 		$about = $notification->getSubjectParameters();
-		$type = $notification->getApp() === Application::APP_ID ? LeaveType::tryFrom((string)($about['leaveType'] ?? '')) : null;
+		$type = $notification->getApp() === Application::APP_ID ? $this->rules->leaveType((string)($about['leaveType'] ?? '')) : null;
 		if ($type === null) {
 			throw new UnknownNotificationException();
 		}
@@ -47,7 +48,7 @@ class Notifier implements INotifier {
 		[$subject, $message, $page] = match ($notification->getSubject()) {
 			Notices::ASKED => [
 				sprintf('%s pide %s', $about['name'], mb_strtolower($type->title())),
-				sprintf('%s · %s', ucfirst($range), Spanish::days((float)$about['days'], Unit::from((string)$about['unit']))),
+				sprintf('%s · %s', ucfirst($range), Spanish::quantity((float)$about['days'], $type->measure(), Unit::from((string)$about['unit']))),
 				'por-decidir',
 			],
 			Notices::APPROVED => [

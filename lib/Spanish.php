@@ -6,11 +6,12 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos;
 
+use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 
 /**
  * How the app writes numbers, days and ranges for a person to read, as the screens write them
- * (src/days.js): «3,5», «2 de marzo de 2026», «del 2 al 6 de marzo de 2026», «5 días hábiles».
+ * (src/days.js): «3,5», «2 de marzo de 2026», «del 2 al 6 de marzo de 2026», «5 días hábiles», «2,5 horas».
  */
 final class Spanish {
 	private const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -44,6 +45,16 @@ final class Spanish {
 			Unit::Habiles => 'día hábil',
 			Unit::Corridos => 'día corrido',
 		} : self::unit($unit));
+	}
+
+	/** 2,5 → «2,5 horas», 1 → «1 hora». */
+	public static function hours(float $hours): string {
+		return self::number($hours) . ($hours === 1.0 ? ' hora' : ' horas');
+	}
+
+	/** A Leave type's quantity in its measure: «5 días hábiles», or «2,5 horas». */
+	public static function quantity(float $quantity, Measure $measure, Unit $unit): string {
+		return $measure === Measure::Hours ? self::hours($quantity) : self::days($quantity, $unit);
 	}
 
 	/** How a unit's days are called: «días hábiles», «días corridos». */

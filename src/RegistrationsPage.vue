@@ -46,10 +46,10 @@
 						<dt>Días</dt>
 						<dd>
 							<template v-if="request.adjustedDays === null">
-								{{ number(request.days) }} {{ daysWord(request.days, request.unit) }}
+								{{ number(request.days) }} {{ quantityWord(request.days, request.unit, request.measure) }}
 							</template>
 							<template v-else>
-								{{ number(request.adjustedDays) }} {{ daysWord(request.adjustedDays, request.unit) }}
+								{{ number(request.adjustedDays) }} {{ quantityWord(request.adjustedDays, request.unit, request.measure) }}
 								<span class="rh-hint">· la app contó {{ number(request.days) }}</span>
 							</template>
 						</dd>
@@ -127,7 +127,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { daysWord, number } from './days.js'
+import { number, quantityWord } from './days.js'
 import { mdiClipboardCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
 import { CANCELLATIONS, CAPACITIES, LATE, STATES, balanceAfter, latestStep, rangeText, typeName } from './requests.js'
@@ -142,7 +142,7 @@ export default {
 	name: 'RegistrationsPage',
 	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea, NcTextField },
 	emits: ['registered'],
-	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, balanceAfter, latestStep, cargoLine, daysWord, mdiClipboardCheckOutline, number, rangeText, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, balanceAfter, latestStep, cargoLine, mdiClipboardCheckOutline, number, quantityWord, rangeText, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],

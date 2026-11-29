@@ -71,6 +71,17 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `GET requests/on-behalf`; `GET requests/preview` and `POST requests` take `relationship` and `rut`, and `to` is
   optional for a fixed-length type; the preview adds `to` and `warnings`, and a Request adds `relationship`,
   `enteredBy` and `late`.
+- Local leave types. In «Ajustes › Permisos locales» an HR officer adds the establishment's own permisos: a name,
+  counted in days or hours, in días hábiles or días corridos, its days or hours per year, and whether it allows half
+  days, lapses at Year close and needs approval. The staff under the Estatuto APS get this year's days or hours at once
+  by a grant Movement, and each 1 January after; the type appears in «Mis días» and in «Nueva solicitud», where an
+  hour-based type takes one day and its hours. A type that needs no approval goes straight to «Por registrar».
+  «Cambiar días por año» adds a version with its «vigente desde», today or later, which Normativa lists as an
+  establishment rule; what was already granted and counted keeps its version. API v1: `GET` and
+  `POST local-leave-types` and `POST local-leave-types/{id}/versions`; `GET requests/preview` and `POST requests` take
+  `hours`; a Leave type's id is a Legal leave type's value or a Local one's `local-` id; a Balance, a Request and a
+  Movement add `leaveTypeTitle`, a Balance and a Request their `measure`, and `GET leave-types` each type's
+  `measure` and `needsApproval`.
 
 ### Fixed
 

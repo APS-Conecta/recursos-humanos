@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -53,6 +55,19 @@ abstract class SeamTestCase extends TestCase {
 		return array_replace(['uid' => $uid, 'rut' => self::rut(), 'givenNames' => 'Valentina Paz', 'surnames' => 'Soto Ibarra',
 			'startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => false, 'jefatura' => null,
 			'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $change);
+	}
+
+	/**
+	 * The HR officer completes the account's record, with these fields changed.
+	 *
+	 * @param array<string, mixed> $change
+	 * @return string its RUT
+	 */
+	protected static function completes(string $officer, string $uid, array $change = []): string {
+		$record = self::record($uid, $change);
+		$answer = self::ocs($officer, 'POST', '/apps/recursos_humanos/api/v1/people', $record);
+		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		return $record['rut'];
 	}
 
 	/** A RUT no other run has used, in its canonical form 12345678-5. */
@@ -117,5 +132,35 @@ abstract class SeamTestCase extends TestCase {
 			'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
 			'data' => is_array($json) ? ($json['ocs']['data'] ?? null) : null,
 		];
+	}
+
+	/** The establishment's current year, as the app reads its days. */
+	protected static function thisYear(): int {
+		return (int)(new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y');
+	}
+
+	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
+	protected static function march(int $week, int $offset, ?int $year = null): string {
+		return (new DateTimeImmutable(sprintf('first monday of march %d', $year ?? self::thisYear()), new DateTimeZone('UTC')))
+			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
+	}
+
+	/** @return array<string, mixed> this year's Balance of a Leave type, as the person's «Mis días» reads it */
+	protected static function balance(string $person, string $type): array {
+		return array_column(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['days']['balances'], null, 'leaveType')[$type];
+	}
+
+	/** @return list<array<string, mixed>> the person's Movements whose $field is $value, newest first, as «Mis días» reads them */
+	protected static function movements(string $person, string $field, string $value): array {
+		return array_values(array_filter(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['movements'],
+			static fn (array $movement): bool => $movement[$field] === $value));
+	}
+
+	/**
+	 * @param array{status: int, data: mixed} $answer
+	 * @return array{int, mixed}
+	 */
+	protected static function answer(array $answer): array {
+		return [$answer['status'], $answer['data']];
 	}
 }

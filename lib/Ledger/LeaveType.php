@@ -6,46 +6,19 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Ledger;
 
-use OCA\RecursosHumanos\RuleBook\RuleBook;
-
-/** The Legal leave types (CONTEXT.md): the first three keep a Balance; the others are counted from their rule alone. */
-enum LeaveType: string {
-	case AnnualLeave = 'annualLeave';
-	case AdministrativeDay = 'administrativeDay';
-	case Training = 'training';
-	case UnpaidLeave = 'unpaidLeave';
-	case Marriage = 'marriage';
-	case Bereavement = 'bereavement';
-	case Birth = 'birth';
+/** A Leave type (CONTEXT.md): a Legal leave type the app ships, or a Local leave type HR adds. */
+interface LeaveType {
+	/** Its API value. */
+	public function id(): string;
 
 	/** How a person reads it. */
-	public function title(): string {
-		return match ($this) {
-			self::AnnualLeave => 'Feriado legal',
-			self::AdministrativeDay => 'Días administrativos',
-			self::Training => 'Capacitación',
-			self::UnpaidLeave => 'Sin goce de remuneraciones',
-			self::Marriage => 'Matrimonio o unión civil',
-			self::Bereavement => 'Fallecimiento',
-			self::Birth => 'Nacimiento',
-		};
-	}
+	public function title(): string;
 
 	/** Whether its days come off a Balance that its yearly grant fills (ADR 0001). */
-	public function keepsBalance(): bool {
-		return match ($this) {
-			self::AnnualLeave, self::AdministrativeDay, self::Training => true,
-			default => false,
-		};
-	}
+	public function keepsBalance(): bool;
 
 	/** Whether its rule sets how many days it lasts, so the app finds its last day from the first. */
-	public function fixedLength(): bool {
-		return match ($this) {
-			self::Marriage, self::Bereavement, self::Birth => true,
-			default => false,
-		};
-	}
+	public function fixedLength(): bool;
 
 	/**
 	 * The rules a Request of this type is counted with (ADR 0002): the one that grants it and
@@ -53,23 +26,14 @@ enum LeaveType: string {
 	 *
 	 * @return list<string>
 	 */
-	public function countedWith(): array {
-		return match ($this) {
-			self::AnnualLeave => [RuleBook::ANNUAL_LEAVE_DAYS, RuleBook::ANNUAL_LEAVE_ELIGIBILITY],
-			default => [$this->rule()],
-		};
-	}
+	public function countedWith(): array;
 
 	/** The rule that grants it or sets its days, whose value also says how its days count. */
-	public function rule(): string {
-		return match ($this) {
-			self::AnnualLeave => RuleBook::ANNUAL_LEAVE_DAYS,
-			self::AdministrativeDay => RuleBook::ADMINISTRATIVE_DAYS,
-			self::Training => RuleBook::TRAINING_DAYS,
-			self::UnpaidLeave => RuleBook::UNPAID_LEAVE_DAYS,
-			self::Marriage => RuleBook::MARRIAGE_DAYS,
-			self::Bereavement => RuleBook::BEREAVEMENT_DAYS,
-			self::Birth => RuleBook::BIRTH_DAYS,
-		};
-	}
+	public function rule(): string;
+
+	/** Whether its quantities are days or hours. */
+	public function measure(): Measure;
+
+	/** Whether its Requests go to a decider; one that needs none goes straight to «Por registrar». */
+	public function needsApproval(): bool;
 }

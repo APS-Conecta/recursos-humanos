@@ -66,7 +66,7 @@ class Ledger {
 	public function movement(string $uid, LeaveType $type, MovementKind $kind, string $day, float $quantity, RuleVersion $rule, string $reason): Movement {
 		$movement = new Movement();
 		$movement->setUid($uid);
-		$movement->setLeaveType($type->value);
+		$movement->setLeaveType($type->id());
 		$movement->setPeriodYear(Day::year($day));
 		$movement->setEffectiveOn($day);
 		$movement->setKind($kind->value);
@@ -90,8 +90,9 @@ class Ledger {
 
 	/**
 	 * The person's Balance of each Leave type in $period: the sum of its Movements, and of those
-	 * that granted the days, in the unit its rule counts in that year; and what is Available, the
-	 * Balance minus the days of the Requests in flight (CONTEXT.md).
+	 * that granted the days or hours, in its measure and the unit its rule counts in that year;
+	 * and what is Available, the Balance minus the days or hours of the Requests in flight
+	 * (CONTEXT.md).
 	 *
 	 * @param list<Movement> $movements the person's
 	 * @param array<string, float> $inFlight the days of the person's Requests in flight in $period, by Leave type
@@ -99,8 +100,9 @@ class Ledger {
 	 */
 	public function balances(array $movements, int $period, array $inFlight = []): array {
 		$balances = [];
-		foreach (array_filter(LeaveType::cases(), static fn (LeaveType $type): bool => $type->keepsBalance()) as $type) {
-			$balances[$type->value] = ['leaveType' => $type->value, 'unit' => $this->unit($type, "$period-01-01")->value, 'balance' => 0.0, 'granted' => 0.0, 'available' => 0.0];
+		foreach (array_filter($this->rules->leaveTypes(), static fn (LeaveType $type): bool => $type->keepsBalance()) as $type) {
+			$balances[$type->id()] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'measure' => $type->measure()->value,
+				'unit' => $this->unit($type, "$period-01-01")->value, 'balance' => 0.0, 'granted' => 0.0, 'available' => 0.0];
 		}
 		foreach ($movements as $movement) {
 			if ($movement->getPeriodYear() !== $period || !isset($balances[$movement->getLeaveType()])) {
@@ -140,6 +142,7 @@ class Ledger {
 		return [
 			'id' => $movement->getId(),
 			'leaveType' => $movement->getLeaveType(),
+			'leaveTypeTitle' => $this->rules->leaveType($movement->getLeaveType())?->title() ?? $movement->getLeaveType(),
 			'period' => $movement->getPeriodYear(),
 			'date' => $movement->getEffectiveOn(),
 			'kind' => $movement->getKind(),

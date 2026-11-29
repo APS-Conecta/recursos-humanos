@@ -27,7 +27,7 @@
 		</div>
 		<div class="rh-picker">
 			<RangeCalendar :from="from"
-				:to="fixed ? (count?.to ?? '') : to"
+				:to="lastDay"
 				:counted="count?.counted ?? null"
 				:unit="count?.unit ?? terms?.unit ?? 'habiles'"
 				@pick="pick" />
@@ -41,11 +41,18 @@
 					<NcDateTimePickerNative id="rh-to"
 						label="Hasta"
 						type="date"
-						:model-value="asDate(fixed ? (count?.to ?? '') : to)"
+						:model-value="asDate(lastDay)"
 						:min="asDate(from)"
-						:disabled="fixed"
+						:disabled="fixed || inHours"
 						@update:model-value="to = asDay($event)" />
 				</div>
+				<NcTextField v-if="inHours"
+					v-model="hours"
+					label="Horas"
+					type="number"
+					min="0.5"
+					max="24"
+					step="0.5" />
 				<div class="rh-count" aria-live="polite">
 					<p v-if="chosen && chosen.relationships.length > 0 && relationship === ''">
 						Elige el parentesco: de él dependen los días.
@@ -53,7 +60,10 @@
 					<p v-else-if="from === ''">
 						Elige la fecha de inicio en el calendario o en «Desde».
 					</p>
-					<p v-else-if="!fixed && to === ''">
+					<p v-else-if="inHours && hours === ''">
+						Ahora escribe las horas: de 0,5 a 24, en horas enteras o medias horas.
+					</p>
+					<p v-else-if="!fixed && !inHours && to === ''">
 						Ahora elige la fecha de término.
 					</p>
 					<p v-else-if="error" class="rh-error">
@@ -62,7 +72,7 @@
 					<template v-else-if="count">
 						<p>
 							<span class="rh-count__days rh-number">{{ number(count.days) }}</span>
-							<strong>{{ daysWord(count.days, count.unit) }}</strong>
+							<strong>{{ quantityWord(count.days, count.unit, chosen?.measure) }}</strong>
 						</p>
 						<p><strong>Se cuentan:</strong> {{ runs(count.counted) || 'ninguno' }}</p>
 						<p v-if="skipped">
@@ -104,7 +114,10 @@
 					{{ sendError }}
 				</p>
 				<NcTextArea v-model="comment" label="Comentario (opcional)" placeholder="Lo ve quien decide tu solicitud." />
-				<p v-if="decider && rut === null" class="rh-hint">
+				<p v-if="chosen && !chosen.needsApproval" class="rh-hint">
+					Este permiso no requiere aprobación: va directo a Recursos Humanos para registrarlo.
+				</p>
+				<p v-else-if="decider && rut === null" class="rh-hint">
 					{{ deciderText(decider) }}
 				</p>
 				<p v-if="chosen?.balance" class="rh-hint">
@@ -130,30 +143,32 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { asDate, asDay, daysWord, number, runs, shortDay } from './days.js'
+import { asDate, asDay, daysWord, number, quantityWord, runs, shortDay } from './days.js'
 import RangeCalendar from './RangeCalendar.vue'
 import { afterwards, deciderText } from './requests.js'
 
 /**
- * «Nueva solicitud» (recursos-humanos#4, #6, #10): «En nombre de» for HR and Jefaturas, the Leave
- * type with the relationship for a bereavement, the range calendar and the live count from the
- * preview endpoint, which says which days count and which do not, and why, what stays Available,
- * what would refuse the send and what it warns of; then the send. A fixed-length type takes only
- * its first day, and the preview gives its last.
+ * «Nueva solicitud» (recursos-humanos#4, #6, #10, #11): «En nombre de» for HR and Jefaturas, the
+ * Leave type with the relationship for a bereavement, the range calendar and the live count from
+ * the preview endpoint, which says which days count and which do not, and why, what stays
+ * Available, what would refuse the send and what it warns of; then the send. A fixed-length type
+ * takes only its first day, and the preview gives its last; an hour-based type takes one day and
+ * its hours.
  */
 export default {
 	name: 'RequestDialog',
-	components: { NcButton, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, RangeCalendar },
+	components: { NcButton, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, NcTextField, RangeCalendar },
 	props: {
 		/** Who decides the viewer's Requests, from their record; null while they have none. */
 		decider: { type: Object, default: null },
 	},
 	emits: ['close', 'sent'],
-	setup: () => ({ afterwards, asDate, asDay, daysWord, deciderText, number, runs }),
+	setup: () => ({ afterwards, asDate, asDay, daysWord, deciderText, number, quantityWord, runs }),
 	data: () => ({
 		leaveType: 'annualLeave',
-		/** The Legal leave types, as the API lists them with their unit and days. */
+		/** The Leave types, as the API lists them with their unit, measure and days. */
 		types: [],
 		/** A bereavement's relationship; '' until one is picked. */
 		relationship: '',
@@ -163,6 +178,8 @@ export default {
 		rut: null,
 		from: '',
 		to: '',
+		/** An hour-based type's hours, as typed; '' until typed. */
+		hours: '',
 		comment: '',
 		sendError: '',
 		sending: false,
@@ -190,6 +207,17 @@ export default {
 		fixed() {
 			return this.terms?.days != null
 		},
+		/** Whether the type counts hours, on one day. */
+		inHours() {
+			return this.chosen?.measure === 'hours'
+		},
+		/** The range's last day as the form shows it: a fixed-length type's from the preview, an hour-based type's its first. */
+		lastDay() {
+			if (this.fixed) {
+				return this.count?.to ?? ''
+			}
+			return this.inHours ? this.from : this.to
+		},
 		sendable() {
 			return this.count !== null && this.count.errors.length === 0 && !this.sending
 		},
@@ -207,6 +235,7 @@ export default {
 			this.recount()
 		},
 		relationship: 'recount',
+		hours: 'recount',
 		rut: 'recount',
 		from: 'recount',
 		to: 'recount',
@@ -221,9 +250,9 @@ export default {
 		}
 	},
 	methods: {
-		/** A day picked in the calendar starts a new range, or ends the one started; a fixed-length type takes only its first day. */
+		/** A day picked in the calendar starts a new range, or ends the one started; a fixed-length or hour-based type takes only its first day. */
 		pick(day) {
-			if (this.fixed) {
+			if (this.fixed || this.inHours) {
 				this.from = day
 				this.to = ''
 			} else if (this.from === '' || this.to !== '' || day < this.from) {
@@ -237,7 +266,8 @@ export default {
 			const asked = ++this.asked
 			this.error = ''
 			this.sendError = ''
-			if (this.from === '' || (!this.fixed && this.to === '') || (this.chosen?.relationships.length > 0 && this.relationship === '')) {
+			if (this.from === '' || (!this.fixed && !this.inHours && this.to === '') || (this.inHours && this.hours === '')
+				|| (this.chosen?.relationships.length > 0 && this.relationship === '')) {
 				this.count = null
 				return
 			}
@@ -253,12 +283,13 @@ export default {
 				}
 			}
 		},
-		/** What the preview and the send read: a fixed-length type's last day is the app's, and the relationship and the RUT go only when they apply. */
+		/** What the preview and the send read: a fixed-length or hour-based type's last day is the app's, and the relationship, the hours and the RUT go only when they apply. */
 		query() {
 			return {
 				leaveType: this.leaveType,
 				from: this.from,
-				to: this.fixed ? undefined : this.to,
+				to: this.fixed || this.inHours ? undefined : this.to,
+				hours: this.inHours ? Number(this.hours) : undefined,
 				relationship: this.relationship === '' ? undefined : this.relationship,
 				rut: this.rut ?? undefined,
 			}
