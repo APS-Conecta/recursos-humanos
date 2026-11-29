@@ -48,7 +48,7 @@
 								No se cuentan: {{ runs(request.skipped.map((day) => day.date)) }}
 							</div>
 						</dd>
-						<template v-if="request.cancellation !== 'asked'">
+						<template v-if="request.cancellation !== 'asked' && request.state !== 'informed'">
 							<dt>Disponible</dt>
 							<dd class="rh-number">
 								<div v-for="line in afterwards(request)" :key="line.year">
@@ -61,7 +61,7 @@
 							<dt>Comentario</dt>
 							<dd>«{{ request.comment }}»</dd>
 						</template>
-						<dt>Pedida</dt>
+						<dt>{{ request.state === 'informed' ? 'Informada' : 'Pedida' }}</dt>
 						<dd>{{ stamp(request.trail[0].at) }}</dd>
 					</dl>
 					<div v-if="rejecting === request.id && request.cancellation === 'asked'" class="rh-form">
@@ -97,6 +97,12 @@
 								Confirmar anulación
 							</NcButton>
 						</template>
+					</div>
+					<div v-else-if="request.state === 'informed'" class="rh-card__foot">
+						<span class="rh-hint">Te informa una ausencia: está a honorarios, así que nadie la decide y no descuenta de ningún saldo.</span>
+						<NcButton variant="primary" :disabled="busy" @click="acknowledge(request)">
+							Tomar conocimiento
+						</NcButton>
 					</div>
 					<div v-else class="rh-card__foot">
 						<span class="rh-hint">Decides {{ CAPACITIES[request.decider?.capacity] ?? '' }}. Si la apruebas, pasa a Recursos Humanos: el saldo cambia recién cuando la registra.</span>
@@ -141,7 +147,8 @@ import { CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, delegationText, ra
  * «Por decidir» (recursos-humanos#6): the pending Requests the viewer decides, oldest first, each
  * with the person's Available before and after it. Approving is one click; rejecting needs a
  * written reason the person reads. The asked Cancellations wait here too (recursos-humanos#8):
- * confirming is one click; not confirming needs a written reason.
+ * confirming is one click; not confirming needs a written reason. So do the Absence notices of
+ * people on honorarios (recursos-humanos#12), which the viewer acknowledges in one click.
  */
 export default {
 	name: 'DecisionsPage',
@@ -196,6 +203,9 @@ export default {
 		},
 		async reject(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/rejection`, { reason: this.reason }))
+		},
+		async acknowledge(request) {
+			await this.decide(request, () => ocsPost(`requests/${request.id}/acknowledgement`))
 		},
 		async confirm(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/cancellation/confirmation`))

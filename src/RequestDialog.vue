@@ -14,7 +14,7 @@
 			<NcSelect v-model="leaveType"
 				class="rh-type"
 				input-label="Tipo de permiso"
-				:options="types.map((type) => ({ id: type.id, label: type.title }))"
+				:options="offered.map((type) => ({ id: type.id, label: type.title }))"
 				:reduce="(option) => option.id"
 				:clearable="false" />
 			<NcSelect v-if="chosen && chosen.relationships.length > 0"
@@ -114,7 +114,10 @@
 					{{ sendError }}
 				</p>
 				<NcTextArea v-model="comment" label="Comentario (opcional)" placeholder="Lo ve quien decide tu solicitud." />
-				<p v-if="chosen && !chosen.needsApproval" class="rh-hint">
+				<p v-if="leaveType === NOTICE" class="rh-hint">
+					Tu jefatura toma conocimiento del aviso: nadie lo decide y no descuenta de ningún saldo.
+				</p>
+				<p v-else-if="chosen && !chosen.needsApproval" class="rh-hint">
 					Este permiso no requiere aprobación: va directo a Recursos Humanos para registrarlo.
 				</p>
 				<p v-else-if="decider && rut === null" class="rh-hint">
@@ -130,7 +133,7 @@
 				Volver
 			</NcButton>
 			<NcButton variant="primary" :disabled="!sendable" @click="send">
-				Enviar solicitud
+				{{ leaveType === NOTICE ? 'Enviar aviso' : 'Enviar solicitud' }}
 			</NcButton>
 		</template>
 	</NcDialog>
@@ -149,13 +152,17 @@ import { asDate, asDay, daysWord, number, quantityWord, runs, shortDay } from '.
 import RangeCalendar from './RangeCalendar.vue'
 import { afterwards, deciderText } from './requests.js'
 
+/** The Absence notice's Leave type. */
+const NOTICE = 'absenceNotice'
+
 /**
  * «Nueva solicitud» (recursos-humanos#4, #6, #10, #11): «En nombre de» for HR and Jefaturas, the
  * Leave type with the relationship for a bereavement, the range calendar and the live count from
  * the preview endpoint, which says which days count and which do not, and why, what stays
  * Available, what would refuse the send and what it warns of; then the send. A fixed-length type
  * takes only its first day, and the preview gives its last; an hour-based type takes one day and
- * its hours.
+ * its hours. A person on honorarios is offered only the Absence notice (#12), and nobody else is
+ * offered it for themselves.
  */
 export default {
 	name: 'RequestDialog',
@@ -163,35 +170,43 @@ export default {
 	props: {
 		/** Who decides the viewer's Requests, from their record; null while they have none. */
 		decider: { type: Object, default: null },
+		/** Whether the viewer is on honorarios, so they inform an Absence notice and ask for nothing else. */
+		honorarios: { type: Boolean, default: false },
 	},
 	emits: ['close', 'sent'],
-	setup: () => ({ afterwards, asDate, asDay, daysWord, deciderText, number, quantityWord, runs }),
-	data: () => ({
-		leaveType: 'annualLeave',
-		/** The Leave types, as the API lists them with their unit, measure and days. */
-		types: [],
-		/** A bereavement's relationship; '' until one is picked. */
-		relationship: '',
-		/** The people the viewer may enter a Request for; none hides «En nombre de». */
-		people: [],
-		/** The RUT of the person the Request is entered for; null is the viewer. */
-		rut: null,
-		from: '',
-		to: '',
-		/** An hour-based type's hours, as typed; '' until typed. */
-		hours: '',
-		comment: '',
-		sendError: '',
-		sending: false,
-		/** The preview of the range, or null while it has none. */
-		count: null,
-		error: '',
-		/** Why the Leave types or «En nombre de» could not be read. */
-		loadError: '',
-		/** The latest preview asked for: an older answer that arrives late is dropped. */
-		asked: 0,
-	}),
+	setup: () => ({ NOTICE, afterwards, asDate, asDay, daysWord, deciderText, number, quantityWord, runs }),
+	data() {
+		return {
+			leaveType: this.honorarios ? NOTICE : 'annualLeave',
+			/** The Leave types, as the API lists them with their unit, measure and days. */
+			types: [],
+			/** A bereavement's relationship; '' until one is picked. */
+			relationship: '',
+			/** The people the viewer may enter a Request for; none hides «En nombre de». */
+			people: [],
+			/** The RUT of the person the Request is entered for; null is the viewer. */
+			rut: null,
+			from: '',
+			to: '',
+			/** An hour-based type's hours, as typed; '' until typed. */
+			hours: '',
+			comment: '',
+			sendError: '',
+			sending: false,
+			/** The preview of the range, or null while it has none. */
+			count: null,
+			error: '',
+			/** Why the Leave types or «En nombre de» could not be read. */
+			loadError: '',
+			/** The latest preview asked for: an older answer that arrives late is dropped. */
+			asked: 0,
+		}
+	},
 	computed: {
+		/** The Leave types the picker offers: for someone else, all; for the viewer, the Absence notice alone on honorarios, and every other type otherwise. */
+		offered() {
+			return this.rut === null ? this.types.filter((type) => (type.id === NOTICE) === this.honorarios) : this.types
+		},
 		/** The chosen Leave type as the API lists it; null until the list arrives. */
 		chosen() {
 			return this.types.find((type) => type.id === this.leaveType) ?? null

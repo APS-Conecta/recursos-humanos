@@ -847,7 +847,9 @@
                             "rejected",
                             "registered",
                             "withdrawn",
-                            "cancelled"
+                            "cancelled",
+                            "informed",
+                            "acknowledged"
                         ]
                     },
                     "cancellation": {
@@ -931,7 +933,9 @@
                             "cancellationAsked",
                             "cancellationConfirmed",
                             "cancellationNotConfirmed",
-                            "cancellationRegistered"
+                            "cancellationRegistered",
+                            "informed",
+                            "acknowledged"
                         ]
                     },
                     "actor": {
@@ -3046,7 +3050,7 @@
             },
             "post": {
                 "operationId": "api-ask-request",
-                "summary": "«Nueva solicitud»: the caller asks for days of a Leave type, or enters them for a person as an HR officer or that person's Jefatura; the Request is the person's and waits for its decider, who is notified. A first day already past is allowed and marked «Ingresada después». It is refused when the person's record is incomplete, they are on honorarios, Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps another Request in flight, it is above Available in one of its years, or unpaid leave goes above the year's days",
+                "summary": "«Nueva solicitud»: the caller asks for days of a Leave type, or enters them for a person as an HR officer or that person's Jefatura; the Request is the person's and waits for its decider, who is notified; a person on honorarios informs an Absence notice, which waits for that decider to acknowledge it. A first day already past is allowed and marked «Ingresada después». It is refused when the person's record is incomplete, it is a Sick leave, which HR records, an Absence notice under the Estatuto APS or any other Leave type on honorarios, Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps another Request in flight, it is above Available in one of its years, or unpaid leave goes above the year's days",
                 "tags": [
                     "api"
                 ],
@@ -3071,7 +3075,7 @@
                                 "properties": {
                                     "leaveType": {
                                         "type": "string",
-                                        "description": "The Leave type: a Legal leave type's value, or a Local leave type's `local-` id"
+                                        "description": "The Leave type: a Legal leave type's value, a Local leave type's `local-` id, or `absenceNotice`"
                                     },
                                     "from": {
                                         "type": "string",
@@ -3131,7 +3135,7 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "The pending Request, or the approved one of a Leave type that needs no approval",
+                        "description": "The pending Request, the approved one of a Leave type that needs no approval, or the informed Absence notice",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3423,7 +3427,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/decisions": {
             "get": {
                 "operationId": "api-decisions",
-                "summary": "«Por decidir»: the pending Requests and the asked Cancellations the caller decides, oldest first, each with Available before it, and the Delegation in force",
+                "summary": "«Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked Cancellations the caller decides, oldest first, each with Available before it, and the Delegation in force",
                 "tags": [
                     "api"
                 ],
@@ -3923,6 +3927,467 @@
                     },
                     "422": {
                         "description": "The reason is missing or too long, it is already decided, a Jefatura decides and HR has recorded no Delegation, or the Rule version in force forbids rejecting Annual leave",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/requests/{id}/acknowledgement": {
+            "post": {
+                "operationId": "api-acknowledge-request",
+                "summary": "«Tomar conocimiento»: the caller acknowledges an Absence notice they decide; it leaves their «Por decidir»",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "The Request's id",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The acknowledged Absence notice",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "request"
+                                                    ],
+                                                    "properties": {
+                                                        "request": {
+                                                            "$ref": "#/components/schemas/Request"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller does not decide the person's Requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such Request, or it is not the caller's to read",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "It is no Absence notice waiting to be acknowledged",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/sick-leaves": {
+            "post": {
+                "operationId": "api-record-sick-leave",
+                "summary": "«Registrar licencia médica»: an HR officer records a person's Sick leave by its dates alone, with no diagnosis and no document; it is Registered at once and writes no Movement, and over a Registered Annual leave it gives no day back, which its trail says by the establishment rule it cites. Everyone but the person and HR reads it as «Ausente»",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "rut",
+                                    "from",
+                                    "to"
+                                ],
+                                "properties": {
+                                    "rut": {
+                                        "type": "string",
+                                        "description": "The person's RUT"
+                                    },
+                                    "from": {
+                                        "type": "string",
+                                        "description": "The first day, YYYY-MM-DD"
+                                    },
+                                    "to": {
+                                        "type": "string",
+                                        "description": "The last day, YYYY-MM-DD, counted too"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The Registered Sick leave",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "request"
+                                                    ],
+                                                    "properties": {
+                                                        "request": {
+                                                            "$ref": "#/components/schemas/Request"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The RUT is nobody with a record",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A date is missing or wrong, or the last day comes before the first",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4969,7 +5434,7 @@
                         }
                     },
                     "422": {
-                        "description": "It is neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started",
+                        "description": "It is a Sick leave, it is neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started",
                         "content": {
                             "application/json": {
                                 "schema": {

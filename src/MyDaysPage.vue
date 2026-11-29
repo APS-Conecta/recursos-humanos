@@ -18,7 +18,7 @@
 				Saldo: la suma de tus movimientos; cambia solo cuando Recursos Humanos registra. Disponible: el saldo menos tus solicitudes en curso (pendientes o aprobadas sin registrar).
 			</p>
 			<NcNoteCard v-if="honorarios" type="info">
-				Estás a honorarios: sin feriado legal ni días administrativos.
+				Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura en «Nueva solicitud».
 			</NcNoteCard>
 			<div v-else class="rh-cards">
 				<section v-for="balance in days.balances" :key="balance.leaveType" class="rh-card">

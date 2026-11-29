@@ -16,10 +16,11 @@ use OCP\Notification\INotification;
 
 /**
  * The Nextcloud notifications a Request sends (recursos-humanos#1, Nextcloud integration; stories
- * 18, 39): its deciders hear of the ask, the Withdraw and the asked Cancellation; the person of
- * the decision, the registration, a Cancellation not confirmed and a Registered one. Each
- * carries what the Notifier writes in Spanish; a decision or a Withdraw clears the ask from
- * every decider's list, and a decided Cancellation clears its ask.
+ * 18, 39): its deciders hear of the ask, the Withdraw, the asked Cancellation and an Absence
+ * notice; the person of the decision, the registration, a Cancellation not confirmed and a
+ * Registered one. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
+ * clears the ask from every decider's list, a decided Cancellation clears its ask, and an
+ * acknowledged Absence notice clears the notice.
  */
 class Notices {
 	public const OBJECT = 'request';
@@ -31,6 +32,7 @@ class Notices {
 	public const CANCELLATION_ASKED = 'cancellationAsked';
 	public const CANCELLATION_NOT_CONFIRMED = 'cancellationNotConfirmed';
 	public const CANCELLED = 'cancelled';
+	public const INFORMED = 'informed';
 
 	public function __construct(
 		private IManager $notifications,
@@ -43,6 +45,18 @@ class Notices {
 		foreach ($decider->uids as $uid) {
 			$this->notifications->notify($this->notification($request, $uid, self::ASKED, ['name' => $name, 'unit' => $unit->value]));
 		}
+	}
+
+	/** Each of the deciders hears that $name informs an absence. */
+	public function informed(Request $request, string $name, Decider $decider): void {
+		foreach ($decider->uids as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::INFORMED, ['name' => $name]));
+		}
+	}
+
+	/** The Absence notice leaves every decider's list. */
+	public function acknowledged(Request $request): void {
+		$this->processed($request, self::INFORMED);
 	}
 
 	/** The ask leaves every decider's list, and the person hears the decision. */

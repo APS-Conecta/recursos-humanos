@@ -95,6 +95,34 @@
 					</div>
 				</form>
 
+				<form v-else-if="form === 'sickLeave'" class="rh-form" @submit.prevent="recordSickLeave">
+					<NcDateTimePickerNative id="rh-sick-from"
+						:model-value="asDate(draft.from)"
+						type="date"
+						label="Desde"
+						@update:model-value="draft.from = asDay($event)" />
+					<NcDateTimePickerNative id="rh-sick-to"
+						:model-value="asDate(draft.to)"
+						:min="asDate(draft.from)"
+						type="date"
+						label="Hasta"
+						@update:model-value="draft.to = asDay($event)" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						Solo las fechas, sin diagnóstico ni documento. Queda registrada de inmediato y no descuenta de ningún saldo; fuera de la persona y de Recursos Humanos, todos ven «Ausente».
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Registrar
+						</NcButton>
+					</div>
+				</form>
+
 				<form v-else-if="form === 'administrativeDays'" class="rh-form" @submit.prevent="setAdministrativeDays">
 					<NcTextField v-model="draft.days"
 						type="number"
@@ -166,7 +194,14 @@
 						<NcButton variant="secondary" @click="open('regime')">
 							Cambiar régimen
 						</NcButton>
+						<NcButton variant="secondary" @click="open('sickLeave')">
+							Registrar licencia médica
+						</NcButton>
 					</div>
+					<NcNoteCard v-if="sickLeave" type="success">
+						Licencia médica registrada: {{ rangeText(sickLeave) }}, {{ number(sickLeave.days) }} {{ daysWord(sickLeave.days, sickLeave.unit) }}.
+						{{ sickLeave.trail[0].note }}
+					</NcNoteCard>
 					<h3>Recorrido de la ficha</h3>
 					<ol class="rh-trail">
 						<li v-for="(step, index) in person.trail" :key="index">
@@ -231,17 +266,19 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { asDate, asDay, longDay, number } from './days.js'
+import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
 import { MOVEMENT_KINDS, author, typeRank } from './ledger.js'
 import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
+import { rangeText } from './requests.js'
 
-const TITLES = { complete: 'Completar ficha', administrativeDays: 'Completar ficha', regime: 'Cambiar régimen' }
+const TITLES = { complete: 'Completar ficha', administrativeDays: 'Completar ficha', regime: 'Cambiar régimen', sickLeave: 'Registrar licencia médica' }
 
 /**
  * A person's sidebar in «Personal» (recursos-humanos#3, #5): «Resumen», their record with its
- * Regime lines and trail and HR's «Completar ficha» and «Cambiar régimen»; «Movimientos», their
- * Ledger with each Balance as the sum of its Movements.
+ * Regime lines and trail and HR's «Completar ficha», «Cambiar régimen» and «Registrar licencia
+ * médica» (#12), by its dates alone; «Movimientos», their Ledger with each Balance as the sum of
+ * its Movements.
  */
 export default {
 	name: 'PersonSidebar',
@@ -261,11 +298,13 @@ export default {
 		asDate,
 		asDay,
 		author,
+		daysWord,
 		dottedRut,
 		longDay,
 		mdiCardAccountDetailsOutline,
 		mdiHistory,
 		number,
+		rangeText,
 		stamp,
 	}),
 	data() {
@@ -278,6 +317,8 @@ export default {
 			draft: {},
 			error: '',
 			saving: false,
+			/** The Sick leave just recorded, as the API answered it; null until one is. */
+			sickLeave: null,
 		}
 	},
 	computed: {
@@ -325,6 +366,7 @@ export default {
 				complete: () => ({ givenNames: '', surnames: '', rut: '', startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
+				sickLeave: () => ({ from: '', to: '' }),
 			}[form]()
 		},
 		/** A Movement's quantity with its sign: +15, −0,5. */
@@ -363,6 +405,18 @@ export default {
 				from: this.draft.regimeFrom,
 				reason: this.draft.reason,
 			}))
+		},
+		async recordSickLeave() {
+			this.saving = true
+			this.error = ''
+			try {
+				this.sickLeave = (await ocsPost('sick-leaves', { rut: this.person.rut, from: this.draft.from, to: this.draft.to })).request
+				this.form = null
+			} catch (error) {
+				this.error = refusal(error) ?? 'No se pudo registrar la licencia médica. Inténtalo de nuevo.'
+			} finally {
+				this.saving = false
+			}
 		},
 		async save(call) {
 			this.saving = true

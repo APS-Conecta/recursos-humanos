@@ -82,6 +82,18 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `hours`; a Leave type's id is a Legal leave type's value or a Local one's `local-` id; a Balance, a Request and a
   Movement add `leaveTypeTitle`, a Balance and a Request their `measure`, and `GET leave-types` each type's
   `measure` and `needsApproval`.
+- Honorarios notices and Sick leave (#12). A person on honorarios asks for no Leave type but informs an absence
+  («Aviso de ausencia») in «Nueva solicitud»: it keeps no Balance, waits «Informada» in their Jefatura's «Por
+  decidir», who is notified and acknowledges it («Tomar conocimiento»); an Absence notice under the Estatuto APS is
+  refused. From the person sidebar, an HR officer records a Sick leave («Registrar licencia médica») by its dates
+  alone, in días corridos: it is Registered at once and writes no Movement, and over a Registered Annual leave it gives
+  no day back, which its trail says by the new establishment Rule version «Una licencia médica no suspende el feriado
+  legal» that it cites. Everyone but the person and HR reads a Sick leave as «Ausente» with its dates; only HR
+  corrects it. Normativa adds the Rule versions «Aviso de ausencia a honorarios», «Licencia médica» and that
+  establishment rule. API v1: `POST requests/{id}/acknowledgement` and `POST sick-leaves`; `POST requests` takes
+  `absenceNotice`; `GET leave-types` lists it last; `GET decisions` adds the Absence notices to acknowledge; new
+  states `informed` and `acknowledged`, two trail step kinds, and the Leave types `absenceNotice` and `sickLeave`, read
+  as `absent` by anyone but the person and HR.
 
 ### Fixed
 

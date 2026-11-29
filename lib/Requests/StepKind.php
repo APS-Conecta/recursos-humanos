@@ -21,4 +21,8 @@ enum StepKind: string {
 	case CancellationNotConfirmed = 'cancellationNotConfirmed';
 	/** HR registered the Cancellation. */
 	case CancellationRegistered = 'cancellationRegistered';
+	/** The person informed an Absence notice. */
+	case Informed = 'informed';
+	/** Their Jefatura acknowledged the Absence notice. */
+	case Acknowledged = 'acknowledged';
 }
