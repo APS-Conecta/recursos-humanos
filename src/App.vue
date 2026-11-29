@@ -82,6 +82,7 @@
 			@changed="changed" />
 		<RequestDialog v-if="requesting"
 			:decider="person?.decider ?? null"
+			:honorarios="person?.regime === 'honorarios'"
 			@close="requesting = false"
 			@sent="sent" />
 	</NcContent>

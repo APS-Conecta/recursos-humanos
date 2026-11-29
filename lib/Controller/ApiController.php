@@ -295,13 +295,15 @@ class ApiController extends OCSController {
 	/**
 	 * «Nueva solicitud»: the caller asks for days of a Leave type, or enters them for a person as
 	 * an HR officer or that person's Jefatura; the Request is the person's and waits for its
-	 * decider, who is notified. A first day already past is allowed and marked «Ingresada
-	 * después». It is refused when the person's record is incomplete, they are on honorarios,
+	 * decider, who is notified; a person on honorarios informs an Absence notice, which waits for
+	 * that decider to acknowledge it. A first day already past is allowed and marked «Ingresada
+	 * después». It is refused when the person's record is incomplete, it is a Sick leave, which
+	 * HR records, an Absence notice under the Estatuto APS or any other Leave type on honorarios,
 	 * Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps
 	 * another Request in flight, it is above Available in one of its years, or unpaid leave goes
 	 * above the year's days
 	 *
-	 * @param string $leaveType The Leave type: a Legal leave type's value, or a Local leave type's `local-` id
+	 * @param string $leaveType The Leave type: a Legal leave type's value, a Local leave type's `local-` id, or `absenceNotice`
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another
 	 * @param string $comment For the decider, up to 1000 characters
@@ -310,7 +312,7 @@ class ApiController extends OCSController {
 	 * @param float|null $hours The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type
 	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 201: The pending Request, or the approved one of a Leave type that needs no approval
+	 * 201: The pending Request, the approved one of a Leave type that needs no approval, or the informed Absence notice
 	 * 404: The RUT is nobody the caller may enter a Request for
 	 * 422: A field is missing or wrong, or a check refuses it, with every reason
 	 */
@@ -340,8 +342,9 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Por decidir»: the pending Requests and the asked Cancellations the caller decides, oldest
-	 * first, each with Available before it, and the Delegation in force
+	 * «Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked
+	 * Cancellations the caller decides, oldest first, each with Available before it, and the
+	 * Delegation in force
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation}, array{}>
 	 *
@@ -393,6 +396,48 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/rejection', requirements: ['id' => '\d+'])]
 	public function rejectRequest(int $id, string $reason): DataResponse {
 		return $this->answer(fn (): array => ['request' => $this->requests->reject((string)$this->userId, $id, $reason)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Tomar conocimiento»: the caller acknowledges an Absence notice they decide; it leaves their
+	 * «Por decidir»
+	 *
+	 * @param int $id The Request's id
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The acknowledged Absence notice
+	 * 403: The caller does not decide the person's Requests
+	 * 404: No such Request, or it is not the caller's to read
+	 * 422: It is no Absence notice waiting to be acknowledged
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/acknowledgement', requirements: ['id' => '\d+'])]
+	public function acknowledgeRequest(int $id): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->acknowledge((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Registrar licencia médica»: an HR officer records a person's Sick leave by its dates alone,
+	 * with no diagnosis and no document; it is Registered at once and writes no Movement, and
+	 * over a Registered Annual leave it gives no day back, which its trail says by the
+	 * establishment rule it cites. Everyone but the person and HR reads it as «Ausente»
+	 *
+	 * @param string $rut The person's RUT
+	 * @param string $from The first day, YYYY-MM-DD
+	 * @param string $to The last day, YYYY-MM-DD, counted too
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Registered Sick leave
+	 * 403: The caller is not an HR officer
+	 * 404: The RUT is nobody with a record
+	 * 422: A date is missing or wrong, or the last day comes before the first
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/sick-leaves')]
+	public function recordSickLeave(string $rut, string $from, string $to): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->recordSickLeave((string)$this->userId, $rut, $from, $to)], Http::STATUS_CREATED);
 	}
 
 	/**
@@ -482,7 +527,7 @@ class ApiController extends OCSController {
 	 * 201: The Request with its Cancellation asked
 	 * 403: The caller may read it but it is someone else's
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: It is neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started
+	 * 422: It is a Sick leave, it is neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]

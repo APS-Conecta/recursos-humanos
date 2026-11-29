@@ -20,6 +20,7 @@ use OCA\RecursosHumanos\Db\RequestMapper;
 use OCA\RecursosHumanos\Db\RequestStep;
 use OCA\RecursosHumanos\Db\RequestStepMapper;
 use OCA\RecursosHumanos\Forbidden;
+use OCA\RecursosHumanos\Ledger\Absence;
 use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\LegalLeaveType;
@@ -85,7 +86,14 @@ use OCP\IUserManager;
  *   does not confirm it with a reason the person reads, which leaves the Request as it was. HR
  *   registers a confirmed one: the Request is Cancelled, and a Registered Request gets back the
  *   days of each of its use Movements by a cancellation Movement.
- * - **Who reads a Request**: the person, its decider, whoever acted on it, and HR.
+ * - **An Absence notice** (#12, stories 26, 37): a person on honorarios, who asks for no other
+ *   Leave type, informs it to their decider, who acknowledges it; it keeps no Balance and nobody
+ *   decides it.
+ * - **A Sick leave** (#12, story 53): only HR records it, by its dates alone, Registered at once
+ *   with no Movement; over a Registered Annual leave it gives no day back, which its trail says
+ *   by the establishment rule it cites (ADR 0005). Only HR corrects it.
+ * - **Who reads a Request**: the person, its decider, whoever acted on it, and HR; a Sick leave
+ *   reads «Ausente», with its dates alone, to everyone but its person and HR.
  *
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
@@ -116,7 +124,17 @@ class Requests {
 	private const LONG_COMMENT = 'El comentario va en a lo más 1000 caracteres.';
 	private const NO_RECORD = 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.';
 	private const MISSING_DAYS = 'Recursos Humanos aún no fija tus días administrativos de %d: ingresaste a mitad de año.';
-	private const HONORARIOS = 'Estás a honorarios: sin feriado legal ni días administrativos.';
+	private const HONORARIOS = 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.';
+	private const NOT_HONORARIOS = 'El aviso de ausencia es para quienes están a honorarios: pide el tipo de permiso que corresponde.';
+	private const NOT_INFORMED = 'Solo se toma conocimiento de un aviso de ausencia informado.';
+	private const SICK_LEAVE_BY_HR = 'La licencia médica la registra Recursos Humanos, solo con sus fechas.';
+	private const NOT_HR_SICK_LEAVE = 'Solo Recursos Humanos registra las licencias médicas.';
+	private const SICK_LEAVE_CANCELLATION = 'La licencia médica la corrige Recursos Humanos.';
+	private const OVER_ANNUAL_LEAVE = 'No devuelve días del feriado legal registrado (%s): regla del establecimiento «%s».';
+	private const FOLIO_RANGE = 'folio %d, %s';
+	/** A Sick leave's Leave type and title to everyone but its person and HR. */
+	private const ABSENT = 'absent';
+	private const ABSENT_TITLE = 'Ausente';
 	private const NOT_YET = 'Tendrás feriado legal desde el %s, al cumplir más de un año de servicio.';
 	private const NOBODY = 'Nadie puede decidir tu solicitud: no tienes jefatura directa y el establecimiento no tiene Director/a en la app. Avísale a Recursos Humanos.';
 	private const NO_DAYS = 'En esas fechas no hay días hábiles: son fines de semana o días feriados.';
@@ -205,7 +223,7 @@ class Requests {
 	/**
 	 * «Nueva solicitud»'s type picker: each Leave type with its unit, its measure, whether it
 	 * needs approval and, when its rule sets them, its days, by the Rule versions in force today;
-	 * a bereavement's, per relationship.
+	 * a bereavement's, per relationship. The Absence notice comes last.
 	 *
 	 * @return list<RecursosHumanosLeaveType>
 	 */
@@ -216,7 +234,7 @@ class Requests {
 			+ ['relationships' => $type !== LegalLeaveType::Bereavement ? [] : array_map(
 				fn (Relationship $kin): array => ['id' => $kin->value, 'title' => $kin->title()] + $this->length($type, $today, $kin), Relationship::cases())]
 			+ ['measure' => $type->measure()->value, 'needsApproval' => $type->needsApproval()],
-			$this->rules->leaveTypes());
+			[...$this->rules->leaveTypes(), Absence::Notice]);
 	}
 
 	/**
@@ -238,7 +256,8 @@ class Requests {
 	/**
 	 * A person asks for days or hours of a Leave type, or an HR officer or their Jefatura enters
 	 * it for them by their RUT: checked as the preview checks it, then pending before its decider,
-	 * who hears of it; a type that needs no approval goes straight to «Por registrar», approved.
+	 * who hears of it; a type that needs no approval goes straight to «Por registrar», approved,
+	 * and an Absence notice waits, informed, for its decider to acknowledge it.
 	 *
 	 * @return RecursosHumanosRequest
 	 * @throws Refused malformed input, or a check refuses it
@@ -275,26 +294,32 @@ class Requests {
 			$request->setStartsOn($from);
 			$request->setEndsOn($to);
 			$request->setDays($count['days']);
-			$request->setState(($type->needsApproval() ? RequestState::Pending : RequestState::Approved)->value);
+			$request->setState((match (true) {
+				$type === Absence::Notice => RequestState::Informed,
+				$type->needsApproval() => RequestState::Pending,
+				default => RequestState::Approved,
+			})->value);
 			$request->setComment($comment === '' ? null : $comment);
 			$request->setRuleVersions(json_encode($this->cite($type, $from, $to), JSON_THROW_ON_ERROR));
 			$request->setEnteredBy($uid === $viewer ? null : $viewer);
 			$request->setLate($from < Day::today($this->time));
 			$this->requests->insert($request);
-			$this->steps->insert($this->step($request, StepKind::Asked, $viewer, null, null, null));
+			$this->steps->insert($this->step($request, $type === Absence::Notice ? StepKind::Informed : StepKind::Asked, $viewer, null, null, null));
 			return $request;
 		}, $this->db);
 
 		$person = $this->people->byUid($uid);
-		if ($person !== null && $type->needsApproval()) {
+		if ($person !== null && $type === Absence::Notice) {
+			$this->notices->informed($request, $this->accounts->name($uid), $this->deciders->of($person));
+		} elseif ($person !== null && $type->needsApproval()) {
 			$this->notices->asked($request, $unit, $this->accounts->name($uid), $this->deciders->of($person));
 		}
-		return $this->views([$request])[0];
+		return $this->views($viewer, [$request])[0];
 	}
 
 	/** @return list<RecursosHumanosRequest> the viewer's own Requests, newest first */
 	public function mine(string $viewer): array {
-		return $this->views($this->requests->of($viewer));
+		return $this->views($viewer, $this->requests->of($viewer));
 	}
 
 	/**
@@ -302,19 +327,19 @@ class Requests {
 	 * @throws DoesNotExistException no such Request, or not the viewer's to read
 	 */
 	public function one(string $viewer, int $id): array {
-		return $this->views([$this->visible($viewer, $id)])[0];
+		return $this->views($viewer, [$this->visible($viewer, $id)])[0];
 	}
 
 	/**
-	 * «Por decidir»: the pending Requests and the asked Cancellations the viewer decides, oldest
-	 * first, with the Delegation in force.
+	 * «Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked
+	 * Cancellations the viewer decides, oldest first, with the Delegation in force.
 	 *
 	 * @return array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation}
 	 */
 	public function toDecide(string $viewer): array {
 		$deciders = [];
 		$mine = [];
-		$queue = self::oldestFirst($this->requests->inStates([RequestState::Pending->value]),
+		$queue = self::oldestFirst($this->requests->inStates([RequestState::Pending->value, RequestState::Informed->value]),
 			$this->requests->inStates([RequestState::Approved->value, RequestState::Registered->value], CancellationState::Asked->value));
 		foreach ($queue as $request) {
 			$uid = $request->getUid();
@@ -327,7 +352,7 @@ class Requests {
 			}
 		}
 		$delegation = $this->deciders->delegation();
-		return ['requests' => $this->views($mine), 'delegation' => $delegation === null ? null : $this->deciders->delegationView($delegation)];
+		return ['requests' => $this->views($viewer, $mine), 'delegation' => $delegation === null ? null : $this->deciders->delegationView($delegation)];
 	}
 
 	/**
@@ -360,7 +385,7 @@ class Requests {
 	 */
 	public function toRegister(string $viewer): array {
 		$this->hr($viewer);
-		return $this->views(self::oldestFirst($this->requests->inStates([RequestState::Approved->value]),
+		return $this->views($viewer, self::oldestFirst($this->requests->inStates([RequestState::Approved->value]),
 			$this->requests->inStates([RequestState::Registered->value], CancellationState::Confirmed->value)));
 	}
 
@@ -397,6 +422,86 @@ class Requests {
 		}, $this->db);
 
 		$this->notices->registered($request, $this->accounts->name($viewer));
+		return $this->one($viewer, $id);
+	}
+
+	/**
+	 * HR records a person's Sick leave by its dates alone: Registered at once, counted in the unit
+	 * its Rule version gives, with no Movement. Over a Registered Annual leave it gives no day
+	 * back, and its trail says so by the establishment rule it cites (ADR 0005).
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws Forbidden the viewer is not an HR officer
+	 * @throws DoesNotExistException $rut is nobody with a record
+	 * @throws Refused a malformed date, or the last day before the first
+	 */
+	public function recordSickLeave(string $viewer, string $rut, string $from, string $to): array {
+		if (!$this->access->writes($viewer)) {
+			throw new Forbidden(self::NOT_HR_SICK_LEAVE);
+		}
+		$type = Absence::SickLeave;
+		$count = $this->countOf($from, $to, $this->ledger->unit($type, $from), null);
+		$uid = $this->entrant($viewer, $rut);
+
+		$request = $this->atomic(function () use ($viewer, $uid, $type, $count, $from, $to): Request {
+			// The person's Requests are written one after the other, this Sick leave among them.
+			$this->people->lock($uid) ?? throw new DoesNotExistException(self::NO_ENTRANT);
+			$cited = $this->cite($type, $from, $to);
+			$overlapped = [];
+			foreach ($this->requests->of($uid) as $other) {
+				if ($other->getLeaveType() === LegalLeaveType::AnnualLeave->value && $other->getState() === RequestState::Registered->value
+					&& $other->getStartsOn() <= $to && $other->getEndsOn() >= $from) {
+					$overlapped[] = sprintf(self::FOLIO_RANGE, (int)$other->getFolio(), Spanish::range($other->getStartsOn(), $other->getEndsOn()));
+				}
+			}
+			$note = null;
+			if ($overlapped !== []) {
+				$rule = $this->rules->at(RuleBook::SICK_LEAVE_ANNUAL_LEAVE, $from);
+				if ($rule->value()['suspendsAnnualLeave'] !== false) {
+					throw new LogicException('The app ships no reading in which a Sick leave suspends Annual leave');
+				}
+				$cited[] = ['rule' => $rule->getRuleId(), 'version' => $rule->getVersion()];
+				$note = sprintf(self::OVER_ANNUAL_LEAVE, implode('; ', $overlapped), $rule->getTitle());
+			}
+			$request = new Request();
+			$request->setUid($uid);
+			$request->setLeaveType($type->id());
+			$request->setStartsOn($from);
+			$request->setEndsOn($to);
+			$request->setDays($count['days']);
+			$request->setState(RequestState::Registered->value);
+			$request->setRuleVersions(json_encode($cited, JSON_THROW_ON_ERROR));
+			$request->setEnteredBy($uid === $viewer ? null : $viewer);
+			$this->requests->insert($request);
+			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, $note));
+			return $request;
+		}, $this->db);
+		return $this->one($viewer, $request->getId());
+	}
+
+	/**
+	 * The decider acknowledges an Absence notice: it leaves their «Por decidir», and nobody
+	 * decides anything.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws DoesNotExistException no such Request, or not the viewer's to read
+	 * @throws Forbidden the viewer does not decide the person's Requests
+	 * @throws Refused it is no Absence notice waiting to be acknowledged
+	 */
+	public function acknowledge(string $viewer, int $id): array {
+		$request = $this->atomic(function () use ($viewer, $id): Request {
+			$request = $this->lockedVisible($viewer, $id);
+			$this->decider($viewer, $request);
+			if ($request->getState() !== RequestState::Informed->value) {
+				throw new Refused(self::NOT_INFORMED);
+			}
+			$request->setState(RequestState::Acknowledged->value);
+			$this->requests->update($request);
+			$this->steps->insert($this->step($request, StepKind::Acknowledged, $viewer, null, null, null));
+			return $request;
+		}, $this->db);
+
+		$this->notices->acknowledged($request);
 		return $this->one($viewer, $id);
 	}
 
@@ -497,11 +602,14 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws DoesNotExistException no such Request, or not the viewer's to read
 	 * @throws Forbidden it is someone else's
-	 * @throws Refused neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started
+	 * @throws Refused a Sick leave, neither approved nor Registered, a Cancellation is already asked or confirmed, or its dates have started
 	 */
 	public function askCancellation(string $viewer, int $id): array {
 		$request = $this->atomic(function () use ($viewer, $id): Request {
 			$request = $this->theirs($viewer, $id);
+			if ($request->getLeaveType() === Absence::SickLeave->value) {
+				throw new Refused(self::SICK_LEAVE_CANCELLATION);
+			}
 			if (!in_array($request->getState(), [RequestState::Approved->value, RequestState::Registered->value], true)) {
 				throw new Refused(self::NOT_CANCELLABLE);
 			}
@@ -737,6 +845,9 @@ class Requests {
 	 * @return array{list<string>, list<RecursosHumanosAvailable>, list<string>}
 	 */
 	private function check(string $uid, LeaveType $type, Unit $unit, array $count, string $from, string $to): array {
+		if ($type === Absence::SickLeave) {
+			return [[self::SICK_LEAVE_BY_HR], [], []];
+		}
 		$person = $this->people->byUid($uid);
 		if ($person === null) {
 			return [[self::NO_RECORD], [], []];
@@ -746,8 +857,10 @@ class Requests {
 		if ($this->grants->missing($person, $lines, $today) !== []) {
 			return [[sprintf(self::MISSING_DAYS, Day::year($today))], [], []];
 		}
-		if (Regime::inForce($lines, $from) !== Regime::EstatutoAps || Regime::inForce($lines, $to) !== Regime::EstatutoAps) {
-			return [[self::HONORARIOS], [], []];
+		// An Absence notice is for honorarios only, and every other Leave type for the Estatuto APS only.
+		$regime = $type === Absence::Notice ? Regime::Honorarios : Regime::EstatutoAps;
+		if (Regime::inForce($lines, $from) !== $regime || Regime::inForce($lines, $to) !== $regime) {
+			return [[$type === Absence::Notice ? self::NOT_HONORARIOS : self::HONORARIOS], [], []];
 		}
 		$annualLeaveFrom = $this->grants->annualLeaveFrom($person);
 		if ($type === LegalLeaveType::AnnualLeave && $from < $annualLeaveFrom) {
@@ -1017,9 +1130,9 @@ class Requests {
 
 	/**
 	 * @param list<Request> $requests
-	 * @return list<RecursosHumanosRequest>
+	 * @return list<RecursosHumanosRequest> as $viewer reads them
 	 */
-	private function views(array $requests): array {
+	private function views(string $viewer, array $requests): array {
 		$trails = $this->steps->of(array_map(static fn (Request $request): int => $request->getId(), $requests));
 		$ids = [];
 		foreach ($trails as $trail) {
@@ -1033,7 +1146,7 @@ class Requests {
 		foreach ($requests as $request) {
 			$uid = $request->getUid();
 			$theirs[$uid] ??= $this->requests->of($uid);
-			$views[] = $this->view($request, $trails[$request->getId()], $delegations, $theirs[$uid]);
+			$views[] = $this->view($viewer, $request, $trails[$request->getId()], $delegations, $theirs[$uid]);
 		}
 		return $views;
 	}
@@ -1042,9 +1155,9 @@ class Requests {
 	 * @param list<RequestStep> $trail
 	 * @param array<int, Delegation> $delegations by id
 	 * @param list<Request> $theirs the person's Requests
-	 * @return RecursosHumanosRequest
+	 * @return RecursosHumanosRequest as $viewer reads it
 	 */
-	private function view(Request $request, array $trail, array $delegations, array $theirs): array {
+	private function view(string $viewer, Request $request, array $trail, array $delegations, array $theirs): array {
 		$uid = $request->getUid();
 		$type = $this->typeOf($request);
 		$state = RequestState::from($request->getState());
@@ -1058,7 +1171,7 @@ class Requests {
 				$cited[] = RuleBook::view($version);
 			}
 		}
-		return [
+		$view = [
 			'id' => $request->getId(),
 			'person' => [
 				'uid' => $uid,
@@ -1085,12 +1198,16 @@ class Requests {
 			'enteredBy' => $request->getEnteredBy() === null ? null : $this->accounts->view((string)$request->getEnteredBy()),
 			'late' => $request->getLate() === true,
 			'cancellation' => $request->getCancellation(),
-			'decider' => ($state === RequestState::Pending || $request->getCancellation() === CancellationState::Asked->value) && $person !== null
+			'decider' => ($state === RequestState::Pending || $state === RequestState::Informed || $request->getCancellation() === CancellationState::Asked->value) && $person !== null
 				? $this->deciders->view($this->deciders->of($person)) : null,
 			'available' => $state->inFlight() && $type->keepsBalance() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [],
 			'ruleVersions' => $cited,
 			'trail' => array_map(fn (RequestStep $step): array => $this->stepView($step, $delegations), $trail),
 		];
+		// A Sick leave is «Ausente» and its dates to everyone but its person and HR.
+		return $type === Absence::SickLeave && $viewer !== $uid && !$this->access->writes($viewer)
+			? array_replace($view, ['leaveType' => self::ABSENT, 'leaveTypeTitle' => self::ABSENT_TITLE, 'enteredBy' => null, 'ruleVersions' => [], 'trail' => []])
+			: $view;
 	}
 
 	/**

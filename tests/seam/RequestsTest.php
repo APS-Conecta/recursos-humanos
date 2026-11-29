@@ -22,7 +22,9 @@ use DateTimeZone;
  * versions: Training off its Balance, unpaid leave up to its days a year, and marriage or civil
  * union, bereavement by relationship and birth from their first day to the last the app finds;
  * an HR officer or the person's Jefatura enters a Request on the person's behalf, and a Request
- * for days already past is marked «Ingresada después» (recursos-humanos#10). The days asked are in the first two weeks of
+ * for days already past is marked «Ingresada después» (recursos-humanos#10). A person on honorarios informs an Absence
+ * notice, which their Jefatura acknowledges, and HR records a Sick leave by its dates alone, which gives no day of a
+ * Registered Annual leave back and reads «Ausente» to everyone but its person and HR (recursos-humanos#12). The days asked are in the first two weeks of
  * March, which hold no Public holiday in any year (Good Friday falls on 20 March at the
  * earliest): of the current year, or of next year for a Request that must not have started, so
  * the suite reads the same any day it runs.
@@ -651,6 +653,123 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([false, true], array_column(self::mine($person), 'late'), '«Mis solicitudes» carries the mark');
 	}
 
+	public function testAPersonOnHonorariosOnlyInformsAnAbsenceWhichTheirJefaturaAcknowledgesWithoutABalance(): void {
+		$person = self::completed(self::$jefatura, ['regime' => 'honorarios']);
+		foreach (['annualLeave', 'administrativeDay'] as $type) {
+			self::assertSame([422, ['message' => 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.']],
+				self::answer(self::asks($person, $type, self::march(1, 0), self::march(1, 0))));
+		}
+
+		$types = array_column(self::ocs($person, 'GET', self::API . '/leave-types')['data']['leaveTypes'], 'id');
+		self::assertSame('absenceNotice', end($types), '«Nueva solicitud» lists the Absence notice last');
+		$informed = self::asks($person, 'absenceNotice', self::march(1, 0), self::march(1, 2));
+
+		self::assertSame(201, $informed['status'], json_encode($informed['data']));
+		$notice = $informed['data']['request'];
+		$id = $notice['id'];
+		self::assertSame(['informed', 'Aviso de ausencia', 3, []], [$notice['state'], $notice['leaveTypeTitle'], $notice['days'], $notice['available']]);
+		self::assertSame([['kind' => 'informed', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null]], self::trail($notice));
+		self::assertSame([], self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a notice writes no Movement');
+		self::assertSame($person . ' informa una ausencia', self::notification(self::$jefatura, $id)['subject'] ?? null);
+		self::assertContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'), '«Por decidir» lists the notice');
+
+		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/acknowledgement")['status']);
+		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o, sin jefatura, el Director/a.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/acknowledgement")));
+		$acknowledged = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement");
+
+		self::assertSame(201, $acknowledged['status'], json_encode($acknowledged['data']));
+		self::assertSame('acknowledged', $acknowledged['data']['request']['state']);
+		self::assertSame(['kind' => 'acknowledged', 'actor' => self::$jefatura, 'capacity' => null, 'delegation' => null, 'note' => null],
+			self::trail($acknowledged['data']['request'])[1]);
+		self::assertNotContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertNull(self::notification(self::$jefatura, $id), 'the notice leaves the Jefatura\'s notifications');
+		self::assertSame([422, ['message' => 'Solo se toma conocimiento de un aviso de ausencia informado.']],
+			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement")));
+	}
+
+	public function testOnlyAPersonOnHonorariosInformsAnAbsenceAndAnAskedRequestIsNoNotice(): void {
+		$person = self::completed(self::$jefatura);
+		$asked = ['leaveType' => 'absenceNotice', 'from' => self::march(1, 0), 'to' => self::march(1, 0)];
+		$refusal = 'El aviso de ausencia es para quienes están a honorarios: pide el tipo de permiso que corresponde.';
+
+		self::assertSame([422, ['message' => $refusal]], self::answer(self::sends($person, $asked)));
+		self::assertSame([$refusal], self::previews($person, $asked)['data']['errors']);
+		$pending = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
+		self::assertSame([422, ['message' => 'Solo se toma conocimiento de un aviso de ausencia informado.']],
+			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$pending/acknowledgement")));
+	}
+
+	public function testHrRecordsASickLeaveByDatesOnlyRegisteredAtOnceWhichEveryoneButThePersonAndHrReadsAsAusente(): void {
+		$person = self::person();
+		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		// Saturday to Tuesday: a Sick leave counts in días corridos.
+		$from = self::march(1, 5);
+		$to = self::march(2, 1);
+		foreach ([$person, self::$jefatura] as $other) {
+			self::assertSame([403, ['message' => 'Solo Recursos Humanos registra las licencias médicas.']],
+				self::answer(self::recordsSickLeave($other, ['rut' => $rut, 'from' => $from, 'to' => $to])));
+		}
+
+		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $from, 'to' => $to, 'comment' => 'Diagnóstico']);
+
+		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
+		$sick = $recorded['data']['request'];
+		self::assertSame(['sickLeave', 'Licencia médica', 'registered', 'corridos', 4, null, null, self::$officer],
+			[$sick['leaveType'], $sick['leaveTypeTitle'], $sick['state'], $sick['unit'], $sick['days'], $sick['comment'], $sick['folio'], $sick['enteredBy']['uid'] ?? null]);
+		self::assertSame([['kind' => 'registered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null]], self::trail($sick));
+		self::assertSame(['sickLeaveDays'], array_column($sick['ruleVersions'], 'rule'));
+		self::assertSame([], self::movements($person, 'leaveType', 'sickLeave'), 'a Sick leave writes no Movement');
+		self::assertSame(15, self::balance($person, 'annualLeave')['balance']);
+		self::assertNotContains($sick['id'], array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'), 'nothing waits to be registered');
+
+		$id = $sick['id'];
+		$reads = static fn (string $reader): array => array_intersect_key(self::ocs($reader, 'GET', self::API . "/requests/$id")['data']['request'],
+			['leaveType' => 0, 'leaveTypeTitle' => 0, 'from' => 0, 'to' => 0, 'comment' => 0, 'enteredBy' => 0, 'ruleVersions' => 0, 'trail' => 0]);
+		self::assertSame(['sickLeave', 'Licencia médica'], array_values(array_intersect_key($reads($person), ['leaveType' => 0, 'leaveTypeTitle' => 0])));
+		self::assertSame('sickLeave', $reads(self::$officer)['leaveType']);
+		self::assertSame(['leaveType' => 'absent', 'leaveTypeTitle' => 'Ausente', 'from' => $from, 'to' => $to, 'comment' => null, 'enteredBy' => null, 'ruleVersions' => [], 'trail' => []],
+			$reads(self::$jefatura), 'the Jefatura reads «Ausente» and the dates, nothing else');
+		self::assertSame('sickLeave', self::mine($person)[0]['leaveType']);
+	}
+
+	public function testNobodyAsksForASickLeaveOrItsCancellationAndHrRecordsOneOnlyWithRealDatesForSomeoneWithARecord(): void {
+		$person = self::person();
+		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		$next = self::$year + 1;
+
+		self::assertSame([422, ['message' => 'La licencia médica la registra Recursos Humanos, solo con sus fechas.']],
+			self::answer(self::asks($person, 'sickLeave', self::march(1, 0), self::march(1, 0))));
+		self::assertSame(404, self::recordsSickLeave(self::$officer, ['rut' => self::rut(), 'from' => self::march(1, 0), 'to' => self::march(1, 0)])['status']);
+		self::assertSame([422, ['message' => 'Elige la fecha de inicio.']],
+			self::answer(self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => 'mañana', 'to' => self::march(1, 0)])));
+		self::assertSame([422, ['message' => 'La fecha de término es anterior a la de inicio.']],
+			self::answer(self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 1), 'to' => self::march(1, 0)])));
+
+		$ahead = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 0, $next), 'to' => self::march(1, 0, $next)])['data']['request']['id'];
+		self::assertSame([422, ['message' => 'La licencia médica la corrige Recursos Humanos.']],
+			self::answer(self::ocs($person, 'POST', self::API . "/requests/$ahead/cancellation")));
+	}
+
+	public function testASickLeaveOverARegisteredAnnualLeaveReturnsNoDayAndSaysSoByTheEstablishmentRule(): void {
+		$person = self::person();
+		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		$leave = self::approved($person, 'annualLeave', self::march(1, 0), self::march(1, 4));
+		$folio = self::ocs(self::$officer, 'POST', self::API . "/requests/$leave/registration")['data']['request']['folio'];
+
+		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 2), 'to' => self::march(2, 0)]);
+
+		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
+		$sick = $recorded['data']['request'];
+		$monday = (int)substr(self::march(1, 0), 8);
+		self::assertSame(sprintf('No devuelve días del feriado legal registrado (folio %d, del %d al %d de marzo de %d): regla del establecimiento «Una licencia médica no suspende el feriado legal».',
+			$folio, $monday, $monday + 4, self::$year), self::trail($sick)[0]['note']);
+		$rule = array_column($sick['ruleVersions'], null, 'rule')['sickLeaveAnnualLeave'] ?? null;
+		self::assertSame(['Una licencia médica no suspende el feriado legal', true], [$rule['title'] ?? null, $rule['establishmentRule'] ?? null]);
+		self::assertSame([[-5, $leave]], array_map(static fn (array $use): array => [$use['quantity'], $use['request']], self::movements($person, 'kind', 'use')));
+		self::assertSame([10, 10], array_values(array_intersect_key(self::balance($person, 'annualLeave'), ['balance' => 0, 'available' => 0])), 'no day comes back');
+	}
+
 	/**
 	 * A complete record under the Estatuto APS with more than a year of service, so this year's
 	 * Annual leave (15) and Administrative days (6) are granted; $jefatura decides its Requests.
@@ -681,6 +800,16 @@ class RequestsTest extends SeamTestCase {
 	/** @return list<array<string, mixed>> «Mis solicitudes»: the person's own Requests, newest first */
 	private static function mine(string $person): array {
 		return self::ocs($person, 'GET', self::API . '/requests')['data']['requests'];
+	}
+
+	/**
+	 * «Registrar licencia médica» with these fields, as $viewer.
+	 *
+	 * @param array<string, mixed> $recorded
+	 * @return array{status: int, data: mixed}
+	 */
+	private static function recordsSickLeave(string $viewer, array $recorded): array {
+		return self::ocs($viewer, 'POST', self::API . '/sick-leaves', $recorded);
 	}
 
 	/**

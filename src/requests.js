@@ -10,6 +10,8 @@ export const STATES = {
 	registered: { name: 'Registrada', variant: 'success' },
 	withdrawn: { name: 'Desistida', variant: 'tertiary' },
 	cancelled: { name: 'Anulada', variant: 'tertiary' },
+	informed: { name: 'Informada', variant: 'warning' },
+	acknowledged: { name: 'En conocimiento', variant: 'success' },
 }
 
 /** The chip of a Request whose first day had passed when it was asked (story 14). */
@@ -33,7 +35,7 @@ export const CANCELLATIONS = {
 /** «Mis solicitudes»' filter: each option's words and the states it shows; null shows them all. */
 export const FILTERS = [
 	{ id: 'all', name: 'Todas', states: null },
-	{ id: 'inFlight', name: 'En curso', states: ['pending', 'approved'] },
+	{ id: 'inFlight', name: 'En curso', states: ['pending', 'approved', 'informed'] },
 	{ id: 'registered', name: 'Registradas', states: ['registered'] },
 	{ id: 'closed', name: 'Rechazadas, desistidas o anuladas', states: ['rejected', 'withdrawn', 'cancelled'] },
 ]
@@ -56,6 +58,8 @@ const STEPS = {
 	cancellationConfirmed: 'Confirmó la anulación',
 	cancellationNotConfirmed: 'No confirmó la anulación',
 	cancellationRegistered: 'Registró la anulación',
+	informed: 'Informó la ausencia',
+	acknowledged: 'Tomó conocimiento',
 }
 
 /** A trail step's headline: «Aprobó por delegación del Director/a». */
@@ -90,12 +94,13 @@ export const cancellationRefusal = (request) => (request.cancellation === 'notCo
 
 /**
  * Whether the person may ask for the Request's Cancellation: approved or Registered, no
- * Cancellation under way, and its first day still ahead (the API refuses the rest).
+ * Cancellation under way, its first day still ahead, and no Sick leave, which only HR corrects
+ * (the API refuses the rest).
  *
  * @param {object} request the API's Request
  * @param {string} today YYYY-MM-DD
  */
-export const cancellable = (request, today) => ['approved', 'registered'].includes(request.state)
+export const cancellable = (request, today) => request.leaveType !== 'sickLeave' && ['approved', 'registered'].includes(request.state)
 	&& !['asked', 'confirmed'].includes(request.cancellation) && request.from > today
 
 /**

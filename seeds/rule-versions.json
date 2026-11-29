@@ -108,5 +108,35 @@
 		"basis": "Código del Trabajo art. 195 inc. 2",
 		"from": "2011-10-17",
 		"establishmentRule": false
+	},
+	{
+		"rule": "absenceNotice",
+		"version": 1,
+		"title": "Aviso de ausencia a honorarios",
+		"summary": "Quien está a honorarios no tiene feriado legal ni días administrativos: informa sus ausencias a su jefatura con un aviso, que no descuenta de ningún saldo y que la jefatura toma en conocimiento. Se cuenta en días corridos.",
+		"value": {"unit": "corridos"},
+		"basis": "Contrato a honorarios, fuera del Estatuto de Atención Primaria (Ley 19.378)",
+		"from": "2026-11-19",
+		"establishmentRule": true
+	},
+	{
+		"rule": "sickLeaveDays",
+		"version": 1,
+		"title": "Licencia médica",
+		"summary": "Recursos Humanos la registra solo con sus fechas, sin diagnóstico ni documento, y queda registrada de inmediato. Se cuenta en días corridos y no descuenta de ningún saldo.",
+		"value": {"unit": "corridos"},
+		"basis": "Ley 19.378 art. 19; DS 3 de 1984 del Ministerio de Salud",
+		"from": "1995-04-13",
+		"establishmentRule": false
+	},
+	{
+		"rule": "sickLeaveAnnualLeave",
+		"version": 1,
+		"title": "Una licencia médica no suspende el feriado legal",
+		"summary": "Una licencia médica que cae en un feriado legal registrado no lo suspende: no devuelve días.",
+		"value": {"suspendsAnnualLeave": false},
+		"basis": "Dictamen CGR E378921N23, que dice que el feriado legal se suspende",
+		"from": "2026-11-19",
+		"establishmentRule": true
 	}
 ]

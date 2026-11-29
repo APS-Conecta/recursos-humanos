@@ -138,8 +138,14 @@ regional and local ones are added by the HR officer.
 _Avoid_: feriado (alone: it also names Annual leave)
 
 **Sick leave** (licencia médica):
-A period a doctor's licence keeps a person away, recorded only by its dates, never by its diagnosis.
+A period a doctor's licence keeps a person away, which an HR officer records only by its dates, never by its
+diagnosis; it does not suspend Annual leave (ADR 0005).
 _Avoid_: licencia (alone), reposo
+
+**Absence notice** (aviso de ausencia):
+What a person on honorarios sends their Jefatura for the days they will be away: it keeps no Balance and nobody
+decides it; the Jefatura acknowledges it.
+_Avoid_: permiso a honorarios
 
 **Receipt** (comprobante):
 The printable PDF of a Registered Request, with its trail and lines for hand signatures, for the paper personnel

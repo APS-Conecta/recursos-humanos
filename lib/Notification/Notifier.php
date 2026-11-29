@@ -81,6 +81,11 @@ class Notifier implements INotifier {
 				sprintf('%s: «%s»', $what, $about['reason']),
 				'mis-solicitudes',
 			],
+			Notices::INFORMED => [
+				sprintf('%s informa una ausencia', $about['name']),
+				sprintf('%s. Toma conocimiento en «Por decidir».', ucfirst($range)),
+				'por-decidir',
+			],
 			Notices::CANCELLED => [
 				sprintf('%s registró la anulación de tu solicitud', $about['name']),
 				sprintf('%s: los días vuelven a tu disponible.', $what),

@@ -8,8 +8,9 @@ namespace OCA\RecursosHumanos;
 
 /**
  * The shapes the OCS API answers with, for openapi.json. A `leaveType` is a Legal leave type's
- * value or a Local leave type's `local-` id; a quantity (`days`, `balance`, `quantity`) is in its
- * Leave type's `measure`, days or hours.
+ * value, a Local leave type's `local-` id, `absenceNotice` or `sickLeave`; a Request's is
+ * `absent` for a Sick leave read by anyone but its person and HR. A quantity (`days`,
+ * `balance`, `quantity`) is in its Leave type's `measure`, days or hours.
  *
  * @psalm-type RecursosHumanosAccount = array{
  *     uid: string,
@@ -169,7 +170,7 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosRequestStep = array{
- *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered'|'withdrawn'|'cancellationAsked'|'cancellationConfirmed'|'cancellationNotConfirmed'|'cancellationRegistered',
+ *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered'|'withdrawn'|'cancellationAsked'|'cancellationConfirmed'|'cancellationNotConfirmed'|'cancellationRegistered'|'informed'|'acknowledged',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     capacity: 'delegation'|'director'|null,
@@ -193,7 +194,7 @@ namespace OCA\RecursosHumanos;
  *     years: list<RecursosHumanosYearCount>,
  *     counted: list<string>,
  *     skipped: list<RecursosHumanosSkippedDay>,
- *     state: 'pending'|'approved'|'rejected'|'registered'|'withdrawn'|'cancelled',
+ *     state: 'pending'|'approved'|'rejected'|'registered'|'withdrawn'|'cancelled'|'informed'|'acknowledged',
  *     cancellation: 'asked'|'confirmed'|'notConfirmed'|null,
  *     folio: ?int,
  *     comment: ?string,

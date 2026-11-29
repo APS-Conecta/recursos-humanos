@@ -10,6 +10,7 @@ use APS\Common\Text;
 use LogicException;
 use OCA\RecursosHumanos\Db\RuleVersion;
 use OCA\RecursosHumanos\Db\RuleVersionMapper;
+use OCA\RecursosHumanos\Ledger\Absence;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\LegalLeaveType;
 use OCA\RecursosHumanos\Ledger\LocalLeaveType;
@@ -43,6 +44,9 @@ class RuleBook {
 	public const BIRTH_DAYS = 'birthDays';
 	public const ANNUAL_LEAVE_REJECTION = 'annualLeaveRejection';
 	public const SHIFT_STAFF_COUNT = 'shiftStaffCount';
+	public const ABSENCE_NOTICE = 'absenceNotice';
+	public const SICK_LEAVE_DAYS = 'sickLeaveDays';
+	public const SICK_LEAVE_ANNUAL_LEAVE = 'sickLeaveAnnualLeave';
 
 	private const SEED = __DIR__ . '/../../seeds/rule-versions.json';
 
@@ -122,10 +126,10 @@ class RuleBook {
 		return [...LegalLeaveType::cases(), ...$this->localLeaveTypes()];
 	}
 
-	/** The Leave type of an API value; null when the app knows none. */
+	/** The Leave type of an API value, an Absence's among them; null when the app knows none. */
 	public function leaveType(string $id): ?LeaveType {
 		if (!str_starts_with($id, LocalLeaveType::PREFIX)) {
-			return LegalLeaveType::tryFrom($id);
+			return LegalLeaveType::tryFrom($id) ?? Absence::tryFrom($id);
 		}
 		$versions = $this->versions()[$id] ?? null;
 		return $versions === null ? null : new LocalLeaveType($versions);

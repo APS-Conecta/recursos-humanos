@@ -80,6 +80,10 @@ class SeedsTest extends TestCase {
 					|| !in_array($line['unit'] ?? null, self::UNITS, true)) === [],
 			'birthDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0
 				&& in_array($value['unit'] ?? null, self::UNITS, true),
+			'absenceNotice' => static fn (array $value): bool => in_array($value['unit'] ?? null, self::UNITS, true),
+			'sickLeaveDays' => static fn (array $value): bool => in_array($value['unit'] ?? null, self::UNITS, true),
+			// The app reads only the establishment's reading, in which a Sick leave gives no day back.
+			'sickLeaveAnnualLeave' => static fn (array $value): bool => ($value['suspendsAnnualLeave'] ?? null) === false,
 		];
 		$versions = json_decode((string)file_get_contents(self::SEEDS . '/rule-versions.json'), true, flags: JSON_THROW_ON_ERROR);
 		self::assertIsList($versions, 'rule-versions.json is a list of Rule versions');

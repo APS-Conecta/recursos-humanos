@@ -14,12 +14,16 @@ enum RequestState: string {
 	case Approved = 'approved';
 	/** Rejected with a written reason. */
 	case Rejected = 'rejected';
-	/** Registered by HR: its use Movements changed the Balance, and it has its folio. */
+	/** Registered by HR: its use Movements changed the Balance, and it has its folio; a Sick leave is Registered as HR records it, with neither. */
 	case Registered = 'registered';
 	/** Withdrawn by the person before a decision: it leaves no Movement. */
 	case Withdrawn = 'withdrawn';
 	/** Its Cancellation is Registered: a Registered Request's days came back by cancellation Movements. */
 	case Cancelled = 'cancelled';
+	/** An Absence notice a person on honorarios informed, waiting for their Jefatura to acknowledge it. */
+	case Informed = 'informed';
+	/** An Absence notice its Jefatura acknowledged. */
+	case Acknowledged = 'acknowledged';
 
 	/** Whether its days still come off Available (CONTEXT.md): waiting, or approved but not registered. */
 	public function inFlight(): bool {
