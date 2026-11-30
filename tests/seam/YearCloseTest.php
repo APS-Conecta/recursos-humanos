@@ -134,10 +134,14 @@ class YearCloseTest extends SeamTestCase {
 
 		self::assertSame([['year' => self::$next, 'balance' => 30, 'inFlight' => 0, 'available' => 30]], self::nextYearAvailable(self::$carrying));
 
-		self::approvedAndRegistered(self::$officer, self::$director, self::$carrying, 'annualLeave', $from, $to);
+		$id = self::approvedAndRegistered(self::$officer, self::$director, self::$carrying, 'annualLeave', $from, $to);
 
 		self::assertEqualsCanonicalizing([[self::$year, $from, -15], [self::$next, $from, -5]], self::uses(self::$carrying), '20 days: the 15 carried first, then 5 of next year\'s');
 		self::assertSame([[self::$year, 0], [self::$next, 10]], self::periods(self::$carrying, 'annualLeave'));
+		self::assertSame(201, self::ocs(self::$carrying, 'POST', self::API . "/requests/$id/cancellation")['status']);
+		self::assertSame(201, self::ocs(self::$director, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")['status']);
+		self::assertSame([[self::$year, 15], [self::$next, 15]], self::periods(self::$carrying, 'annualLeave'), 'a Cancellation gives each period its days back');
 	}
 
 	public function testAThirdPeriodLapses(): void {
