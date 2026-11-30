@@ -92,6 +92,16 @@ class RecountTest extends SeamTestCase {
 		self::assertSame([], self::appNotifications($staff));
 	}
 
+	public function testARegimeChangeDatedLastYearPreviewsLastYearsDifferenceToo(): void {
+		$preview = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewedRut . '/regimes/recount?'
+			. http_build_query(['regime' => 'honorarios', 'from' => (self::$year - 1) . '-01-01']));
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		$last = self::$year - 1;
+		self::assertSame([[$last, 'annualLeave', -15], [$last, 'administrativeDay', -6], [$last, 'training', -5],
+			[self::$year, 'annualLeave', -15], [self::$year, 'administrativeDay', -6], [self::$year, 'training', -5]], self::legalLines($preview['data']['recount']));
+	}
+
 	public function testABalanceCorrectionIsAMovementWithItsReasonInThePersonsTrail(): void {
 		[$staff, $rut] = self::staffAndRut();
 
@@ -177,14 +187,28 @@ class RecountTest extends SeamTestCase {
 		self::assertSame('2019-03-04', self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['startDate']);
 	}
 
-	public function testARegimeChangesReasonIsAtMostAThousandCharacters(): void {
-		[$staff, $rut] = self::staffAndRut();
+	public function testARegimeChangeAndItsPreviewAreRefusedWithTheReason(): void {
+		[, $rut] = self::staffAndRut();
+		$preview = static fn (string $regime, string $from): array => self::ocs(self::$officer, 'GET', self::APP . "/people/$rut/regimes/recount?" . http_build_query(['regime' => $regime, 'from' => $from]));
 
-		$answer = self::ocs(self::$officer, 'POST', self::APP . "/people/$rut/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-01-01', 'reason' => str_repeat('a', 1001)]);
-		$preview = self::ocs(self::$officer, 'GET', self::APP . "/people/$rut/regimes/recount?regime=estatutoAps&from=" . self::$year . '-01-01');
+		$answers = [
+			'a reason too long' => self::ocs(self::$officer, 'POST', self::APP . "/people/$rut/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-01-01', 'reason' => str_repeat('a', 1001)]),
+			'a preview of no Regime' => $preview('contrata', self::$year . '-01-01'),
+			'a preview of no day' => $preview('honorarios', self::$year . '-02-30'),
+			'a preview of the same Regime' => $preview('estatutoAps', self::$year . '-01-01'),
+			'a preview on a line\'s date' => $preview('honorarios', '2019-03-04'),
+			'a preview before the first line' => $preview('honorarios', '2019-03-03'),
+		];
 
-		self::assertSame([422, 'El motivo va en a lo más 1000 caracteres.'], [$answer['status'], $answer['data']['message']]);
-		self::assertSame([422, 'Ese ya es su régimen en esa fecha.'], [$preview['status'], $preview['data']['message']], 'the preview refuses what the change refuses');
+		self::assertSame([
+			'a reason too long' => [422, 'El motivo va en a lo más 1000 caracteres.'],
+			'a preview of no Regime' => [422, 'Elige el régimen: Estatuto APS u Honorarios / sin derecho.'],
+			'a preview of no day' => [422, 'Elige la fecha desde la que rige el régimen.'],
+			'a preview of the same Regime' => [422, 'Ese ya es su régimen en esa fecha.'],
+			'a preview on a line\'s date' => [422, 'Ya hay un régimen desde esa fecha.'],
+			'a preview before the first line' => [422, 'Esa fecha es anterior al primer régimen de la ficha.'],
+		], array_map(static fn (array $answer): array => [$answer['status'], $answer['data']['message'] ?? null], $answers));
+		self::assertCount(1, self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['regimes']);
 	}
 
 	public function testOnlyHrCorrectsAndPreviewsAndNobodyReachesAnUnknownRut(): void {
