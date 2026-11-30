@@ -20,6 +20,7 @@ use RuntimeException;
  */
 abstract class SeamTestCase extends TestCase {
 	private const BASE = 'http://localhost/ocs/v2.php';
+	private const DAV = 'http://localhost/remote.php/dav/files/';
 	private const OCC = '/var/www/html/occ';
 	protected const APP = '/apps/recursos_humanos/api/v1';
 	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
@@ -160,6 +161,16 @@ abstract class SeamTestCase extends TestCase {
 	}
 
 	/**
+	 * A WebDAV call as the person on a path of their Files, answered raw, as the Files app or a
+	 * desktop client reaches a file; a PROPFIND lists the folder's children too.
+	 *
+	 * @return array{status: int, type: string, body: string}
+	 */
+	protected static function dav(string $person, string $method, string $path): array {
+		return self::http($person, $method, rawurlencode($person) . '/' . implode('/', array_map('rawurlencode', explode('/', $path))), null, ['Depth: 1'], self::DAV);
+	}
+
+	/**
 	 * @param array{status: int, type: string, body: string} $answer
 	 * @return array{status: int, data: mixed}
 	 */
@@ -173,8 +184,8 @@ abstract class SeamTestCase extends TestCase {
 	 * @param list<string> $headers
 	 * @return array{status: int, type: string, body: string}
 	 */
-	private static function http(?string $person, string $method, string $path, string|array|null $body = null, array $headers = []): array {
-		$curl = curl_init(self::BASE . $path);
+	private static function http(?string $person, string $method, string $path, string|array|null $body = null, array $headers = [], string $base = self::BASE): array {
+		$curl = curl_init($base . $path);
 		if ($body !== null) {
 			curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
 		}

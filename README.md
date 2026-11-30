@@ -42,6 +42,18 @@ acumuló del año anterior, y la sube: la app revisa cada fila y muestra las ace
 guardar nada (`InitialLoad::preview`), y solo «Guardar» escribe cada ficha aceptada con un movimiento «Carga inicial»
 por cada saldo distinto de lo que su año le concede (`InitialLoad::apply`). El feriado legal del año anterior queda en
 su propio período, que la ficha muestra aparte (`Ledger::open`).
+Después de cada cambio, la app reescribe la planilla de respaldo «Planilla de respaldo.xlsx», con las hojas Saldos,
+Solicitudes, Movimientos y Totales, en la carpeta de grupo que el Provisionador crea en «Unidades/Recursos Humanos»
+(`RecordSheet::rewrite`, por el trabajo en segundo plano `RecordSheetRewrite`, que encolan cada llamada a la API v1 que
+no es un GET ni un rechazo y cada movimiento escrito). Saldos tiene las columnas de la carga inicial, y la licencia
+médica figura en Solicitudes como «Ausente», solo con sus fechas. La carpeta la abren solo el grupo de cargo de
+Recursos Humanos, con todos los permisos, y los grupos con vista general, solo para leer: la app los fija al reescribir
+la planilla y cada vez que un administrador cambia los grupos con vista general (`TeamFolder::keepGroups`, con el
+FolderManager de la app Carpetas de equipo, pues Nextcloud 34 no ofrece una interfaz pública para ellas). Una copia
+corregida vuelve en «Ajustes › Planilla de respaldo» por la misma revisión de la carga inicial (`InitialLoad::preview`
+e `InitialLoad::apply` sobre la hoja Saldos): una fila de una ficha debe conservar sus datos, cada saldo que cambia se
+muestra antes de guardar y «Guardar» lo escribe como una corrección (`People::correctBalance`); una fila sin cambios
+queda fuera.
 Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
 (`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
 anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por
@@ -88,7 +100,8 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
 - `make aps-drift`: prueba que las copias de aps-common (`vendor/aps/common/src`, `src/aps`) son iguales al paquete.
 - `make test`: las compuertas estáticas, en un contenedor PHP sin Nextcloud.
 - `make deps && make instance-up`: una instancia desechable de Nextcloud 34 con PostgreSQL 18 en
-  http://localhost:8094 (admin / admin), con los grupos de cargo que crea la suite.
+  http://localhost:8094 (admin / admin), con los grupos de cargo que crea la suite, la app Carpetas de equipo y un
+  trabajador que corre la reescritura de la planilla de respaldo (`WORKER` en el `Makefile`).
 - `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS y occ.
 - `make openapi`: regenera `openapi.json`.
 - `make instance-clean`: borra la instancia y su base de datos.

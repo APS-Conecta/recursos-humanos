@@ -26,6 +26,8 @@ final class XlsxWriter {
 	/** The styles' indexes in styles.xml: the first row's bold, and a day. */
 	private const BOLD = 1;
 	private const DAY = 2;
+	/** Excel's day count of 1 January 1970. */
+	public const UNIX_DAY = 25569;
 
 	/**
 	 * Writes the sheets, in order, to $path.
@@ -70,6 +72,11 @@ final class XlsxWriter {
 		if (!$zip->close()) {
 			throw new RuntimeException('The workbook could not be written.');
 		}
+	}
+
+	/** A day, YYYY-MM-DD, as Excel saves a date cell: its count of days since 30 December 1899. */
+	public static function serial(string $day): int {
+		return intdiv((int)strtotime("$day UTC"), 86400) + self::UNIX_DAY;
 	}
 
 	/** 1 → A, 28 → AB. */

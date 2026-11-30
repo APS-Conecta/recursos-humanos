@@ -11,6 +11,9 @@ APS ?= $(CURDIR)/../aps-common
 DOCKER := docker run --rm -v "$(CURDIR)":/app -v "$(APS)":/aps-common -w /app $(IMG)
 COMPOSE := docker compose -f compose.dev.yaml
 OCC := $(COMPOSE) exec --user www-data nextcloud php occ
+# A background-job worker for the Record sheet's rewrite, as the suite's cron runs it, restarted
+# when its 30 s end so it reads the app's code afresh («IA»'s WORKER).
+WORKER := while :; do php occ background-job:worker -t 30 'OCA\\RecursosHumanos\\BackgroundJob\\RecordSheetRewrite'; done
 
 .PHONY: test bundles build-test-image deps instance-up instance-occ instance-down instance-clean test-seam openapi aps-sync aps-drift clean
 
@@ -44,11 +47,16 @@ instance-up:
 	for g in $(GROUPS); do $(OCC) group:add $$g >/dev/null 2>&1 || true; done
 	# Its welcome modal covers every page a browser check opens.
 	$(OCC) app:disable firstrunwizard >/dev/null
+	# Team folders, as on the suite: the Record sheet's restricted folder is one. Docker creates
+	# custom_apps/ root-owned for this repo's bind mount, and the App Store installs there.
+	$(COMPOSE) exec nextcloud chown www-data:www-data /var/www/html/custom_apps
+	$(OCC) app:enable groupfolders 2>/dev/null || $(OCC) app:install groupfolders
 	$(OCC) app:enable recursos_humanos
 	# Restart AFTER enabling: the web workers cache the route collection and the enabled apps
 	# in APCu, and occ cannot invalidate it (Estadística's Makefile, farmacia d4b7e43).
 	$(COMPOSE) restart nextcloud
 	$(COMPOSE) up -d --wait
+	$(COMPOSE) exec -d --user www-data nextcloud sh -c "$(WORKER)"
 	@echo "Instance ready at http://localhost:8094 (admin / admin)"
 
 # Run any occ command:  make instance-occ CMD="app:list"
