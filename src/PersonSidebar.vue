@@ -206,7 +206,7 @@
 					<NcNoteCard type="warning" heading="Falta completar">
 						Sin su ficha no puede pedir días: falta el RUT, el nombre y los apellidos, la fecha de ingreso, el servicio anterior, el régimen y la jefatura directa.
 					</NcNoteCard>
-					<div class="rh-buttons">
+					<div v-if="writes" class="rh-buttons">
 						<NcButton variant="primary" @click="open('complete')">
 							Completar ficha
 						</NcButton>
@@ -218,7 +218,7 @@
 						<NcNoteCard type="warning" heading="Falta completar">
 							Ingresó el {{ longDay(person.startDate) }}, a mitad de año: Recursos Humanos fija cuántos días administrativos tiene en {{ person.days.year }}.
 						</NcNoteCard>
-						<div class="rh-buttons">
+						<div v-if="writes" class="rh-buttons">
 							<NcButton variant="primary" @click="open('administrativeDays')">
 								Completar ficha
 							</NcButton>
@@ -255,7 +255,7 @@
 							</dd>
 						</template>
 					</dl>
-					<div class="rh-buttons">
+					<div v-if="writes" class="rh-buttons">
 						<NcButton variant="secondary" @click="open('regime')">
 							Cambiar régimen
 						</NcButton>
@@ -353,21 +353,24 @@ const TITLES = {
 }
 
 /**
- * A person's sidebar in «Personal» (recursos-humanos#3, #5): «Resumen», their record with its
- * Regime lines, Stand-ins and trail and HR's «Completar ficha», «Cambiar régimen», «Asignar
- * jefatura» and «Nombrar subrogante» (#13), and «Registrar licencia médica» (#12), by its dates
- * alone; «Movimientos», their Ledger with each Balance as the sum of its Movements. A member of
- * the Director's cargo group has no Jefatura: «Decisión externa».
+ * A person's sidebar in «Personal» (recursos-humanos#3, #5) and «Mi equipo» (#14): «Resumen»,
+ * their record with its Regime lines, Stand-ins and trail and, in «Personal», HR's «Completar
+ * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), and «Registrar
+ * licencia médica» (#12), by its dates alone; «Movimientos», their Ledger with each Balance as
+ * the sum of its Movements. A member of the Director's cargo group has no Jefatura: «Decisión
+ * externa».
  */
 export default {
 	name: 'PersonSidebar',
 	components: { NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
 		NcTextArea, NcTextField },
 	props: {
-		/** The person's entry in «Personal». */
+		/** The person's entry in «Personal» or «Mi equipo». */
 		entry: { type: Object, required: true },
 		/** Everyone in «Personal», for the Jefatura picker. */
 		people: { type: Array, required: true },
+		/** Whether the sidebar offers HR's actions, as «Personal» does. */
+		writes: { type: Boolean, default: false },
 	},
 	emits: ['close', 'saved'],
 	setup: () => ({

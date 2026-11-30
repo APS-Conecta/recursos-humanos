@@ -97,6 +97,10 @@ use OCP\IUserManager;
  *   by the establishment rule it cites (ADR 0005). Only HR corrects it.
  * - **Who reads a Request**: the person, their Jefatura, its decider, whoever acted on it, and HR;
  *   a Sick leave reads «Ausente», with its dates alone, to everyone but its person and HR.
+ * - **Away** (#14, stories 29, 34): a person is away on the days of an approved or Registered
+ *   Request or an informed or acknowledged Absence notice. «Mi equipo» lists each teammate's next
+ *   absences, those whose last day is today or later, and a card in «Por decidir» lists the
+ *   people who share its person's Jefatura and are away on overlapping dates.
  *
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
@@ -104,6 +108,7 @@ use OCP\IUserManager;
  * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequest from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosRequestLine from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequestStep from ResponseDefinitions
  * @psalm-import-type RecursosHumanosYearCount from ResponseDefinitions
  */
@@ -342,9 +347,10 @@ class Requests {
 
 	/**
 	 * «Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked
-	 * Cancellations the viewer decides, oldest first, with the Delegation in force.
+	 * Cancellations the viewer decides, oldest first, with the Delegation in force and, for each
+	 * card, the teammates away on overlapping dates, soonest first.
 	 *
-	 * @return array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation}
+	 * @return array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation, away: list<array{request: int, absence: RecursosHumanosRequestLine}>}
 	 */
 	public function toDecide(string $viewer): array {
 		$deciders = [];
@@ -362,7 +368,25 @@ class Requests {
 			}
 		}
 		$delegation = $this->deciders->delegation();
-		return ['requests' => $this->views($viewer, $mine), 'delegation' => $delegation === null ? null : $this->deciders->delegationView($delegation)];
+		return ['requests' => $this->views($viewer, $mine), 'delegation' => $delegation === null ? null : $this->deciders->delegationView($delegation),
+			'away' => $this->awayDuring($viewer, $mine)];
+	}
+
+	/**
+	 * «Mi equipo»'s Requests of a person: those waiting for a decision, oldest first, and the next
+	 * absences, whose last day is today or later, soonest first.
+	 *
+	 * @return array{pending: list<RecursosHumanosRequestLine>, absences: list<RecursosHumanosRequestLine>}
+	 */
+	public function ofTeamMember(string $viewer, string $uid): array {
+		$today = Day::today($this->time);
+		$theirs = array_reverse($this->requests->of($uid));
+		$pending = array_filter($theirs, static fn (Request $request): bool => $request->getState() === RequestState::Pending->value);
+		$absences = array_filter($theirs, static fn (Request $request): bool => RequestState::from($request->getState())->away() && $request->getEndsOn() >= $today);
+		return [
+			'pending' => array_values(array_map(fn (Request $request): array => $this->line($viewer, $request), $pending)),
+			'absences' => array_map(fn (Request $request): array => $this->line($viewer, $request), self::soonestFirst($absences)),
+		];
 	}
 
 	/**
@@ -1154,6 +1178,73 @@ class Requests {
 		return array_values($cited);
 	}
 
+	/**
+	 * Each queued Request's teammates away on overlapping dates: the people who share its
+	 * person's Jefatura, the person left out.
+	 *
+	 * @param list<Request> $queue
+	 * @return list<array{request: int, absence: RecursosHumanosRequestLine}>
+	 */
+	private function awayDuring(string $viewer, array $queue): array {
+		$teams = [];
+		foreach ($this->people->all() as $person) {
+			if ($person->getJefatura() !== null) {
+				$teams[$person->getJefatura()][] = $person->getUid();
+			}
+		}
+		$theirs = [];
+		$away = [];
+		foreach ($queue as $request) {
+			$uid = $request->getUid();
+			$overlapping = [];
+			foreach ($teams[$this->people->byUid($uid)?->getJefatura() ?? ''] ?? [] as $teammate) {
+				$theirs[$teammate] ??= $this->requests->of($teammate);
+				foreach ($theirs[$teammate] as $other) {
+					if ($teammate !== $uid && RequestState::from($other->getState())->away()
+						&& $other->getStartsOn() <= $request->getEndsOn() && $other->getEndsOn() >= $request->getStartsOn()) {
+						$overlapping[] = $other;
+					}
+				}
+			}
+			foreach (self::soonestFirst($overlapping) as $other) {
+				$away[] = ['request' => $request->getId(), 'absence' => $this->line($viewer, $other)];
+			}
+		}
+		return $away;
+	}
+
+	/**
+	 * @param array<Request> $requests
+	 * @return list<Request> by first day, then oldest first
+	 */
+	private static function soonestFirst(array $requests): array {
+		usort($requests, static fn (Request $a, Request $b): int => strcmp($a->getStartsOn(), $b->getStartsOn()) ?: $a->getId() <=> $b->getId());
+		return $requests;
+	}
+
+	/** @return RecursosHumanosRequestLine a Request as a line in «Mi equipo» or a card's absences, as $viewer reads it */
+	private function line(string $viewer, Request $request): array {
+		$type = $this->typeOf($request);
+		$masked = $this->masked($viewer, $request, $type);
+		return [
+			'id' => $request->getId(),
+			'person' => $this->accounts->view($request->getUid()),
+			'leaveType' => $masked ? self::ABSENT : $type->id(),
+			'leaveTypeTitle' => $masked ? self::ABSENT_TITLE : $type->title(),
+			'from' => $request->getStartsOn(),
+			'to' => $request->getEndsOn(),
+			'unit' => $this->unitOf($request)->value,
+			'measure' => $type->measure()->value,
+			'days' => $request->getDays(),
+			'state' => $request->getState(),
+		];
+	}
+
+	/** Whether $viewer reads the Request as «Ausente»: a Sick leave, read by anyone but its person and HR. */
+	private function masked(string $viewer, Request $request, LeaveType $type): bool {
+		return $type === Absence::SickLeave && $viewer !== $request->getUid() && !$this->access->writes($viewer);
+	}
+
 	/** @throws DoesNotExistException no such Request, or not the viewer's to read */
 	private function visible(string $viewer, int $id): Request {
 		$request = $this->requests->byId($id);
@@ -1271,7 +1362,7 @@ class Requests {
 			'trail' => array_map(fn (RequestStep $step): array => $this->stepView($step, $delegations), $trail),
 		];
 		// A Sick leave is «Ausente» and its dates to everyone but its person and HR.
-		return $type === Absence::SickLeave && $viewer !== $uid && !$this->access->writes($viewer)
+		return $this->masked($viewer, $request, $type)
 			? array_replace($view, ['leaveType' => self::ABSENT, 'leaveTypeTitle' => self::ABSENT_TITLE, 'enteredBy' => null, 'ruleVersions' => [], 'trail' => []])
 			: $view;
 	}

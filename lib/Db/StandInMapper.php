@@ -34,17 +34,23 @@ class StandInMapper extends QBMapper {
 
 	/** Whether the account stands in for some Jefatura on $day. */
 	public function standsInOn(string $uid, string $day): bool {
+		return $this->jefaturasOn($uid, $day) !== [];
+	}
+
+	/** @return list<string> the Jefaturas the account stands in for on $day */
+	public function jefaturasOn(string $uid, string $day): array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('jefatura')->from($this->getTableName())
 			->where($query->expr()->eq('stand_in', $query->createNamedParameter($uid)))
 			->andWhere($query->expr()->lte('starts_on', $query->createNamedParameter($day)))
 			->andWhere($query->expr()->gte('ends_on', $query->createNamedParameter($day)));
+		$jefaturas = [];
 		foreach ($this->findEntities($query) as $standIn) {
 			if ($this->on($standIn->getJefatura(), $day)?->getStandIn() === $uid) {
-				return true;
+				$jefaturas[] = $standIn->getJefatura();
 			}
 		}
-		return false;
+		return array_values(array_unique($jefaturas));
 	}
 
 	/** @return list<StandIn> the Jefatura's Stand-ins, latest named first */

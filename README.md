@@ -24,6 +24,10 @@ ya pasados queda «Ingresada después». Recursos Humanos asigna la jefatura dir
 quien la subroga por un rango de fechas (`People::nameStandIn`); una jefatura ausente pasa al Director/a, y un
 Director/a ausente al Subdirector/a «(S)» (`Deciders::of`). Las solicitudes del Director/a se deciden fuera de la app,
 y Recursos Humanos las registra con el número y la fecha del documento externo (`Requests::registerOutside`).
+En «Mi equipo», la jefatura, o quien la subroga mientras corre su rango, ve a sus personas con el saldo y el disponible
+del año, sus solicitudes por decidir y sus próximas ausencias (`People::team`), y abre la ficha de cada una con sus
+movimientos (`People::one`); en «Por decidir», cada solicitud lista a quienes del equipo están ausentes en esas fechas
+(`Requests::toDecide`), con la licencia médica como «Ausente».
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

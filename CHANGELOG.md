@@ -106,6 +106,13 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   people/{rut}/stand-ins` and `POST requests/{id}/outside-registration`, with `documentNumber` and `documentDate`; `GET
   me` adds the role `standIn`; a person adds `standIns` and `director`, a decider and a trail step add `standsInFor`, a
   Request adds `outsideDocument`, the capacities `standIn` and `subdirector`, and the person trail kind `jefatura`.
+- «Mi equipo» (#14). A Jefatura, or a Stand-in while their range runs, sees their people (the Stand-in left out) with
+  this year's Saldo and Disponible of Annual leave and Administrative days, their Requests waiting for a decision and
+  their next absences, a Sick leave as «Ausente»; a row opens the person sidebar, read-only, with its Movements. Each
+  card in «Por decidir» lists the people who share its person's Jefatura and are away on overlapping dates: an
+  approved or Registered Request, or an informed or acknowledged Absence notice. The menu's pages are one list in
+  `App.vue`. API v1: `GET team`; `GET people/{rut}` opens a team's records to their Jefatura and an active Stand-in;
+  `GET decisions` adds `away`.
 
 ### Fixed
 

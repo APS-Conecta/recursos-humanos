@@ -242,8 +242,8 @@ class RequestsTest extends SeamTestCase {
 
 	public function testHrRegistersAnApprovedRequestFromPorRegistrarAndOnlyThenTheBalanceMoves(): void {
 		$person = self::completed(self::$jefatura);
-		$first = self::approved($person, 'annualLeave', self::march(1, 0), self::march(1, 4));
-		$second = self::approved($person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+		$first = self::approved(self::$jefatura, $person, 'annualLeave', self::march(1, 0), self::march(1, 4));
+		$second = self::approved(self::$jefatura, $person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
 
 		foreach ([$person, self::$jefatura] as $other) {
 			self::assertSame([403, ['message' => 'Solo Recursos Humanos registra las solicitudes.']],
@@ -292,7 +292,7 @@ class RequestsTest extends SeamTestCase {
 
 	public function testHrChangesTheDaysCountedForShiftStaffWithAReasonAndTheTrailKeepsTheAppsCount(): void {
 		$person = self::completed(self::$jefatura, ['shift' => true]);
-		$id = self::approved($person, 'administrativeDay', self::march(1, 0), self::march(1, 6));
+		$id = self::approved(self::$jefatura, $person, 'administrativeDay', self::march(1, 0), self::march(1, 6));
 		$adjusts = static fn (array $body, ?string $who = null): array => self::answer(self::ocs($who ?? self::$officer, 'POST', self::API . "/requests/$id/adjustment", $body));
 		$reason = 'Turno 4x4: en esa semana tiene cuatro días de turno.';
 
@@ -323,7 +323,7 @@ class RequestsTest extends SeamTestCase {
 
 	public function testOnlyAnApprovedRequestOfShiftStaffHasItsDaysChanged(): void {
 		$regular = self::completed(self::$jefatura);
-		$approved = self::approved($regular, 'administrativeDay', self::march(1, 0), self::march(1, 1));
+		$approved = self::approved(self::$jefatura, $regular, 'administrativeDay', self::march(1, 0), self::march(1, 1));
 		$shift = self::completed(self::$jefatura, ['shift' => true]);
 		$pending = self::asks($shift, 'administrativeDay', self::march(1, 0), self::march(1, 1))['data']['request']['id'];
 		$body = ['days' => 1, 'reason' => 'Turno de noche.'];
@@ -359,7 +359,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(201, self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 1))['status'], 'a withdrawn Request overlaps nothing');
 		self::assertSame([422, ['message' => 'Solo se desiste de una solicitud que nadie ha decidido; si ya está aprobada, pide su anulación.']],
 			self::answer(self::ocs($person, 'POST', self::API . "/requests/$id/withdrawal")));
-		$approved = self::approved($person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+		$approved = self::approved(self::$jefatura, $person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
 		self::assertSame(422, self::ocs($person, 'POST', self::API . "/requests/$approved/withdrawal")['status'], 'an approved Request is not withdrawn');
 	}
 
@@ -467,7 +467,7 @@ class RequestsTest extends SeamTestCase {
 	public function testACancellationIsAskedOnlyByThePersonOfAnApprovedRequestBeforeItsDatesStart(): void {
 		$person = self::completed(self::$jefatura);
 		$year = self::$year;
-		$started = self::approved($person, 'annualLeave', "$year-01-01", "$year-01-07");
+		$started = self::approved(self::$jefatura, $person, 'annualLeave', "$year-01-01", "$year-01-07");
 		$pending = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
 		[$ahead] = self::approvedAhead($person, 'administrativeDay');
 		$asks = static fn (int $id, ?string $who = null): array => self::answer(self::ocs($who ?? $person, 'POST', self::API . "/requests/$id/cancellation"));
@@ -573,7 +573,7 @@ class RequestsTest extends SeamTestCase {
 	public function testUnpaidLeaveAboveNinetyDiasCorridosInTheYearIsRefusedCountingRegisteredAndInFlightRequests(): void {
 		$person = self::completed(self::$jefatura);
 		$year = self::$year;
-		$registered = self::approved($person, 'unpaidLeave', "$year-04-01", "$year-05-30");
+		$registered = self::approved(self::$jefatura, $person, 'unpaidLeave', "$year-04-01", "$year-05-30");
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$registered/registration")['status']);
 		self::assertSame(201, self::asks($person, 'unpaidLeave', "$year-06-01", "$year-06-20")['status']);
 		$reason = sprintf('%d: con esta solicitud sumas 91 días corridos sin goce de remuneraciones, y el máximo del año es 90 días corridos.', $year);
@@ -753,7 +753,7 @@ class RequestsTest extends SeamTestCase {
 	public function testASickLeaveOverARegisteredAnnualLeaveReturnsNoDayAndSaysSoByTheEstablishmentRule(): void {
 		$person = self::person();
 		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
-		$leave = self::approved($person, 'annualLeave', self::march(1, 0), self::march(1, 4));
+		$leave = self::approved(self::$jefatura, $person, 'annualLeave', self::march(1, 0), self::march(1, 4));
 		$folio = self::ocs(self::$officer, 'POST', self::API . "/requests/$leave/registration")['data']['request']['folio'];
 
 		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 2), 'to' => self::march(2, 0)]);
@@ -796,13 +796,6 @@ class RequestsTest extends SeamTestCase {
 		return self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($asked));
 	}
 
-	/** A Request the person asks and self::$jefatura, their Jefatura, approves; its id. */
-	private static function approved(string $person, string $leaveType, string $from, string $to): int {
-		$id = self::asks($person, $leaveType, $from, $to)['data']['request']['id'];
-		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval")['status']);
-		return $id;
-	}
-
 	/**
 	 * A Request whose dates have not started on any day this suite runs: the person gets next
 	 * year's grants, as `occ recursos_humanos:grants` writes them on 1 January, and asks for the
@@ -815,7 +808,7 @@ class RequestsTest extends SeamTestCase {
 		self::occ('recursos_humanos:grants', "--date=$next-01-01");
 		$from = self::march(1, 0, $next);
 		$to = self::march(1, 4, $next);
-		return [self::approved($person, $leaveType, $from, $to), $from, $to];
+		return [self::approved(self::$jefatura, $person, $leaveType, $from, $to), $from, $to];
 	}
 
 	/** @return array{balance: int|float, inFlight: int|float, available: int|float} the person's Balance and Available in the year of $from, as «Nueva solicitud» shows them */

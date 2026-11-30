@@ -54,7 +54,7 @@ class DecidersTest extends SeamTestCase {
 		$today = self::today();
 		$last = self::$year . '-12-31';
 
-		$named = self::names($rut, ['standIn' => $standIn, 'from' => $today, 'to' => $last]);
+		$named = self::names(self::$officer, $rut, ['standIn' => $standIn, 'from' => $today, 'to' => $last]);
 
 		self::assertSame(201, $named['status'], json_encode($named['data']));
 		$standIns = $named['data']['person']['standIns'];
@@ -216,8 +216,8 @@ class DecidersTest extends SeamTestCase {
 		$today = self::today();
 		$range = ['standIn' => $standIn, 'from' => $today, 'to' => self::$year . '-12-31'];
 
-		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], self::answer(self::names($rut, $range, $jefatura)));
-		self::assertSame(404, self::names(self::rut(), $range)['status']);
+		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], self::answer(self::names($jefatura, $rut, $range)));
+		self::assertSame(404, self::names(self::$officer, self::rut(), $range)['status']);
 		foreach ([
 			[$rut, ['standIn' => ''], 'Elige quién subroga a la jefatura.'],
 			[$rut, ['standIn' => 'nobody-' . bin2hex(random_bytes(4))], 'Esa persona no es una cuenta del establecimiento.'],
@@ -228,11 +228,11 @@ class DecidersTest extends SeamTestCase {
 			[$personRut, [], 'Esta persona no es jefatura de nadie: asígnala como jefatura antes de nombrar quien la subrogue.'],
 			[$directorRut, [], 'Al Director/a no se le nombra subrogante: lo subroga el Subdirector/a.'],
 		] as [$of, $change, $refusal]) {
-			self::assertSame([422, ['message' => $refusal]], self::answer(self::names($of, array_replace($range, $change))), $refusal);
+			self::assertSame([422, ['message' => $refusal]], self::answer(self::names(self::$officer, $of, array_replace($range, $change))), $refusal);
 		}
 
 		$next = self::$year + 1;
-		self::assertSame(201, self::names($rut, ['standIn' => $standIn, 'from' => "$next-01-01", 'to' => "$next-01-31"])['status']);
+		self::assertSame(201, self::names(self::$officer, $rut, ['standIn' => $standIn, 'from' => "$next-01-01", 'to' => "$next-01-31"])['status']);
 		self::assertSame(['delegation', [$jefatura], null], self::decider($person), 'a Stand-in named for later does not decide today');
 	}
 
@@ -242,15 +242,5 @@ class DecidersTest extends SeamTestCase {
 		self::joins($uid, $group);
 		$this->cargos[] = [$uid, $group];
 		return $uid;
-	}
-
-	/**
-	 * «Nombrar subrogante» for the Jefatura of $rut, as the HR officer unless $viewer says otherwise.
-	 *
-	 * @param array<string, mixed> $named
-	 * @return array{status: int, data: mixed}
-	 */
-	private static function names(string $rut, array $named, ?string $viewer = null): array {
-		return self::ocs($viewer ?? self::$officer, 'POST', self::API . "/people/$rut/stand-ins", $named);
 	}
 }

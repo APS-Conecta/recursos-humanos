@@ -151,6 +151,13 @@ abstract class SeamTestCase extends TestCase {
 		return self::ocs($person, 'POST', self::APP . '/requests', $asked);
 	}
 
+	/** A Request the person asks and $jefatura, their Jefatura, approves; its id. */
+	protected static function approved(string $jefatura, string $person, string $leaveType, string $from, string $to): int {
+		$id = self::asks($person, $leaveType, $from, $to)['data']['request']['id'];
+		self::assertSame(201, self::ocs($jefatura, 'POST', self::APP . "/requests/$id/approval")['status']);
+		return $id;
+	}
+
 	/**
 	 * «Registrar licencia médica» with these fields, as $viewer.
 	 *
@@ -159,6 +166,16 @@ abstract class SeamTestCase extends TestCase {
 	 */
 	protected static function recordsSickLeave(string $viewer, array $recorded): array {
 		return self::ocs($viewer, 'POST', self::APP . '/sick-leaves', $recorded);
+	}
+
+	/**
+	 * «Nombrar subrogante» for the Jefatura of $rut, as $viewer.
+	 *
+	 * @param array<string, mixed> $named
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function names(string $viewer, string $rut, array $named): array {
+		return self::ocs($viewer, 'POST', self::APP . "/people/$rut/stand-ins", $named);
 	}
 
 	/**

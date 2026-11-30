@@ -44,6 +44,8 @@ use OCP\IUserManager;
  *   decides the pending Requests at once. The trail keeps who decided, and in what capacity.
  * - **The Delegation** is recorded by HR with the resolution's number and date; a new one is a new
  *   row, and the latest is in force.
+ * - **«Mi equipo»** (#14): a Jefatura's team is the people whose Jefatura they are; while a
+ *   Stand-in runs, the Stand-in leads that team too, themselves left out.
  *
  * @psalm-import-type RecursosHumanosDecider from ResponseDefinitions
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
@@ -107,6 +109,32 @@ class Deciders {
 			return new Decider(Capacity::Subdirector, $subdirectors, null, true);
 		}
 		return new Decider(Capacity::Director, $present === [] ? $directors : $present, null, $chained);
+	}
+
+	/**
+	 * «Mi equipo»: the records whose Jefatura is the viewer, or a Jefatura the viewer stands in for
+	 * today, the viewer's own left out.
+	 *
+	 * @return list<Person>
+	 */
+	public function team(string $viewer): array {
+		$jefaturas = $this->ledBy($viewer);
+		return array_values(array_filter($this->people->all(), static fn (Person $person): bool => self::leads($jefaturas, $viewer, $person)));
+	}
+
+	/** Whether the person is in the viewer's «Mi equipo». */
+	public function inTeam(string $viewer, Person $person): bool {
+		return self::leads($this->ledBy($viewer), $viewer, $person);
+	}
+
+	/** @return list<string> the Jefaturas whose team the viewer leads today: their own, and those they stand in for */
+	private function ledBy(string $viewer): array {
+		return [$viewer, ...$this->standIns->jefaturasOn($viewer, Day::today($this->time))];
+	}
+
+	/** @param list<string> $jefaturas */
+	private static function leads(array $jefaturas, string $viewer, Person $person): bool {
+		return $person->getUid() !== $viewer && in_array($person->getJefatura(), $jefaturas, true);
 	}
 
 	/** @return RecursosHumanosDecider */
