@@ -120,6 +120,17 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   pending, counted by each Request's dates, filterable by Jefatura, without withdrawn Requests or Sick leave. «Mis
   días» lists the person's own Movements. API v1: `GET totals`, `GET` and `POST settings/overview-groups`; `GET me`
   adds the roles `overview` and `administrator`; each `GET people` entry adds `days`.
+- Regional and local Public holidays, the holiday refresh and the holiday Recount (#17). In «Ajustes › Días feriados»
+  HR adds and removes a year's regional and local days and reads «Lista nacional incluida en la aplicación · revisada
+  en línea el …», with a warning while the last refresh failed. The holiday refresh adds the online list's late
+  additions to the national list, one call per run: an hourly job runs it on its first run after install, each
+  1 December and 2 January and weekly in December and January, and `occ recursos_humanos:holidays [--year=]` at once.
+  A change to the list recounts each Request that covers the day, but an ended one, a Sick leave, an hour-based one and
+  one whose days HR adjusted: its days follow the new count, a Registered one that keeps a Balance gets the day back by
+  a «Devolución por nuevo día feriado» Movement (or gives it again when a day is removed), and the person is notified,
+  and HR too when a Movement is written. API v1: `POST holidays` and `POST holidays/{id}/removal`; `GET
+  holidays` adds `refresh`, and each holiday and skipped day adds `scope` and `source`, a holiday `id`; the Movement
+  kind `holidayReturn`.
 
 ### Fixed
 

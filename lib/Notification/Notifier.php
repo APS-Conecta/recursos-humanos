@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Notification;
 
 use OCA\RecursosHumanos\AppInfo\Application;
+use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Requests\Capacity;
 use OCA\RecursosHumanos\Requests\Notices;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
@@ -100,9 +101,33 @@ class Notifier implements INotifier {
 				sprintf('%s: los días vuelven a tu disponible.', $what),
 				'mis-solicitudes',
 			],
+			Notices::RECOUNTED => [
+				'Se recalculó tu solicitud',
+				$this->recount($what, $about, $type, 'tu'),
+				'mis-solicitudes',
+			],
+			Notices::RECOUNTED_FOR_HR => [
+				sprintf('Se recalculó la solicitud de %s', $about['name']),
+				$this->recount($what, $about, $type, 'su'),
+				'personal',
+			],
 			default => throw new UnknownNotificationException(),
 		};
 		return $this->parsed($notification, $subject, $message, $page);
+	}
+
+	/**
+	 * What a holiday Recount changed: «Feriado legal, del 19 al 23 de octubre de 2026: el 21 de
+	 * octubre de 2026 es día feriado (Aniversario comunal). Ahora son 4 días hábiles, y tu saldo
+	 * ya lo refleja.»
+	 *
+	 * @param array<string, mixed> $about
+	 */
+	private function recount(string $what, array $about, LeaveType $type, string $whose): string {
+		$day = Spanish::day((string)$about['day']);
+		$change = $about['holiday'] === null ? sprintf('el %s ya no es día feriado', $day) : sprintf('el %s es día feriado (%s)', $day, $about['holiday']);
+		return sprintf('%s: %s. Ahora son %s%s', $what, $change, Spanish::quantity((float)$about['days'], $type->measure(), Unit::from((string)$about['unit'])),
+			$about['returned'] === null ? '.' : ", y $whose saldo ya lo refleja.");
 	}
 
 	/** The notification as a person reads it, opening $page of the app. */

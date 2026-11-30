@@ -68,12 +68,12 @@ _Avoid_: configuración, parámetro, política
 
 **Recount** (recálculo):
 Counting registered Requests again after a rule, a holiday or a person's data changed; it shows every difference
-before it writes the correcting Movements.
+before it writes the correcting Movements, except a holiday's, which applies at once and notifies the person and HR.
 _Avoid_: reproceso, recalcular todo
 
 **Movement** (movimiento):
-One dated line that changes a Balance (a yearly grant, a use, a cancellation or a correction), with who made it and
-why.
+One dated line that changes a Balance (a yearly grant, a use, a cancellation, a holiday return or a correction), with
+who made it and why.
 _Avoid_: transacción, ajuste, edición
 
 **Record sheet** (planilla de respaldo):

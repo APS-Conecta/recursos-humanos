@@ -12,7 +12,8 @@ otras aplicaciones se conecten. La interfaz está en español; todo lo demás, e
 
 **Estado:** en construcción. Recursos Humanos completa las fichas en «Personal»; con la ficha completa, «Mis días»
 muestra los saldos del año (feriado legal, días administrativos y capacitación), cada uno la suma de sus movimientos.
-«Nueva solicitud» cuenta los días hábiles con los días feriados nacionales y envía la solicitud a quien la decide;
+«Nueva solicitud» cuenta los días hábiles con los días feriados nacionales, regionales y locales y envía la solicitud a
+quien la decide;
 Recursos Humanos registra las aprobadas en «Por registrar», y solo entonces cambia el saldo. Antes de la decisión, la
 persona puede desistir de su solicitud (`Requests::withdraw`); antes de su primer día, pedir la anulación de una
 aprobada (`Requests::askCancellation`), que confirma quien la decide y registra Recursos Humanos
@@ -33,6 +34,11 @@ integrantes leen, como Recursos Humanos, las fichas y las solicitudes de todas l
 (`Access::readsEveryone`). «Personal» muestra los años de servicio, el saldo y el disponible del año de cada persona
 (`People::listFor`) y los totales de días por tipo de permiso del mes o del año, por jefatura (`Requests::totals`).
 «Mis días» lista los movimientos de la persona (`People::mine`).
+Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
+(`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
+anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por
+`occ recursos_humanos:holidays`). Cada cambio recalcula de inmediato las solicitudes que cubren el día
+(`Requests::recount`): si ya estaban registradas, el día vuelve al saldo con un movimiento.
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

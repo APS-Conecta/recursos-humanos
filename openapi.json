@@ -280,7 +280,10 @@
                 "type": "object",
                 "required": [
                     "date",
-                    "name"
+                    "name",
+                    "scope",
+                    "source",
+                    "id"
                 ],
                 "properties": {
                     "date": {
@@ -288,6 +291,44 @@
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "scope": {
+                        "type": "string",
+                        "enum": [
+                            "national",
+                            "regional",
+                            "local"
+                        ]
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "shipped",
+                            "online",
+                            "hr"
+                        ]
+                    },
+                    "id": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    }
+                }
+            },
+            "HolidayRefresh": {
+                "type": "object",
+                "required": [
+                    "checkedOn",
+                    "failedOn"
+                ],
+                "properties": {
+                    "checkedOn": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "failedOn": {
+                        "type": "string",
+                        "nullable": true
                     }
                 }
             },
@@ -1145,7 +1186,9 @@
                 "required": [
                     "date",
                     "reason",
-                    "name"
+                    "name",
+                    "scope",
+                    "source"
                 ],
                 "properties": {
                     "date": {
@@ -1161,6 +1204,24 @@
                     "name": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "scope": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "national",
+                            "regional",
+                            "local"
+                        ]
+                    },
+                    "source": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "shipped",
+                            "online",
+                            "hr"
+                        ]
                     }
                 }
             },
@@ -3217,7 +3278,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/holidays": {
             "get": {
                 "operationId": "api-holidays",
-                "summary": "The Public holidays of a year: the national list the app ships, by date",
+                "summary": "The Public holidays of a year, by date: the national list the app ships, the late additions the holiday refresh read from the online list, and the regional and local days HR added, each with its scope and source; and when the holiday refresh last read the online list and whether it failed since",
                 "tags": [
                     "api"
                 ],
@@ -3253,7 +3314,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The year's holidays",
+                        "description": "The year's holidays; `id` is set on the days the list gained after the release",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3275,7 +3336,8 @@
                                                 "data": {
                                                     "type": "object",
                                                     "required": [
-                                                        "holidays"
+                                                        "holidays",
+                                                        "refresh"
                                                     ],
                                                     "properties": {
                                                         "holidays": {
@@ -3283,6 +3345,9 @@
                                                             "items": {
                                                                 "$ref": "#/components/schemas/Holiday"
                                                             }
+                                                        },
+                                                        "refresh": {
+                                                            "$ref": "#/components/schemas/HolidayRefresh"
                                                         }
                                                     }
                                                 }
@@ -3295,6 +3360,437 @@
                     },
                     "404": {
                         "description": "The app has no list for that year yet",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "api-add-holiday",
+                "summary": "«Agregar día feriado»: an HR officer adds a regional or local Public holiday, and each Request that covers the day is recounted at once: its days follow, a Registered one gets the day back by a holiday return Movement, and the person and HR are notified",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "date",
+                                    "name",
+                                    "scope"
+                                ],
+                                "properties": {
+                                    "date": {
+                                        "type": "string",
+                                        "description": "The day, YYYY-MM-DD, of a year the app has a list for"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "description": "Its name, up to 100 characters"
+                                    },
+                                    "scope": {
+                                        "type": "string",
+                                        "enum": [
+                                            "regional",
+                                            "local"
+                                        ],
+                                        "description": "Where it is a holiday; the national days come with the app and the holiday refresh"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The holiday added, and how many Requests were recounted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "holiday",
+                                                        "recounted"
+                                                    ],
+                                                    "properties": {
+                                                        "holiday": {
+                                                            "$ref": "#/components/schemas/Holiday"
+                                                        },
+                                                        "recounted": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The day, the name or the scope is missing or wrong, the year has no list, or the day already is a holiday",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/holidays/{id}/removal": {
+            "post": {
+                "operationId": "api-remove-holiday",
+                "summary": "«Quitar»: an HR officer removes a regional or local Public holiday HR added, and each Request that covers the day is recounted at once, as when one is added",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "The holiday's id, from the year's list",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "How many Requests were recounted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "recounted"
+                                                    ],
+                                                    "properties": {
+                                                        "recounted": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such holiday in the list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The holiday is a national one",
                         "content": {
                             "application/json": {
                                 "schema": {

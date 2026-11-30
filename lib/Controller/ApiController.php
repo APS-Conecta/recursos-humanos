@@ -16,6 +16,7 @@ use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\LocalLeaveTypes;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
+use OCA\RecursosHumanos\WorkingDays\PublicHolidays;
 use OCA\RecursosHumanos\WorkingDays\WorkingDays;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
@@ -39,6 +40,7 @@ use OCP\IRequest;
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
  * @psalm-import-type RecursosHumanosGroup from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosHolidayRefresh from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLocalLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
@@ -64,6 +66,7 @@ class ApiController extends OCSController {
 		private Access $access,
 		private People $people,
 		private WorkingDays $workingDays,
+		private PublicHolidays $publicHolidays,
 		private RuleBook $rules,
 		private LocalLeaveTypes $localLeaveTypes,
 		private Requests $requests,
@@ -271,19 +274,62 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * The Public holidays of a year: the national list the app ships, by date
+	 * The Public holidays of a year, by date: the national list the app ships, the late additions
+	 * the holiday refresh read from the online list, and the regional and local days HR added,
+	 * each with its scope and source; and when the holiday refresh last read the online list and
+	 * whether it failed since
 	 *
 	 * @param int $year The year
-	 * @return DataResponse<Http::STATUS_OK, array{holidays: list<RecursosHumanosHoliday>}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{holidays: list<RecursosHumanosHoliday>, refresh: RecursosHumanosHolidayRefresh}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
-	 * 200: The year's holidays
+	 * 200: The year's holidays; `id` is set on the days the list gained after the release
 	 * 404: The app has no list for that year yet
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/holidays')]
 	public function holidays(int $year): DataResponse {
-		return $this->answer(fn (): array => ['holidays' => $this->workingDays->holidays($year)]);
+		return $this->answer(fn (): array => ['holidays' => $this->workingDays->holidays($year), 'refresh' => $this->publicHolidays->state()]);
+	}
+
+	/**
+	 * «Agregar día feriado»: an HR officer adds a regional or local Public holiday, and each Request
+	 * that covers the day is recounted at once: its days follow, a Registered one gets the day back
+	 * by a holiday return Movement, and the person and HR are notified
+	 *
+	 * @param string $date The day, YYYY-MM-DD, of a year the app has a list for
+	 * @param string $name Its name, up to 100 characters
+	 * @param 'regional'|'local' $scope Where it is a holiday; the national days come with the app and the holiday refresh
+	 * @return DataResponse<Http::STATUS_CREATED, array{holiday: RecursosHumanosHoliday, recounted: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The holiday added, and how many Requests were recounted
+	 * 403: The caller is not an HR officer
+	 * 422: The day, the name or the scope is missing or wrong, the year has no list, or the day already is a holiday
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/holidays')]
+	public function addHoliday(string $date, string $name, string $scope): DataResponse {
+		return $this->answer(fn (): array => $this->publicHolidays->add((string)$this->userId, $date, $name, $scope), Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Quitar»: an HR officer removes a regional or local Public holiday HR added, and each Request
+	 * that covers the day is recounted at once, as when one is added
+	 *
+	 * @param int $id The holiday's id, from the year's list
+	 * @return DataResponse<Http::STATUS_OK, array{recounted: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: How many Requests were recounted
+	 * 403: The caller is not an HR officer
+	 * 404: No such holiday in the list
+	 * 422: The holiday is a national one
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/holidays/{id}/removal', requirements: ['id' => '\d+'])]
+	public function removeHoliday(int $id): DataResponse {
+		return $this->answer(fn (): array => $this->publicHolidays->remove((string)$this->userId, $id));
 	}
 
 	/**

@@ -118,12 +118,22 @@ namespace OCA\RecursosHumanos;
  * @psalm-type RecursosHumanosHoliday = array{
  *     date: string,
  *     name: string,
+ *     scope: 'national'|'regional'|'local',
+ *     source: 'shipped'|'online'|'hr',
+ *     id: ?int,
+ * }
+ *
+ * @psalm-type RecursosHumanosHolidayRefresh = array{
+ *     checkedOn: ?string,
+ *     failedOn: ?string,
  * }
  *
  * @psalm-type RecursosHumanosSkippedDay = array{
  *     date: string,
  *     reason: 'weekend'|'holiday',
  *     name: ?string,
+ *     scope: 'national'|'regional'|'local'|null,
+ *     source: 'shipped'|'online'|'hr'|null,
  * }
  *
  * @psalm-type RecursosHumanosYearCount = array{

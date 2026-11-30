@@ -18,6 +18,7 @@ La app mantiene una planilla de respaldo en Excel, un comprobante en PDF por cad
     </dependencies>
     <background-jobs>
         <job>OCA\RecursosHumanos\BackgroundJob\GrantsDue</job>
+        <job>OCA\RecursosHumanos\BackgroundJob\HolidayRefresh</job>
     </background-jobs>
     <!-- The Rule versions the app ships load on install and on every upgrade (ADR 0002). -->
     <repair-steps>
@@ -30,6 +31,7 @@ La app mantiene una planilla de respaldo en Excel, un comprobante en PDF por cad
     </repair-steps>
     <commands>
         <command>OCA\RecursosHumanos\Command\GrantsDue</command>
+        <command>OCA\RecursosHumanos\Command\HolidayRefresh</command>
     </commands>
     <navigations>
         <navigation>

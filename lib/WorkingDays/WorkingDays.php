@@ -8,6 +8,8 @@ namespace OCA\RecursosHumanos\WorkingDays;
 
 use DateTimeImmutable;
 use OCA\RecursosHumanos\Day;
+use OCA\RecursosHumanos\Db\Holiday;
+use OCA\RecursosHumanos\Db\HolidayMapper;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -18,13 +20,15 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *
  * - **The national list ships with the app**, one seed file per year (`seeds/holidays-<year>.json`,
  *   as Estadística ships its Metas); a later year arrives as another file in an update. The
- *   regional and local days, and the online refresh, are recursos-humanos#17's.
- * - **A range in días hábiles is counted only within years the app has the list for**: without
- *   the year's holidays, the count would be wrong and nothing would say so. Días corridos need
- *   no list.
+ *   holiday refresh adds the online list's late additions, and HR the regional and local days
+ *   (PublicHolidays), kept in the database beside the seed files.
+ * - **A year has a list once it has national days**, shipped or from the holiday refresh; a
+ *   range in días hábiles is counted only within years that have one: without the year's
+ *   holidays, the count would be wrong and nothing would say so. Días corridos need no list.
  * - **A count writes nothing**: it is the preview «Nueva solicitud» shows as the dates change.
  * - **A skipped day keeps its reason**: a Saturday or Sunday is skipped as the weekend, with the
- *   holiday's name when it is one too; a weekday holiday is skipped as the holiday.
+ *   holiday's name, scope and source when it is one too; a weekday holiday is skipped as the
+ *   holiday.
  *
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
@@ -38,18 +42,33 @@ class WorkingDays {
 	private const UNIT = 'Elige cómo se cuentan los días: hábiles o corridos.';
 	private const NO_LIST = 'Todavía no está la lista de días feriados de %d.';
 
-	/** @var array<int, array<string, string>|null> each year read so far: its holidays' names by date, or null for no list */
+	/** @var array<int, array<string, RecursosHumanosHoliday>|null> each year read so far: its holidays by date, or null for no list */
 	private array $lists = [];
 
+	public function __construct(
+		private HolidayMapper $holidays,
+	) {
+	}
+
 	/**
-	 * The year's Public holidays, by date.
+	 * The year's Public holidays, by date: the shipped list, the holiday refresh's additions and
+	 * the regional and local days.
 	 *
 	 * @return list<RecursosHumanosHoliday>
 	 * @throws DoesNotExistException the app has no list for that year
 	 */
 	public function holidays(int $year): array {
-		$list = $this->listOf($year) ?? throw new DoesNotExistException(sprintf(self::NO_LIST, $year));
-		return array_map(static fn (string $date, string $name): array => ['date' => $date, 'name' => $name], array_keys($list), $list);
+		return array_values($this->listOf($year) ?? throw new DoesNotExistException(sprintf(self::NO_LIST, $year)));
+	}
+
+	/** The year's lists are read again on the next count: the list changed. */
+	public function forget(): void {
+		$this->lists = [];
+	}
+
+	/** @return RecursosHumanosHoliday a holiday the list gained after the release */
+	public static function view(Holiday $holiday): array {
+		return ['date' => $holiday->getHolidayOn(), 'name' => $holiday->getName(), 'scope' => $holiday->getScope(), 'source' => $holiday->getSource(), 'id' => $holiday->getId()];
 	}
 
 	/**
@@ -115,16 +134,26 @@ class WorkingDays {
 		$date = $day->format('Y-m-d');
 		$holiday = $this->listOf((int)$day->format('Y'))[$date] ?? null;
 		$weekend = (int)$day->format('N') >= 6;
-		return $weekend || $holiday !== null ? ['date' => $date, 'reason' => $weekend ? self::WEEKEND : self::HOLIDAY, 'name' => $holiday] : null;
+		return $weekend || $holiday !== null
+			? ['date' => $date, 'reason' => $weekend ? self::WEEKEND : self::HOLIDAY, 'name' => $holiday['name'] ?? null, 'scope' => $holiday['scope'] ?? null, 'source' => $holiday['source'] ?? null]
+			: null;
 	}
 
-	/** @return array<string, string>|null the year's holidays' names by date, or null when the app ships no list for it */
+	/** @return array<string, RecursosHumanosHoliday>|null the year's holidays by date, or null when it has no national day */
 	private function listOf(int $year): ?array {
 		if (!array_key_exists($year, $this->lists)) {
+			$list = [];
 			$file = sprintf('%s/holidays-%d.json', self::SEEDS, $year);
-			$this->lists[$year] = is_file($file)
-				? array_column(json_decode((string)file_get_contents($file), true, flags: JSON_THROW_ON_ERROR), 'name', 'date')
-				: null;
+			foreach (is_file($file) ? json_decode((string)file_get_contents($file), true, flags: JSON_THROW_ON_ERROR) : [] as $shipped) {
+				$list[$shipped['date']] = ['date' => $shipped['date'], 'name' => $shipped['name'], 'scope' => Scope::National->value, 'source' => Source::Shipped->value, 'id' => null];
+			}
+			$national = $list !== [];
+			foreach ($this->holidays->ofYear($year) as $holiday) {
+				$national = $national || $holiday->getScope() === Scope::National->value;
+				$list[$holiday->getHolidayOn()] ??= self::view($holiday);
+			}
+			ksort($list);
+			$this->lists[$year] = $national ? $list : null;
 		}
 		return $this->lists[$year];
 	}

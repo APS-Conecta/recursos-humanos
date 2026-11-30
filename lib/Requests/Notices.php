@@ -20,7 +20,8 @@ use OCP\Notification\INotification;
  * 18, 39): its deciders hear of the ask, the Withdraw, the asked Cancellation and an Absence
  * notice; the HR officers of a Director's ask, which they register with its outside document; the
  * person of the decision, the registration, a Cancellation not confirmed and a Registered one;
- * and a Stand-in of being named. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
+ * a Stand-in of being named; and the person of a holiday Recount, with the HR officers when it
+ * wrote a Movement. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
  * clears the ask from every decider's list, a decided Cancellation clears its ask, and an
  * acknowledged Absence notice clears the notice.
  */
@@ -36,6 +37,8 @@ class Notices {
 	public const CANCELLED = 'cancelled';
 	public const INFORMED = 'informed';
 	public const EXTERNAL = 'external';
+	public const RECOUNTED = 'recounted';
+	public const RECOUNTED_FOR_HR = 'recountedForHr';
 	/** A Stand-in's naming, about the Stand-in rather than a Request. */
 	public const STAND_IN = 'standIn';
 
@@ -123,6 +126,21 @@ class Notices {
 	/** The person hears that HR registered the Cancellation. */
 	public function cancelled(Request $request, string $name): void {
 		$this->notifications->notify($this->notification($request, $request->getUid(), self::CANCELLED, ['name' => $name]));
+	}
+
+	/**
+	 * The person, $name, hears that a change to the Public holiday list on $day recounted the
+	 * Request, and so does each HR officer in $officers, given when it wrote a Movement.
+	 *
+	 * @param string|null $holiday the new holiday's name; null when the day stopped being one
+	 * @param list<string> $officers
+	 */
+	public function recounted(Request $request, string $name, string $day, ?string $holiday, Unit $unit, array $officers): void {
+		$about = ['name' => $name, 'day' => $day, 'holiday' => $holiday, 'unit' => $unit->value, 'returned' => $officers === [] ? null : 'yes'];
+		$this->notifications->notify($this->notification($request, $request->getUid(), self::RECOUNTED, $about));
+		foreach ($officers as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::RECOUNTED_FOR_HR, $about));
+		}
 	}
 
 	/** Everyone's notifications of $subject about the Request leave their lists. */
