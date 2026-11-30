@@ -79,11 +79,72 @@
 						label="Motivo (obligatorio)"
 						placeholder="Por ejemplo: decreto de nombramiento N° 845."
 						resize="vertical" />
+					<RecountPreview v-if="recount" :lines="recount" />
 					<NcNoteCard v-if="error" type="error">
 						{{ error }}
 					</NcNoteCard>
 					<p class="rh-hint">
-						Es una línea nueva desde esa fecha; las anteriores quedan como están.
+						Es una línea nueva desde esa fecha; las anteriores quedan como están. Antes de guardar, ves el recálculo de sus saldos año a año.
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							{{ recount ? 'Confirmar' : 'Ver recálculo' }}
+						</NcButton>
+					</div>
+				</form>
+
+				<form v-else-if="form === 'startDate'" class="rh-form" @submit.prevent="correctStartDate">
+					<NcDateTimePickerNative id="rh-start-date"
+						:model-value="asDate(draft.startDate)"
+						type="date"
+						label="Fecha de ingreso corregida"
+						@update:model-value="draft.startDate = asDay($event)" />
+					<NcTextArea v-model="draft.reason"
+						label="Motivo (obligatorio)"
+						placeholder="Por ejemplo: certificado de relación de servicios."
+						resize="vertical" />
+					<RecountPreview v-if="recount" :lines="recount" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						Antes de guardar, ves el recálculo de sus saldos año a año. Al confirmar, cada diferencia queda como un movimiento con tu motivo, sin notificar a nadie.
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							{{ recount ? 'Confirmar' : 'Ver recálculo' }}
+						</NcButton>
+					</div>
+				</form>
+
+				<form v-else-if="form === 'correction'" class="rh-form" @submit.prevent="correctBalance">
+					<NcSelect v-model="draft.leaveType"
+						input-label="Tipo de permiso"
+						:options="balanceTypes"
+						:reduce="(option) => option.id"
+						:clearable="false" />
+					<NcTextField v-model="draft.period"
+						type="number"
+						label="Periodo (año)" />
+					<NcTextField v-model="draft.days"
+						type="number"
+						step="0.5"
+						label="Días u horas: positivo suma, negativo resta" />
+					<NcTextArea v-model="draft.reason"
+						label="Motivo (obligatorio)"
+						placeholder="Por ejemplo: día tomado antes de la app, folio en papel 112."
+						resize="vertical" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						El saldo no se escribe encima: la corrección es un movimiento nuevo con tu motivo, sin notificar a nadie. La de un año cerrado se escribe en el año en curso como «Corrección de &lt;año&gt;».
 					</p>
 					<div class="rh-buttons">
 						<NcButton variant="tertiary" @click="close">
@@ -256,8 +317,14 @@
 						</template>
 					</dl>
 					<div v-if="writes" class="rh-buttons">
+						<NcButton variant="secondary" @click="open('startDate')">
+							Corregir fecha de ingreso
+						</NcButton>
 						<NcButton variant="secondary" @click="open('regime')">
 							Cambiar régimen
+						</NcButton>
+						<NcButton variant="secondary" @click="open('correction')">
+							Corregir saldo
 						</NcButton>
 						<NcButton v-if="!entry.director" variant="secondary" @click="open('jefatura')">
 							Asignar jefatura
@@ -328,6 +395,7 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
 import MovementList from './MovementList.vue'
+import RecountPreview from './RecountPreview.vue'
 import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
@@ -335,6 +403,8 @@ const TITLES = {
 	complete: 'Completar ficha',
 	administrativeDays: 'Completar ficha',
 	regime: 'Cambiar régimen',
+	startDate: 'Corregir fecha de ingreso',
+	correction: 'Corregir saldo',
 	jefatura: 'Asignar jefatura',
 	standIn: 'Nombrar subrogante',
 	sickLeave: 'Registrar licencia médica',
@@ -343,14 +413,15 @@ const TITLES = {
 /**
  * A person's sidebar in «Personal» (recursos-humanos#3, #5) and «Mi equipo» (#14): «Resumen»,
  * their record with its Regime lines, Stand-ins and trail and, in «Personal», HR's «Completar
- * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), and «Registrar
- * licencia médica» (#12), by its dates alone; «Movimientos», their Ledger with each Balance as
- * the sum of its Movements. A member of the Director's cargo group has no Jefatura: «Decisión
+ * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), «Registrar
+ * licencia médica» (#12), by its dates alone, and «Corregir fecha de ingreso» and «Corregir saldo»
+ * (#18), where «Cambiar régimen» and «Corregir fecha de ingreso» show the Recount before HR
+ * confirms; «Movimientos», their Ledger with each Balance as the sum of its Movements. A member of the Director's cargo group has no Jefatura: «Decisión
  * externa».
  */
 export default {
 	name: 'PersonSidebar',
-	components: { MovementList, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
+	components: { MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
 		NcTextArea, NcTextField },
 	props: {
 		/** The person's entry in «Personal» or «Mi equipo». */
@@ -387,7 +458,18 @@ export default {
 			saving: false,
 			/** The Sick leave just recorded, as the API answered it; null until one is. */
 			sickLeave: null,
+			/** The Recount of the open form's change, as the API previews it; null until HR asks to see it. */
+			recount: null,
 		}
+	},
+	watch: {
+		/** A changed field needs its Recount previewed again. */
+		draft: {
+			deep: true,
+			handler() {
+				this.recount = null
+			},
+		},
 	},
 	computed: {
 		title() {
@@ -413,6 +495,10 @@ export default {
 		noJefatura() {
 			return this.entry.director ? 'Decisión externa' : 'Sin jefatura directa (decide el Director/a)'
 		},
+		/** The Leave types with a Balance this year, for «Corregir saldo». */
+		balanceTypes() {
+			return this.person.days.balances.map((balance) => ({ id: balance.leaveType, label: balance.leaveTypeTitle }))
+		},
 		jefaturas() {
 			return this.people.filter((person) => person.uid !== this.entry.uid).map(({ uid, name }) => ({ uid, name }))
 		},
@@ -437,6 +523,8 @@ export default {
 				complete: () => ({ givenNames: '', surnames: '', rut: '', startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
+				startDate: () => ({ startDate: this.person.startDate, reason: '' }),
+				correction: () => ({ leaveType: 'annualLeave', period: String(this.person.days.year), days: '', reason: '' }),
 				jefatura: () => ({ jefatura: this.person.jefatura?.uid ?? null }),
 				standIn: () => ({ standIn: null, from: '', to: '' }),
 				sickLeave: () => ({ from: '', to: '' }),
@@ -446,6 +534,9 @@ export default {
 			this.form = null
 		},
 		stepText(step) {
+			if (step.kind === 'startDate') {
+				return `Corrigió la fecha de ingreso: ${longDay(step.startDate)}`
+			}
 			if (step.kind === 'jefatura') {
 				return `Asignó la jefatura: ${step.jefatura?.name ?? 'sin jefatura directa'}`
 			}
@@ -472,11 +563,36 @@ export default {
 			}))
 		},
 		async changeRegime() {
-			await this.save(() => ocsPost(`people/${this.person.rut}/regimes`, {
-				regime: this.draft.regime,
-				from: this.draft.regimeFrom,
+			const change = { regime: this.draft.regime, from: this.draft.regimeFrom }
+			await this.previewThenSave(`people/${this.person.rut}/regimes`, change, { ...change, reason: this.draft.reason })
+		},
+		async correctStartDate() {
+			const change = { startDate: this.draft.startDate }
+			await this.previewThenSave(`people/${this.person.rut}/start-date`, change, { ...change, reason: this.draft.reason })
+		},
+		async correctBalance() {
+			await this.save(() => ocsPost(`people/${this.person.rut}/corrections`, {
+				leaveType: this.draft.leaveType,
+				period: Number.parseInt(this.draft.period, 10) || 0,
+				days: Number(String(this.draft.days).replace(',', '.')),
 				reason: this.draft.reason,
 			}))
+		},
+		/** The first send shows the Recount of the change; the next one, with nothing changed, confirms it. */
+		async previewThenSave(path, change, body) {
+			if (this.recount) {
+				await this.save(() => ocsPost(path, body))
+				return
+			}
+			this.saving = true
+			this.error = ''
+			try {
+				this.recount = (await ocsGet(`${path}/recount`, change)).recount
+			} catch (error) {
+				this.error = refusal(error) ?? 'No se pudo calcular el recálculo. Inténtalo de nuevo.'
+			} finally {
+				this.saving = false
+			}
 		},
 		async assignJefatura() {
 			await this.save(() => ocsPost(`people/${this.person.rut}/jefatura`, { jefatura: this.draft.jefatura ?? '' }))

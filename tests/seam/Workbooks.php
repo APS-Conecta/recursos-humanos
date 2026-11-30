@@ -39,6 +39,16 @@ trait Workbooks {
 		return $path;
 	}
 
+	/**
+	 * An Initial load row of $year: four years of service, 15 días hábiles of Annual leave that year and 6,5 left of the year before.
+	 *
+	 * @return array{string, array<string, string|int|float>}
+	 */
+	private static function fourYearsRow(string $uid, string $rut, int $year): array {
+		return [$uid, ['RUT' => $rut, 'Nombres' => 'Carla', 'Apellidos' => 'Fuentes Lagos', 'Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
+			'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 15, sprintf(self::ACCUMULATED, $year - 1) => 6.5]];
+	}
+
 	/** A day as Excel saves a date cell: the days since 30 December 1899. */
 	private static function serial(string $day): int {
 		return intdiv((new DateTimeImmutable($day, new DateTimeZone('UTC')))->getTimestamp(), 86400) + 25569;

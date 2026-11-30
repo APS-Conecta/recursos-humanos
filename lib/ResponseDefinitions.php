@@ -36,11 +36,12 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosTrailStep = array{
- *     kind: 'completed'|'regime'|'jefatura',
+ *     kind: 'completed'|'regime'|'jefatura'|'startDate',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     regime: 'estatutoAps'|'honorarios'|null,
  *     from: ?string,
+ *     startDate: ?string,
  *     reason: ?string,
  *     jefatura: ?RecursosHumanosAccount,
  * }
@@ -61,12 +62,21 @@ namespace OCA\RecursosHumanos;
  *     leaveTypeTitle: string,
  *     period: int,
  *     date: string,
- *     kind: 'grant'|'serviceRise'|'use'|'cancellation'|'initialLoad'|'yearClose',
+ *     kind: 'grant'|'serviceRise'|'use'|'cancellation'|'initialLoad'|'yearClose'|'correction',
  *     quantity: float,
  *     actor: ?RecursosHumanosAccount,
  *     reason: string,
  *     request: ?int,
  *     ruleVersion: ?array{rule: string, version: int, title: string},
+ * }
+ *
+ * @psalm-type RecursosHumanosRecountLine = array{
+ *     year: int,
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     measure: 'days'|'hours',
+ *     days: float,
+ *     closed: bool,
  * }
  *
  * @psalm-type RecursosHumanosBalance = array{

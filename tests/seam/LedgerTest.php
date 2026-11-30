@@ -265,12 +265,4 @@ class LedgerTest extends SeamTestCase {
 	private static function balanceIn(array $person, string $type): array {
 		return array_column($person['days']['balances'], null, 'leaveType')[$type];
 	}
-
-	/**
-	 * @param list<int|float> $balances a record's Balances, as «Mis días» lists them
-	 * @return list<int|float> those of the three Legal leave types that keep one, which come before the Local ones other tests add
-	 */
-	private static function legal(array $balances): array {
-		return array_slice($balances, 0, 3);
-	}
 }

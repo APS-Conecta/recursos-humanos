@@ -289,14 +289,24 @@ abstract class SeamTestCase extends TestCase {
 
 	/** @return list<array<string, mixed>> the person's notifications from this app about the object, a Request unless $type says otherwise, newest first */
 	protected static function notifications(string $person, int|string $request, string $type = 'request'): array {
+		return array_values(array_filter(self::appNotifications($person),
+			static fn (array $notification): bool => $notification['object_type'] === $type && $notification['object_id'] === (string)$request));
+	}
+
+	/** @return list<array<string, mixed>> the person's notifications from this app, newest first */
+	protected static function appNotifications(string $person): array {
 		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
-			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === $type
-				&& $notification['object_id'] === (string)$request));
+			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos'));
 	}
 
 	/** The establishment's current year, as the app reads its days. */
 	protected static function thisYear(): int {
 		return (int)substr(self::today(), 0, 4);
+	}
+
+	/** Fifteen years before the four years of service the loaded people have. */
+	protected static function fifteenYearsEarlier(): string {
+		return (self::thisYear() - 19) . '-03-04';
 	}
 
 	/** The establishment's today, as the app reads it: a registered absence that covers it makes a decider absent. */
@@ -356,6 +366,14 @@ abstract class SeamTestCase extends TestCase {
 	 */
 	protected static function type(array $change): array {
 		return array_replace(['name' => '', 'measure' => 'days', 'unit' => 'habiles', 'perYear' => 1, 'halfDays' => false, 'lapses' => false, 'needsApproval' => true], $change);
+	}
+
+	/**
+	 * @param list<int|float> $balances a record's Balances, as «Mis días» lists them
+	 * @return list<int|float> those of the three Legal leave types that keep one, which come before the Local ones other tests add
+	 */
+	protected static function legal(array $balances): array {
+		return array_slice($balances, 0, 3);
 	}
 
 	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */

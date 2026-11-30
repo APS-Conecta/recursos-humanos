@@ -1,5 +1,6 @@
 // How the screens write Leave types, Balances and Movements (CONTEXT.md, the mockup).
 
+import { number } from './days.js'
 import { mdiBabyCarriage, mdiBeach, mdiBriefcaseOutline, mdiCalendarAccountOutline, mdiCashRemove, mdiFlowerOutline, mdiRing, mdiSchoolOutline } from './icons.js'
 
 /** Each Legal leave type's icon, by its API value, in the order the app lists them. */
@@ -27,6 +28,22 @@ export const MOVEMENT_KINDS = {
 	cancellation: 'Anulación',
 	initialLoad: 'Carga inicial',
 	yearClose: 'Cierre de año',
+	correction: 'Corrección',
+}
+
+/** A quantity with its sign: +15, −0,5. */
+export const signed = (quantity) => (quantity > 0 ? `+${number(quantity)}` : quantity < 0 ? `−${number(-quantity)}` : '0')
+
+/**
+ * A Recount's line as HR previews it: 2025: +5 días feriado legal; a Closed year's says where it is written.
+ *
+ * @param {object} line the API's Recount line: its {year, leaveTypeTitle, measure, days, closed}
+ */
+export function recountText(line) {
+	const size = Math.abs(line.days)
+	const word = line.measure === 'hours' ? (size === 1 ? 'hora' : 'horas') : (size === 1 ? 'día' : 'días')
+	const text = `${line.year}: ${signed(line.days)} ${word} ${line.leaveTypeTitle.toLowerCase()}`
+	return line.closed ? `${text} (año cerrado: se escribe en el año en curso como «Corrección de ${line.year}»)` : text
 }
 
 /** Who wrote a Movement: its account, or the app on its own. */

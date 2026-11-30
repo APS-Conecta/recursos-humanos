@@ -64,6 +64,9 @@
 						<dt>{{ request.state === 'informed' ? 'Informada' : 'Pedida' }}</dt>
 						<dd>{{ stamp(request.trail[0].at) }}</dd>
 					</dl>
+					<NcNoteCard v-for="year in aboveAvailable(request)" :key="`above-${year}`" type="error">
+						Pide más de lo disponible en {{ year }}.
+					</NcNoteCard>
 					<NcNoteCard v-for="warning in request.warnings" :key="warning" type="warning">
 						{{ warning }}
 					</NcNoteCard>
@@ -158,7 +161,8 @@ import { CANCELLATIONS, LATE, STATES, afterwards, capacityText, delegationText, 
  * confirming is one click; not confirming needs a written reason. So do the Absence notices of
  * people on honorarios (recursos-humanos#12), which the viewer acknowledges in one click. Each
  * card lists the teammates away on overlapping dates (recursos-humanos#14), a Sick leave as
- * «Ausente».
+ * «Ausente», and says «Pide más de lo disponible en <año>.» for a year whose Available it exceeds,
+ * which approving refuses (recursos-humanos#18).
  */
 export default {
 	name: 'DecisionsPage',
@@ -196,6 +200,10 @@ export default {
 		this.load()
 	},
 	methods: {
+		/** The years in which a pending Request asks more than Available, as a correction of the Balance after the ask can leave it (#18). */
+		aboveAvailable(request) {
+			return request.cancellation === 'asked' ? [] : afterwards(request).filter((line) => line.after < 0).map((line) => line.year)
+		},
 		async load() {
 			try {
 				const queue = await ocsGet('decisions')

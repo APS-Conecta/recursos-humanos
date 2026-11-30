@@ -20,10 +20,15 @@ use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Forbidden;
 use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\Ledger;
+use OCA\RecursosHumanos\Ledger\Measure;
+use OCA\RecursosHumanos\Ledger\MovementKind;
+use OCA\RecursosHumanos\Ledger\Recount;
+use OCA\RecursosHumanos\Reason;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\Requests\Deciders;
 use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\ResponseDefinitions;
+use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -44,6 +49,10 @@ use OCP\IUserManager;
  * - **The RUT keys the record** (ADR 0006): checked by its verifier digit and unique in the
  *   establishment, with the legal nombre y apellidos.
  * - **A Regime change is a new dated line**; the earlier ones stay.
+ * - **A start date correction or a Regime change goes through the Recount** (#18): HR previews
+ *   each year's difference in the grants, and confirming writes it with HR's reason, without
+ *   notifications (Recount).
+ * - **HR corrects a Balance** with a required reason, as a correction Movement (ADR 0001).
  * - **The record keeps its own trail**: who completed it, who changed its Regime, when and why,
  *   and who assigned its Jefatura; a new Jefatura decides the pending Requests at once (Deciders).
  * - **A Jefatura's record lists their Stand-ins** with the date ranges HR named (Deciders).
@@ -63,6 +72,7 @@ use OCP\IUserManager;
  * @psalm-import-type RecursosHumanosStaffEntry from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTeamMember from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTrailStep from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosRecountLine from ResponseDefinitions
  */
 class People {
 	use TTransactional;
@@ -71,8 +81,12 @@ class People {
 	private const COMPLETED = 'completed';
 	private const REGIME = 'regime';
 	private const JEFATURA = 'jefatura';
+	private const START_DATE = 'startDate';
 	/** The columns' length. */
 	private const NAME_LENGTH = 200;
+	/** The most days, and hours, one correction adds or takes: a year's. */
+	private const MOST_DAYS = 366;
+	private const MOST_HOURS = 366 * 24;
 
 	private const ONLY_HR = 'Solo Recursos Humanos completa y cambia las fichas del personal.';
 	private const NO_PERSON = 'No encontramos a esa persona.';
@@ -91,6 +105,14 @@ class People {
 	private const BEFORE_FIRST = 'Esa fecha es anterior al primer régimen de la ficha.';
 	private const SAME_REGIME = 'Ese ya es su régimen en esa fecha.';
 	private const REASON = 'Escribe el motivo: queda en el recorrido de la ficha.';
+	private const SAME_START = 'Esa ya es su fecha de ingreso.';
+	private const RECOUNT_START = 'Recálculo por la fecha de ingreso corregida: %s';
+	private const RECOUNT_REGIME = 'Recálculo por el cambio de régimen: %s';
+	private const CORRECTION_REASON = 'Escribe el motivo de la corrección: queda en sus movimientos.';
+	private const CORRECTION_TYPE = 'Elige un tipo de permiso con saldo.';
+	private const CORRECTION_PERIOD = 'Elige un periodo desde el año de ingreso hasta %d.';
+	private const CORRECTION_DAYS = 'Los días van de -366 a 366, sin 0, en días enteros o medios días.';
+	private const CORRECTION_HOURS = 'Las horas van de -8784 a 8784, sin 0, en horas enteras o medias horas.';
 	private const NO_JEFATURA = 'Esa jefatura no es una cuenta del establecimiento.';
 	private const OWN_JEFATURA = 'Una persona no puede ser su propia jefatura.';
 
@@ -100,6 +122,8 @@ class People {
 		private PersonLogMapper $log,
 		private Grants $grants,
 		private Ledger $ledger,
+		private Recount $recount,
+		private RuleBook $rules,
 		private Requests $requests,
 		private Deciders $deciders,
 		private Access $access,
@@ -275,37 +299,28 @@ class People {
 
 	/**
 	 * «Cambiar régimen»: a new dated Regime line with its reason; the earlier lines stay, and so do
-	 * the Movements written under them. The grants the new line makes due by today are written at
-	 * once. A date before the first line corrects the record and belongs to the Recount
-	 * (recursos-humanos#18).
+	 * the Movements written under them. The Recount writes what the new line changes in the grants,
+	 * as regimeRecount() previews it.
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
 	 * @throws DoesNotExistException no such RUT
-	 * @throws Refused a field is missing or wrong, the date is before the first line, the Regime
-	 *                 is already the one in force then, or a line already starts on that date
+	 * @throws Refused see newLine(), no reason or a long one
 	 */
 	public function changeRegime(string $actor, string $rut, string $regime, string $from, string $reason): array {
 		$this->mustWrite($actor);
-		$person = $this->visible($actor, $rut);
-		$line = $this->line($person->getUid(), $regime, $from);
-		$current = Regime::inForce($this->regimes->of($person->getUid()), $line->getStartsOn())?->value;
-		if ($current === null) {
-			throw new Refused(self::BEFORE_FIRST);
-		}
-		if ($current === $line->getRegime()) {
-			throw new Refused(self::SAME_REGIME);
-		}
-		$reason = trim($reason);
-		if ($reason === '') {
-			throw new Refused(self::REASON);
-		}
-
 		try {
-			$this->atomic(function () use ($person, $line, $actor, $reason): void {
-				$this->regimes->insert($line);
-				$this->log->insert($this->step($line, self::REGIME, $actor, $reason));
-				$this->grants->due($person, $this->regimes->of($person->getUid()), $this->today());
+			$person = $this->atomic(function () use ($actor, $rut, $regime, $from, $reason): Person {
+				$person = $this->locked($actor, $rut);
+				$lines = $this->regimes->of($person->getUid());
+				$line = $this->newLine($person, $lines, $regime, $from);
+				$reason = Reason::required($reason, self::REASON);
+				$this->recount->apply($actor, $person, $lines, $person, self::withLine($lines, $line), sprintf(self::RECOUNT_REGIME, $reason),
+					function () use ($line, $actor, $reason): void {
+						$this->regimes->insert($line);
+						$this->log->insert($this->step($line, self::REGIME, $actor, $reason));
+					});
+				return $person;
 			}, $this->db);
 		} catch (Exception $e) {
 			if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
@@ -313,6 +328,100 @@ class People {
 			}
 			throw new Refused(self::SAME_DATE);
 		}
+		return $this->view($person);
+	}
+
+	/**
+	 * The Recount a Regime change would write, year by year; nothing is written.
+	 *
+	 * @return list<RecursosHumanosRecountLine>
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no such RUT
+	 * @throws Refused see newLine()
+	 */
+	public function regimeRecount(string $actor, string $rut, string $regime, string $from): array {
+		$this->mustWrite($actor);
+		$person = $this->visible($actor, $rut);
+		$lines = $this->regimes->of($person->getUid());
+		return $this->recount->differences($person, $lines, $person, self::withLine($lines, $this->newLine($person, $lines, $regime, $from)));
+	}
+
+	/**
+	 * «Corregir fecha de ingreso»: HR corrects the start date with a reason the record's trail
+	 * keeps, and the Recount writes what it changes in the grants, as startDateRecount() previews it.
+	 *
+	 * @return RecursosHumanosPerson
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no such RUT
+	 * @throws Refused no day, the start date it already has, no reason or a long one
+	 */
+	public function correctStartDate(string $actor, string $rut, string $startDate, string $reason): array {
+		$this->mustWrite($actor);
+		$person = $this->atomic(function () use ($actor, $rut, $startDate, $reason): Person {
+			$person = $this->locked($actor, $rut);
+			$corrected = $this->withStartDate($person, $startDate);
+			$reason = Reason::required($reason, self::REASON);
+			$lines = $this->regimes->of($person->getUid());
+			$this->recount->apply($actor, $person, $lines, $corrected, $lines, sprintf(self::RECOUNT_START, $reason),
+				function () use ($corrected, $actor, $reason): void {
+					$this->people->update($corrected);
+					$entry = $this->trailEntry($corrected->getUid(), self::START_DATE, $actor, ['startDate' => $corrected->getStartDate()]);
+					$entry->setNote($reason);
+					$this->log->insert($entry);
+				});
+			return $corrected;
+		}, $this->db);
+		return $this->view($person);
+	}
+
+	/**
+	 * The Recount a start date correction would write, year by year; nothing is written.
+	 *
+	 * @return list<RecursosHumanosRecountLine>
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no such RUT
+	 * @throws Refused no day, or the start date it already has
+	 */
+	public function startDateRecount(string $actor, string $rut, string $startDate): array {
+		$this->mustWrite($actor);
+		$person = $this->visible($actor, $rut);
+		$lines = $this->regimes->of($person->getUid());
+		return $this->recount->differences($person, $lines, $this->withStartDate($person, $startDate), $lines);
+	}
+
+	/**
+	 * «Corregir saldo»: HR adds or takes days or hours of one Leave type in one period, with a
+	 * reason, as a correction Movement dated today; one for a Closed year is written in the
+	 * current year (Ledger::correct).
+	 *
+	 * @return RecursosHumanosPerson
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no such RUT
+	 * @throws Refused no Leave type with a Balance, a period outside the person's years, days or
+	 *                 hours out of range, no reason or a long one
+	 */
+	public function correctBalance(string $actor, string $rut, string $leaveType, int $period, float $days, string $reason): array {
+		$this->mustWrite($actor);
+		$person = $this->atomic(function () use ($actor, $rut, $leaveType, $period, $days, $reason): Person {
+			$person = $this->locked($actor, $rut);
+			$type = $this->rules->leaveType($leaveType);
+			if ($type === null || !$type->keepsBalance()) {
+				throw new Refused(self::CORRECTION_TYPE);
+			}
+			$openDay = $this->ledger->openDay();
+			if ($period < Day::year($person->getStartDate()) || $period > Day::year($openDay)) {
+				throw new Refused(sprintf(self::CORRECTION_PERIOD, Day::year($openDay)));
+			}
+			[$most, $range] = $type->measure() === Measure::Hours ? [self::MOST_HOURS, self::CORRECTION_HOURS] : [self::MOST_DAYS, self::CORRECTION_DAYS];
+			if ($days === 0.0 || abs($days) > $most || !Measure::inHalfSteps(abs($days))) {
+				throw new Refused($range);
+			}
+			$movement = $this->ledger->movement($person->getUid(), $type, MovementKind::Correction, $openDay, $days, null,
+				Reason::required($reason, self::CORRECTION_REASON));
+			$movement->setActor($actor);
+			$this->ledger->correct($movement, $period);
+			return $person;
+		}, $this->db);
 		return $this->view($person);
 	}
 
@@ -329,12 +438,7 @@ class People {
 		$this->mustWrite($actor);
 		$person = $this->visible($actor, $rut);
 		$person->setJefatura($this->jefatura($person->getUid(), $jefatura));
-		$entry = new PersonLogEntry();
-		$entry->setUid($person->getUid());
-		$entry->setKind(self::JEFATURA);
-		$entry->setActor($actor);
-		$entry->setAt($this->time->getTime());
-		$entry->setDetail(json_encode(['jefatura' => $person->getJefatura()], JSON_THROW_ON_ERROR));
+		$entry = $this->trailEntry($person->getUid(), self::JEFATURA, $actor, ['jefatura' => $person->getJefatura()]);
 		$this->atomic(function () use ($person, $entry): void {
 			$this->people->update($person);
 			$this->log->insert($entry);
@@ -378,13 +482,30 @@ class People {
 		}
 	}
 
-	/** @throws DoesNotExistException */
+	/** @throws DoesNotExistException no such RUT, or not the viewer's to read */
 	private function visible(string $viewer, string $rut): Person {
+		return $this->seen($viewer, $this->byRut($rut));
+	}
+
+	/**
+	 * The record of $rut, its row locked until the transaction ends, when the viewer reads it.
+	 *
+	 * @throws DoesNotExistException no such RUT, or not the viewer's to read
+	 */
+	private function locked(string $viewer, string $rut): Person {
+		return $this->seen($viewer, $this->people->lock((string)$this->byRut($rut)?->getUid()));
+	}
+
+	private function byRut(string $rut): ?Person {
 		try {
-			$person = $this->people->byRut(Rut::canonical($rut));
+			return $this->people->byRut(Rut::canonical($rut));
 		} catch (Refused) {
-			$person = null;
+			return null;
 		}
+	}
+
+	/** @throws DoesNotExistException no record, or not the viewer's to read */
+	private function seen(string $viewer, ?Person $person): Person {
 		if ($person === null || ($person->getUid() !== $viewer && !$this->access->readsEveryone($viewer) && !$this->deciders->inTeam($viewer, $person))) {
 			throw new DoesNotExistException(self::NO_PERSON);
 		}
@@ -469,6 +590,7 @@ class People {
 			'at' => $entry->getAt(),
 			'regime' => $detail['regime'] ?? null,
 			'from' => $detail['from'] ?? null,
+			'startDate' => $detail['startDate'] ?? null,
 			'reason' => $entry->getNote(),
 			'jefatura' => isset($detail['jefatura']) ? $this->accounts->view($detail['jefatura']) : null,
 		];
@@ -476,14 +598,73 @@ class People {
 
 	/** The trail step that writes $line: the record's completion with its first line, or a Regime change. */
 	private function step(RegimeLine $line, string $kind, string $actor, ?string $reason): PersonLogEntry {
+		$entry = $this->trailEntry($line->getUid(), $kind, $actor, ['regime' => $line->getRegime(), 'from' => $line->getStartsOn()]);
+		$entry->setNote($reason);
+		return $entry;
+	}
+
+	/**
+	 * A step of the record's trail, made now by $actor.
+	 *
+	 * @param array<string, string|null> $detail what the step changed
+	 */
+	private function trailEntry(string $uid, string $kind, string $actor, array $detail): PersonLogEntry {
 		$entry = new PersonLogEntry();
-		$entry->setUid($line->getUid());
+		$entry->setUid($uid);
 		$entry->setKind($kind);
 		$entry->setActor($actor);
 		$entry->setAt($this->time->getTime());
-		$entry->setDetail(json_encode(['regime' => $line->getRegime(), 'from' => $line->getStartsOn()], JSON_THROW_ON_ERROR));
-		$entry->setNote($reason);
+		$entry->setDetail(json_encode($detail, JSON_THROW_ON_ERROR));
 		return $entry;
+	}
+
+	/**
+	 * A new Regime line for the person, checked against their lines.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 * @throws Refused a field is missing or wrong, the date is before the first line, the Regime
+	 *                 is already the one in force then, or a line already starts on that date
+	 */
+	private function newLine(Person $person, array $lines, string $regime, string $from): RegimeLine {
+		$line = $this->line($person->getUid(), $regime, $from);
+		$current = Regime::inForce($lines, $line->getStartsOn())?->value;
+		if ($current === null) {
+			throw new Refused(self::BEFORE_FIRST);
+		}
+		foreach ($lines as $known) {
+			if ($known->getStartsOn() === $line->getStartsOn()) {
+				throw new Refused(self::SAME_DATE);
+			}
+		}
+		if ($current === $line->getRegime()) {
+			throw new Refused(self::SAME_REGIME);
+		}
+		return $line;
+	}
+
+	/**
+	 * @param list<RegimeLine> $lines oldest first
+	 * @return list<RegimeLine> $lines with $line among them, oldest first
+	 */
+	private static function withLine(array $lines, RegimeLine $line): array {
+		$lines[] = $line;
+		usort($lines, static fn (RegimeLine $a, RegimeLine $b): int => strcmp($a->getStartsOn(), $b->getStartsOn()));
+		return $lines;
+	}
+
+	/**
+	 * A copy of the person's record with the corrected start date, not saved.
+	 *
+	 * @throws Refused no day, or the start date it already has
+	 */
+	private function withStartDate(Person $person, string $startDate): Person {
+		$day = Day::of($startDate, self::START)->format('Y-m-d');
+		if ($day === $person->getStartDate()) {
+			throw new Refused(self::SAME_START);
+		}
+		$corrected = clone $person;
+		$corrected->setStartDate($day);
+		return $corrected;
 	}
 
 	/** @throws Refused */
