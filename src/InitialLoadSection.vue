@@ -134,7 +134,7 @@ export default {
 			return form
 		},
 		balancesText(row) {
-			return row.balances.map((balance) => ` · ${balance.leaveTypeTitle}: ${number(balance.balance)}`).join('')
+			return row.balances.map((balance) => ` · ${balance.leaveTypeTitle} ${balance.period}: ${number(balance.balance)}`).join('')
 		},
 	},
 }

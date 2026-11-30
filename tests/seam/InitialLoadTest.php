@@ -34,7 +34,9 @@ class InitialLoadTest extends SeamTestCase {
 	private const ANNUAL_LEAVE = 'Saldo Feriado legal';
 	private const ADMINISTRATIVE_DAYS = 'Saldo Días administrativos';
 	private const TRAINING = 'Saldo Capacitación';
-	private const BALANCE = 'El saldo de %s va de 0 a %s, en días enteros o medios días: lo que el año le concede hasta hoy.';
+	/** The column of the previous period's Annual leave, by its year. */
+	private const ACCUMULATED = 'Saldo Feriado legal %d';
+	private const BALANCE = 'El saldo de %s %d va de 0 a %s, en días enteros o medios días: lo que ese año le concede hasta hoy.';
 
 	private static string $officer;
 	/** @var list<string> the workbooks this class wrote */
@@ -62,7 +64,8 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame([200, self::XLSX], [$answer['status'], $answer['type']]);
 		self::assertSame([self::SHEET, 'Instrucciones'], self::sheets($path));
 		self::assertSame([self::ACCOUNT, 'Nombre en la cuenta', 'RUT', 'Nombres', 'Apellidos', 'Fecha de ingreso', 'Servicio anterior (meses)',
-			'Jefatura (cuenta)', 'Régimen', self::ANNUAL_LEAVE, self::ADMINISTRATIVE_DAYS, self::TRAINING], array_slice(self::headers($path), 0, 12));
+			'Jefatura (cuenta)', 'Régimen', self::ANNUAL_LEAVE, sprintf(self::ACCUMULATED, self::thisYear() - 1), self::ADMINISTRATIVE_DAYS, self::TRAINING],
+			array_slice(self::headers($path), 0, 13));
 		$rows = self::rows($path);
 		self::assertSame([self::ACCOUNT => $waiting, 'Nombre en la cuenta' => $waiting], $rows[$waiting], 'prefilled with what the app knows');
 		self::assertArrayNotHasKey($recorded, $rows, 'an account with a record is not loaded again');
@@ -104,8 +107,8 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertEqualsCanonicalizing($filled, array_keys($rows), 'a row with nothing typed is left out');
 		self::assertSame([null, null, null, null], array_column(array_values($rows), 'reason'));
 		self::assertSame($veteranRut, $rows[$veteran]['rut']);
-		self::assertSame([['annualLeave', 8.0], ['administrativeDay', 6.0], ['training', 4.5]],
-			array_map(static fn (array $balance): array => [$balance['leaveType'], (float)$balance['balance']], $rows[$veteran]['balances']));
+		self::assertSame([['annualLeave', $year, 8.0], ['administrativeDay', $year, 6.0], ['training', $year, 4.5]],
+			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $rows[$veteran]['balances']));
 		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$veteranRut")['status'], 'nothing is written before «Guardar»');
 		self::assertFalse(self::entry(self::$officer, $veteran)['complete']);
 
@@ -134,8 +137,33 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame(sprintf('%d-03-04', $year - 5), $byUid($slashed)['startDate']);
 	}
 
+	public function testAnnualLeaveAccumulatedLastYearLoadsIntoThatPeriodBesideThisYears(): void {
+		$year = self::thisYear();
+		$person = self::person();
+		$rut = self::rut();
+		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
+		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
+		self::fill($path, [[$person, ['RUT' => $rut, 'Nombres' => 'Carla', 'Apellidos' => 'Fuentes Lagos', 'Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
+			'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 15, sprintf(self::ACCUMULATED, $year - 1) => 6.5]]]);
+
+		$saved = self::upload(self::$officer, self::LOAD, $path);
+
+		self::assertSame([201, 1, null], [$saved['status'], $saved['data']['saved'], $saved['data']['rows'][0]['reason']], json_encode($saved['data']));
+		self::assertSame([['annualLeave', $year, 15.0], ['annualLeave', $year - 1, 6.5]],
+			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $saved['data']['rows'][0]['balances']));
+		$loaded = self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person'];
+		$periods = array_values(array_filter($loaded['days']['periods'], static fn (array $balance): bool => $balance['leaveType'] === 'annualLeave'));
+		self::assertSame([[$year - 1, 6.5], [$year, 15.0]], array_map(static fn (array $balance): array => [$balance['period'], (float)$balance['balance']], $periods),
+			'the accumulated Annual leave keeps its own period, oldest first');
+		$accumulated = array_values(array_filter($loaded['movements'], static fn (array $movement): bool => $movement['kind'] === 'initialLoad'));
+		self::assertSame([['annualLeave', $year - 1, self::today(), 6.5]],
+			array_map(static fn (array $movement): array => [$movement['leaveType'], $movement['period'], $movement['date'], (float)$movement['quantity']], $accumulated),
+			'one «Carga inicial» Movement, dated today, sets the previous period; this year\'s typed Balance is what the year grants');
+	}
+
 	public function testEachRefusedRowCarriesItsReasonAndIsNotSaved(): void {
-		$start = self::serial((self::thisYear() - 4) . '-03-04');
+		$year = self::thisYear();
+		$start = self::serial(($year - 4) . '-03-04');
 		$good = static fn (array $change = []): array => array_filter(array_replace(['RUT' => self::rut(), 'Nombres' => 'Valentina Paz',
 			'Apellidos' => 'Soto Ibarra', 'Fecha de ingreso' => $start, 'Régimen' => 'Estatuto APS'], $change), static fn ($value): bool => $value !== null);
 		$recorded = self::person();
@@ -165,12 +193,16 @@ class InitialLoadTest extends SeamTestCase {
 			[self::person(), $good(['Régimen' => 'Contrata']), 'Elige el régimen: Estatuto APS u Honorarios / sin derecho.'],
 			['nobody-' . bin2hex(random_bytes(4)), $good(), 'No encontramos esa cuenta.'],
 			[$recorded, $good(), 'Esta persona ya tiene su ficha completa.'],
-			// Four years of service: 15 días hábiles of Annual leave this year.
-			[self::person(), $good([self::ANNUAL_LEAVE => 15.5]), sprintf(self::BALANCE, 'Feriado legal', '15')],
-			[self::person(), $good([self::ANNUAL_LEAVE => 7.3]), sprintf(self::BALANCE, 'Feriado legal', '15')],
-			[self::person(), $good([self::ANNUAL_LEAVE => -1]), sprintf(self::BALANCE, 'Feriado legal', '15')],
-			[self::person(), $good([self::ANNUAL_LEAVE => 'ocho']), sprintf(self::BALANCE, 'Feriado legal', '15')],
-			[self::person(), $good(['Régimen' => 'Honorarios / sin derecho', self::ADMINISTRATIVE_DAYS => 1]), sprintf(self::BALANCE, 'Días administrativos', '0')],
+			// Four years of service: 15 días hábiles of Annual leave this year, and last year.
+			[self::person(), $good([self::ANNUAL_LEAVE => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[self::person(), $good([self::ANNUAL_LEAVE => 7.3]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[self::person(), $good([self::ANNUAL_LEAVE => -1]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[self::person(), $good([self::ANNUAL_LEAVE => 'ocho']), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[self::person(), $good(['Régimen' => 'Honorarios / sin derecho', self::ADMINISTRATIVE_DAYS => 1]), sprintf(self::BALANCE, 'Días administrativos', $year, '0')],
+			[self::person(), $good([sprintf(self::ACCUMULATED, $year - 1) => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year - 1, '15')],
+			// Joined last July: their first year of service ends this year, so last year granted no Annual leave.
+			[self::person(), $good(['Fecha de ingreso' => self::serial(($year - 1) . '-07-01'), sprintf(self::ACCUMULATED, $year - 1) => 1]),
+				sprintf(self::BALANCE, 'Feriado legal', $year - 1, '0')],
 		];
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		self::fill($path, array_map(static fn (array $case): array => [$case[0], $case[1]], $cases));

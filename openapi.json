@@ -417,6 +417,7 @@
                             "required": [
                                 "leaveType",
                                 "leaveTypeTitle",
+                                "period",
                                 "balance"
                             ],
                             "properties": {
@@ -425,6 +426,10 @@
                                 },
                                 "leaveTypeTitle": {
                                     "type": "string"
+                                },
+                                "period": {
+                                    "type": "integer",
+                                    "format": "int64"
                                 },
                                 "balance": {
                                     "type": "number",

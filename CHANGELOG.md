@@ -145,11 +145,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `GET people/{rut}` add `days.periods`, the Balance of every open period.
 - «Ajustes › Carga inicial» (#19): HR downloads an Excel template with a «Personas» row for each enabled account
   without a record and an «Instrucciones» sheet, its Régimen and Jefatura dropdowns refusing other values; fills each
-  person's RUT, names, start date, prior service, Jefatura, Regime and this year's Balances; and uploads it. Every
-  row is checked as «Completar ficha» checks a record, plus an account or RUT repeated from an earlier row and a
-  Balance outside 0 to what the year grants by today, and the preview lists the accepted and the refused rows with
-  their reason. Only «Guardar» writes: each accepted record, its year's grants and one «Carga inicial» Movement per
-  typed Balance they do not already give. API v1: `GET initial-load/template`, `POST initial-load/preview` and
+  person's RUT, names, start date, prior service, Jefatura, Regime, this year's Balances and the previous year's
+  Annual leave they accumulated; and uploads it. Every row is checked as «Completar ficha» checks a record, plus an
+  account or RUT repeated from an earlier row and a Balance outside 0 to what its year grants by today, and the
+  preview lists the accepted and the refused rows with their reason. Only «Guardar» writes: each accepted record, its
+  year's grants and one «Carga inicial» Movement per typed Balance they do not already give, the previous year's in
+  that period, which `days.periods` lists. API v1: `GET initial-load/template`, `POST initial-load/preview` and
   `POST initial-load`; a Movement's `kind` adds `initialLoad`.
 
 ### Fixed

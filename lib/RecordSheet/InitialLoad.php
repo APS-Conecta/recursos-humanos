@@ -17,6 +17,7 @@ use OCA\RecursosHumanos\Forbidden;
 use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\Ledger;
+use OCA\RecursosHumanos\Ledger\LegalLeaveType;
 use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\People\People;
@@ -40,12 +41,15 @@ use OCP\IUserManager;
  *   Jefatura dropdown offers; the Régimen and Jefatura dropdowns refuse other values.
  * - **A row is checked as «Completar ficha» checks a record** (People::draft), and also refused
  *   when its account or RUT came in an earlier row, or when a Balance is not between 0 and what
- *   the year grants the person by today, in whole or half steps. A row with nothing typed but
- *   its account and name is left out.
+ *   its period's year grants the person by today, in whole or half steps. A row with nothing
+ *   typed but its account and name is left out.
+ * - **The previous period's Annual leave**, which the person accumulated, has its own column:
+ *   the two periods Accumulation keeps at most (CONTEXT.md) are that one and this year's.
  * - **The preview writes nothing.** «Guardar» reads the same file again and saves each accepted
  *   row with People::save: the record, its first Regime line (from the start date), the year's
- *   grants due by today, and one «Carga inicial» Movement for each typed Balance that differs
- *   from what the grants give, so the Balance is the one typed (ADR 0001).
+ *   grants due by today, and one «Carga inicial» Movement dated today in its period for each
+ *   typed Balance that differs from what the grants give, so the Balance is the one typed
+ *   (ADR 0001).
  *
  * @psalm-import-type RecursosHumanosInitialLoadRow from ResponseDefinitions
  * @psalm-type Checked = RecursosHumanosInitialLoadRow&array{record: array{Person, RegimeLine, list<Movement>}|null}
@@ -68,8 +72,9 @@ class InitialLoad {
 	private const JEFATURA = 'Jefatura (cuenta)';
 	private const REGIME = 'Régimen';
 	private const COLUMNS = [self::ACCOUNT, self::NAME, self::RUT, self::GIVEN_NAMES, self::SURNAMES, self::START, self::PRIOR, self::JEFATURA, self::REGIME];
-	/** A Balance column's header, by its Leave type's title. */
+	/** A Balance column's header, by its Leave type's title; the previous period's, also by its year. */
 	private const BALANCE_COLUMN = 'Saldo %s';
+	private const PREVIOUS_COLUMN = 'Saldo %s %d';
 	/** Excel's day count of 1 January 1970, and of 31 December 9999. */
 	private const UNIX_DAY = 25569;
 	private const LAST_DAY = 2958465;
@@ -84,8 +89,8 @@ class InitialLoad {
 	private const TOO_MANY = 'La hoja «Personas» trae más de 2000 filas completadas.';
 	private const SAME_ACCOUNT = 'Esta cuenta ya viene en una fila anterior de la planilla.';
 	private const SAME_RUT = 'Este RUT ya viene en una fila anterior de la planilla.';
-	private const BALANCE = 'El saldo de %s va de 0 a %s, en %s: lo que el año le concede hasta hoy.';
-	private const REASON = 'Carga inicial: saldo de %s el %s.';
+	private const BALANCE = 'El saldo de %s %d va de 0 a %s, en %s: lo que ese año le concede hasta hoy.';
+	private const REASON = 'Carga inicial: saldo %d de %s el %s.';
 
 	public function __construct(
 		private People $people,
@@ -116,7 +121,8 @@ class InitialLoad {
 		uasort($accounts, static fn (string $a, string $b): int => strcmp(Text::fold($a), Text::fold($b)));
 		$recorded = array_fill_keys(array_map(static fn (Person $person): string => $person->getUid(), $this->records->all()), true);
 
-		$types = $this->balanceTypes();
+		$year = Day::year(Day::today($this->time));
+		$types = $this->balanceTypes($year);
 		$people = [[...self::COLUMNS, ...array_keys($types)]];
 		foreach ($accounts as $uid => $name) {
 			if (!isset($recorded[(string)$uid])) {
@@ -151,6 +157,7 @@ class InitialLoad {
 			['Jefatura (cuenta): la cuenta de su jefatura directa, de la lista de la derecha; en blanco, sus solicitudes las decide el Director/a.'],
 			['Régimen: Estatuto APS u Honorarios / sin derecho, desde su fecha de ingreso.'],
 			['Saldos: lo que le queda hoy de cada permiso de este año, en días enteros o medios días; en blanco queda lo que el año le concede hasta hoy.'],
+			[sprintf('Saldo Feriado legal %1$d: lo que le queda hoy del feriado legal de %1$d que acumuló, en días enteros o medios días; en blanco no le queda. Nunca se guardan más de dos períodos: el de %1$d y el de este año.', $year - 1)],
 			['Luego sube la planilla en «Ajustes › Carga inicial»: la app revisa cada fila y te muestra las aceptadas y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar».'],
 		];
 		$instructions = [];
@@ -223,8 +230,8 @@ class InitialLoad {
 		if (!$workbook->has(self::SHEET)) {
 			throw new Refused(self::NO_SHEET);
 		}
-		$types = $this->balanceTypes();
 		$today = Day::today($this->time);
+		$types = $this->balanceTypes(Day::year($today));
 		$headers = null;
 		$rows = [];
 		$accounts = [];
@@ -256,7 +263,7 @@ class InitialLoad {
 	 * One filled row, checked: with its record, Regime line and «Carga inicial» Movements when it is accepted, its reason when not.
 	 *
 	 * @param array<string, array{string, bool}> $values each column's trimmed value and whether it is a saved number, by header
-	 * @param array<string, LeaveType> $types by their column's header
+	 * @param array<string, array{LeaveType, int}> $types each Balance column's Leave type and period, by its header
 	 * @param array<string, true> $accounts the accounts of the rows before, grown here
 	 * @param array<string, true> $ruts the RUTs of the rows before, grown here
 	 * @return Checked
@@ -286,23 +293,29 @@ class InitialLoad {
 				throw new Refused(self::SAME_RUT);
 			}
 
-			$granted = $this->grants->ahead($person, [$line], $today);
+			$year = Day::year($today);
+			$granted = [];
 			$movements = [];
-			foreach ($types as $header => $type) {
+			foreach ($types as $header => [$type, $period]) {
 				$typed = $values[$header][0] ?? '';
 				if ($typed === '') {
 					continue;
 				}
-				$most = $granted[$type->id()] ?? 0.0;
+				// The previous period's grants were all due by its 31 December.
+				$granted[$period] ??= $this->grants->ahead($person, [$line], $period === $year ? $today : "$period-12-31");
+				$most = $granted[$period][$type->id()] ?? 0.0;
 				$balance = preg_match('/^\d+([.,]\d+)?$/', $typed) === 1 ? (float)str_replace(',', '.', $typed) : -1.0;
 				if ($balance < 0 || $balance > $most || !Measure::inHalfSteps($balance)) {
-					throw new Refused(sprintf(self::BALANCE, $type->title(), Spanish::number($most),
+					throw new Refused(sprintf(self::BALANCE, $type->title(), $period, Spanish::number($most),
 						$type->measure() === Measure::Hours ? 'horas enteras o medias horas' : 'días enteros o medios días'));
 				}
-				$row['balances'][] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'balance' => $balance];
-				if ($balance !== $most) {
-					$movement = $this->ledger->movement($uid, $type, MovementKind::InitialLoad, $today, $balance - $most, null, sprintf(self::REASON,
-						Spanish::quantity($balance, $type->measure(), $this->ledger->unit($type, $today)), Spanish::day($today)));
+				$row['balances'][] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'period' => $period, 'balance' => $balance];
+				// People::save writes this year's grants due by today, and none of the previous period.
+				$written = $period === $year ? $most : 0.0;
+				if ($balance !== $written) {
+					$movement = $this->ledger->movement($uid, $type, MovementKind::InitialLoad, $today, $balance - $written, null, sprintf(self::REASON,
+						$period, Spanish::quantity($balance, $type->measure(), $this->ledger->unit($type, $today)), Spanish::day($today)));
+					$movement->setPeriodYear($period);
 					$movement->setActor($actor);
 					$movements[] = $movement;
 				}
@@ -320,15 +333,19 @@ class InitialLoad {
 	}
 
 	/**
-	 * The Leave types that keep a Balance, by their column's header.
+	 * Each Balance column's Leave type and period, by its header: $year's of every Leave type that
+	 * keeps a Balance, and the previous period's Annual leave after this year's.
 	 *
-	 * @return array<string, LeaveType>
+	 * @return array<string, array{LeaveType, int}>
 	 */
-	private function balanceTypes(): array {
+	private function balanceTypes(int $year): array {
 		$types = [];
 		foreach ($this->rules->leaveTypes() as $type) {
 			if ($type->keepsBalance()) {
-				$types[sprintf(self::BALANCE_COLUMN, $type->title())] = $type;
+				$types[sprintf(self::BALANCE_COLUMN, $type->title())] = [$type, $year];
+			}
+			if ($type === LegalLeaveType::AnnualLeave) {
+				$types[sprintf(self::PREVIOUS_COLUMN, $type->title(), $year - 1)] = [$type, $year - 1];
 			}
 		}
 		return $types;

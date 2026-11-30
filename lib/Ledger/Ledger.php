@@ -120,25 +120,28 @@ class Ledger {
 	}
 
 	/**
-	 * The person's Balance of every open period in $year, oldest first: each Leave type's Balance
-	 * of $year, and the Balance of a later year a Movement already reached.
+	 * The person's Balance of every open period in $year, oldest first: the Balance of an earlier
+	 * year a Movement dated in $year or later reached (the previous period's Annual leave an Initial
+	 * load set), each Leave type's Balance of $year, and the Balance of a later year a Movement
+	 * already reached.
 	 *
 	 * @param list<Movement> $movements the person's
 	 * @param array<int, array<string, float>> $inFlight the days of the person's Requests in flight, by year, then by Leave type
 	 * @return list<RecursosHumanosBalance>
 	 */
 	public function open(array $movements, int $year, array $inFlight): array {
-		$open = $this->balances($movements, $year, $inFlight[$year] ?? []);
-		$later = [];
+		$reached = [$year => null];
 		foreach ($movements as $movement) {
-			if ($movement->getPeriodYear() > $year) {
-				$later[$movement->getPeriodYear()][$movement->getLeaveType()] = true;
+			$period = $movement->getPeriodYear();
+			if ($period > $year || ($period < $year && Day::year($movement->getEffectiveOn()) >= $year)) {
+				$reached[$period][$movement->getLeaveType()] = true;
 			}
 		}
-		ksort($later);
-		foreach ($later as $period => $types) {
+		ksort($reached);
+		$open = [];
+		foreach ($reached as $period => $types) {
 			foreach ($this->balances($movements, $period, $inFlight[$period] ?? []) as $balance) {
-				if (isset($types[$balance['leaveType']])) {
+				if ($types === null || isset($types[$balance['leaveType']])) {
 					$open[] = $balance;
 				}
 			}
