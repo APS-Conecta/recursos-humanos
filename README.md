@@ -12,8 +12,10 @@ otras aplicaciones se conecten. La interfaz está en español; todo lo demás, e
 
 **Estado:** en construcción. Recursos Humanos completa las fichas en «Personal»; con la ficha completa, «Mis días»
 muestra los saldos del año (feriado legal, días administrativos y capacitación), cada uno la suma de sus movimientos.
-«Nueva solicitud» cuenta los días hábiles con los días feriados nacionales, regionales y locales y envía la solicitud a
-quien la decide;
+«Nueva solicitud» cuenta los días hábiles con los días feriados nacionales, regionales y locales, también medios días
+de los permisos que los admiten (`Requests::half`) y solicitudes que cruzan el 31 de diciembre, cada día de su año
+(`Requests::takes`), avisa cuando el feriado legal queda sin un bloque de 10 días (`Requests::blockWarnings`), pide la
+acumulación del feriado legal (`Requests::askAccumulation`) y envía la solicitud a quien la decide;
 Recursos Humanos registra las aprobadas en «Por registrar», y solo entonces cambia el saldo. Antes de la decisión, la
 persona puede desistir de su solicitud (`Requests::withdraw`); antes de su primer día, pedir la anulación de una
 aprobada (`Requests::askCancellation`), que confirma quien la decide y registra Recursos Humanos

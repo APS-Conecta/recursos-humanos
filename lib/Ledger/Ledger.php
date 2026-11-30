@@ -101,8 +101,8 @@ class Ledger {
 	public function balances(array $movements, int $period, array $inFlight = []): array {
 		$balances = [];
 		foreach (array_filter($this->rules->leaveTypes(), static fn (LeaveType $type): bool => $type->keepsBalance()) as $type) {
-			$balances[$type->id()] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'measure' => $type->measure()->value,
-				'unit' => $this->unit($type, "$period-01-01")->value, 'balance' => 0.0, 'granted' => 0.0, 'available' => 0.0];
+			$balances[$type->id()] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'measure' => $type->measure()->value, 'period' => $period,
+				'unit' => $this->unit($type, "$period-01-01")->value, 'halves' => $this->halves($type, "$period-01-01"), 'balance' => 0.0, 'granted' => 0.0, 'available' => 0.0];
 		}
 		foreach ($movements as $movement) {
 			if ($movement->getPeriodYear() !== $period || !isset($balances[$movement->getLeaveType()])) {
@@ -119,9 +119,57 @@ class Ledger {
 		return array_values($balances);
 	}
 
+	/**
+	 * The person's Balance of every open period in $year, oldest first: each Leave type's Balance
+	 * of $year, and the Balance of a later year a Movement already reached.
+	 *
+	 * @param list<Movement> $movements the person's
+	 * @param array<int, array<string, float>> $inFlight the days of the person's Requests in flight, by year, then by Leave type
+	 * @return list<RecursosHumanosBalance>
+	 */
+	public function open(array $movements, int $year, array $inFlight): array {
+		$open = $this->balances($movements, $year, $inFlight[$year] ?? []);
+		$later = [];
+		foreach ($movements as $movement) {
+			if ($movement->getPeriodYear() > $year) {
+				$later[$movement->getPeriodYear()][$movement->getLeaveType()] = true;
+			}
+		}
+		ksort($later);
+		foreach ($later as $period => $types) {
+			foreach ($this->balances($movements, $period, $inFlight[$period] ?? []) as $balance) {
+				if (isset($types[$balance['leaveType']])) {
+					$open[] = $balance;
+				}
+			}
+		}
+		return $open;
+	}
+
+	/**
+	 * The person's Balance of one Leave type in $period, as balances() gives it.
+	 *
+	 * @param list<Movement> $movements the person's
+	 * @param array<string, float> $inFlight the days of the person's Requests in flight in $period, by Leave type
+	 * @return RecursosHumanosBalance
+	 */
+	public function balance(array $movements, int $period, LeaveType $type, array $inFlight = []): array {
+		return array_column($this->balances($movements, $period, $inFlight), null, 'leaveType')[$type->id()];
+	}
+
 	/** The unit a Leave type's days count in on $day, as its rule says; a bereavement's, by the relationship. */
 	public function unit(LeaveType $type, string $day, ?Relationship $relationship = null): Unit {
 		return Unit::from($this->terms($type, $day, $relationship)['unit']);
+	}
+
+	/**
+	 * Whether a Leave type's days may be taken by halves on $day, as the Rule version in force
+	 * says: a Local leave type's own halfDays, a Legal one's place in the halfDays rule's list.
+	 */
+	public function halves(LeaveType $type, string $day): bool {
+		return $type instanceof LocalLeaveType
+			? $this->rules->at($type->rule(), $day)->value()['halfDays'] === true
+			: in_array($type->id(), $this->rules->at(RuleBook::HALF_DAYS, $day)->value()['leaveTypes'], true);
 	}
 
 	/**

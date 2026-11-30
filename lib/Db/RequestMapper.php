@@ -56,21 +56,23 @@ class RequestMapper extends QBMapper {
 		return $this->findEntities($query);
 	}
 
-	/** @return list<Request> everyone's Requests with a day from $from to $to, oldest first */
+	/** @return list<Request> everyone's Requests with a day from $from to $to, oldest first; an Accumulation has no day */
 	public function during(string $from, string $to): array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('*')->from($this->getTableName())
-			->where($query->expr()->lte('starts_on', $query->createNamedParameter($to)))
+			->where($query->expr()->eq('kind', $query->createNamedParameter('leave')))
+			->andWhere($query->expr()->lte('starts_on', $query->createNamedParameter($to)))
 			->andWhere($query->expr()->gte('ends_on', $query->createNamedParameter($from)))
 			->orderBy('id', 'ASC');
 		return $this->findEntities($query);
 	}
 
-	/** Whether a Registered Request of the person covers $day: a registered absence. */
+	/** Whether a Registered Request of the person covers $day: a registered absence; an Accumulation covers no day. */
 	public function registeredOn(string $uid, string $day): bool {
 		$query = $this->db->getQueryBuilder();
 		$query->select('id')->from($this->getTableName())
 			->where($query->expr()->eq('uid', $query->createNamedParameter($uid)))
+			->andWhere($query->expr()->eq('kind', $query->createNamedParameter('leave')))
 			->andWhere($query->expr()->eq('state', $query->createNamedParameter('registered')))
 			->andWhere($query->expr()->lte('starts_on', $query->createNamedParameter($day)))
 			->andWhere($query->expr()->gte('ends_on', $query->createNamedParameter($day)))

@@ -48,7 +48,7 @@
 								No se cuentan: {{ runs(request.skipped.map((day) => day.date)) }}
 							</div>
 						</dd>
-						<template v-if="request.cancellation !== 'asked' && request.state !== 'informed'">
+						<template v-if="request.cancellation !== 'asked' && request.available.length > 0">
 							<dt>Disponible</dt>
 							<dd class="rh-number">
 								<div v-for="line in afterwards(request)" :key="line.year">
@@ -64,6 +64,9 @@
 						<dt>{{ request.state === 'informed' ? 'Informada' : 'Pedida' }}</dt>
 						<dd>{{ stamp(request.trail[0].at) }}</dd>
 					</dl>
+					<NcNoteCard v-for="warning in request.warnings" :key="warning" type="warning">
+						{{ warning }}
+					</NcNoteCard>
 					<NcNoteCard v-if="awayDuring(request).length > 0" type="info" heading="Del equipo, ausentes en esas fechas">
 						<div v-for="absence in awayDuring(request)" :key="absence.id">
 							{{ absence.person.name }} · {{ absence.leaveTypeTitle }}, {{ rangeText(absence) }}

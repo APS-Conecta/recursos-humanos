@@ -32,6 +32,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setAdjustedDays(?float $adjustedDays)
  * @method int|null getFolio()
  * @method void setFolio(?int $folio)
+ * @method string getKind()
+ * @method void setKind(string $kind)
+ * @method string|null getHalf()
+ * @method void setHalf(?string $half)
  * @method string|null getCancellation()
  * @method void setCancellation(?string $cancellation)
  * @method string|null getRelationship()
@@ -60,6 +64,10 @@ class Request extends Entity {
 	protected ?float $adjustedDays = null;
 	/** The Receipt folio, given on registration. */
 	protected ?int $folio = null;
+	/** A RequestKind: days of a Leave type, or an Accumulation. */
+	protected ?string $kind = null;
+	/** A Half for a half day; null for whole days. */
+	protected ?string $half = null;
 	/** Where its Cancellation is, a CancellationState; null while nobody asked for one. */
 	protected ?string $cancellation = null;
 	/** A bereavement's Relationship; null for every other Leave type. */

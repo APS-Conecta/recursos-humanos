@@ -12,7 +12,7 @@ use RuntimeException;
  * Public holidays (recursos-humanos#17, stories 18, 63, 64, 78): HR adds and removes the regional
  * and local days, the holiday refresh adds the online list's late additions, and each change
  * recounts the Requests that cover the day at once: a Registered one gets the day back by a
- * Movement, and the person and HR hear of it.
+ * Movement, a half day its half (recursos-humanos#9), and the person and HR hear of it.
  *
  * The online list is a stub the test serves inside the instance (PHP's built-in server), so the
  * suite never reaches the network. The dates are October's of this year, which no other class
@@ -138,6 +138,27 @@ class HolidaysTest extends SeamTestCase {
 		self::assertSame($available + 1, self::balance($person, 'annualLeave')['available'], 'Available frees the day');
 		self::assertSame([], self::movements($person, 'kind', 'holidayReturn'), 'nothing was taken yet, so nothing is returned');
 		self::assertSame('Se recalculó tu solicitud', self::notification($person, $request['id'])['subject']);
+
+		self::removes($added['data']['holiday']['id']);
+	}
+
+	public function testAHalfDayOnANewHolidayGetsItsHalfBackAndItsDaysStayTheSumOfItsYears(): void {
+		$day = self::freeDay(...self::week(8));
+		$person = self::person();
+		self::completes(self::$officer, $person);
+		$asked = self::sends($person, ['leaveType' => 'administrativeDay', 'from' => $day, 'to' => $day, 'half' => 'morning']);
+		self::assertSame(201, $asked['status'], json_encode($asked['data']));
+		$id = $asked['data']['request']['id'];
+		self::assertSame(201, self::ocs(self::$director, 'POST', self::APP . "/requests/$id/approval")['status']);
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::APP . "/requests/$id/registration")['status']);
+
+		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => $day, 'name' => 'Aniversario comunal ' . bin2hex(random_bytes(2)), 'scope' => 'local']);
+
+		self::assertSame(201, $added['status'], json_encode($added['data']));
+		$recounted = self::request($person, $id);
+		self::assertEquals(0, $recounted['days'], 'the half day no longer counts');
+		self::assertEquals($recounted['days'], array_sum(array_column($recounted['years'], 'days')), 'its days are the sum of its years');
+		self::assertSame([0.5], array_column(self::movements($person, 'kind', 'holidayReturn'), 'quantity'), 'the half day is back in the Balance');
 
 		self::removes($added['data']['holiday']['id']);
 	}

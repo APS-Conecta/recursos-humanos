@@ -73,7 +73,9 @@ namespace OCA\RecursosHumanos;
  *     leaveType: string,
  *     leaveTypeTitle: string,
  *     measure: 'days'|'hours',
+ *     period: int,
  *     unit: 'habiles'|'corridos',
+ *     halves: bool,
  *     balance: float,
  *     granted: float,
  *     available: float,
@@ -85,6 +87,7 @@ namespace OCA\RecursosHumanos;
  *     annualLeaveFrom: ?string,
  *     nextRise: ?array{on: string, years: int, days: float},
  *     balances: list<RecursosHumanosBalance>,
+ *     periods: list<RecursosHumanosBalance>,
  *     missing: list<'administrativeDays'>,
  * }
  *
@@ -163,6 +166,13 @@ namespace OCA\RecursosHumanos;
  *     available: list<RecursosHumanosAvailable>,
  * }
  *
+ * @psalm-type RecursosHumanosAccumulationPreview = array{
+ *     year: int,
+ *     days: float,
+ *     unit: 'habiles'|'corridos',
+ *     errors: list<string>,
+ * }
+ *
  * @psalm-type RecursosHumanosLeaveType = array{
  *     id: string,
  *     title: string,
@@ -206,12 +216,14 @@ namespace OCA\RecursosHumanos;
  * @psalm-type RecursosHumanosRequest = array{
  *     id: int,
  *     person: array{uid: string, name: string, rut: string, cargos: list<string>, shift: bool},
+ *     kind: 'leave'|'accumulation',
  *     leaveType: string,
  *     leaveTypeTitle: string,
  *     relationship: 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null,
  *     from: string,
  *     to: string,
  *     unit: 'habiles'|'corridos',
+ *     half: 'morning'|'afternoon'|null,
  *     measure: 'days'|'hours',
  *     days: float,
  *     adjustedDays: ?float,
@@ -227,6 +239,7 @@ namespace OCA\RecursosHumanos;
  *     late: bool,
  *     decider: ?RecursosHumanosDecider,
  *     available: list<RecursosHumanosAvailable>,
+ *     warnings: list<string>,
  *     ruleVersions: list<RecursosHumanosRuleVersion>,
  *     trail: list<RecursosHumanosRequestStep>,
  * }
