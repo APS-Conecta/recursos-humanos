@@ -37,6 +37,7 @@ use OCP\IRequest;
  * aps-common's client error shape, `{message}`, with the Spanish reason the screens show.
  *
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosGroup from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLocalLeaveType from ResponseDefinitions
@@ -46,7 +47,9 @@ use OCP\IRequest;
  * @psalm-import-type RecursosHumanosRequest from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequestLine from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRuleVersion from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosStaffEntry from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTeamMember from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosTotal from ResponseDefinitions
  */
 #[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
 class ApiController extends OCSController {
@@ -71,11 +74,12 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * Who the caller is to «Recursos Humanos»: their account, the roles their cargo groups and the
-	 * person records give, and their own record with this year's Balances and Available days, Years
-	 * of service and who decides their Requests («Mis días»)
+	 * Who the caller is to «Recursos Humanos»: their account, the roles their cargo groups, the
+	 * Overview groups, Nextcloud's administrators and the person records give, and their own record
+	 * with this year's Balances and Available days, Years of service, Movements and who decides
+	 * their Requests («Mis días»)
 	 *
-	 * @return DataResponse<Http::STATUS_OK, array{uid: string, roles: array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool, standIn: bool}, person: ?RecursosHumanosPerson}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{uid: string, roles: array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool, standIn: bool, overview: bool, administrator: bool}, person: ?RecursosHumanosPerson}, array{}>
 	 *
 	 * 200: The caller, their roles and their record, null until HR completes it
 	 */
@@ -88,10 +92,11 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Personal»: every account with its person record, sorted by name, those without one marked
-	 * incomplete («Falta completar»); anyone but an HR officer gets only their own
+	 * «Personal»: every account with its person record and this year's Balances, Available days
+	 * and Years of service, sorted by name, those without one marked incomplete («Falta
+	 * completar»); anyone but an HR officer or an Overview group member gets only their own
 	 *
-	 * @return DataResponse<Http::STATUS_OK, array{people: list<RecursosHumanosPersonItem>}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{people: list<RecursosHumanosStaffEntry>}, array{}>
 	 *
 	 * 200: The people the caller may see
 	 */
@@ -779,6 +784,60 @@ class ApiController extends OCSController {
 	public function changeLocalLeaveType(string $id, float $perYear, string $from): DataResponse {
 		return $this->answer(fn (): array => ['localLeaveType' => $this->localLeaveTypes->change((string)$this->userId, $id, $perYear, $from)],
 			Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Personal › Totales»: the days of each Leave type in the current month or year, asked,
+	 * approved, registered and pending, counted by each Request's dates, without withdrawn Requests
+	 * or Sick leave; for HR officers and the Overview groups
+	 *
+	 * @param string $period 'month' for the current month, 'year' for the current year
+	 * @param string|null $jefatura A Jefatura's uid: only the Requests of the people whose Jefatura it is; none for everyone
+	 * @return DataResponse<Http::STATUS_OK, array{period: 'month'|'year', from: string, to: string, totals: list<RecursosHumanosTotal>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The period's first and last day and each Leave type's days, in «Nueva solicitud»'s order
+	 * 403: The caller is neither an HR officer nor an Overview group member
+	 * 422: The period is neither 'month' nor 'year'
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/totals')]
+	public function totals(string $period = '', ?string $jefatura = null): DataResponse {
+		return $this->answer(fn (): array => $this->requests->totals((string)$this->userId, $period, $jefatura));
+	}
+
+	/**
+	 * «Ajustes › Grupos con vista general»: the Overview groups, whose members read everyone as HR
+	 * does and write nothing, and every Nextcloud group; for Nextcloud's administrators
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{groups: list<RecursosHumanosGroup>, choices: list<RecursosHumanosGroup>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: The Overview groups and the groups to pick from, sorted by name
+	 * 403: The caller is not a Nextcloud administrator
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/settings/overview-groups')]
+	public function overviewGroups(): DataResponse {
+		return $this->answer(fn (): array => $this->access->overviewGroups((string)$this->userId));
+	}
+
+	/**
+	 * «Guardar grupos con vista general»: a Nextcloud administrator picks the Overview groups,
+	 * replacing the earlier pick
+	 *
+	 * @param list<string> $groups The groups' ids; none leaves HR alone reading everyone
+	 * @return DataResponse<Http::STATUS_OK, array{groups: list<RecursosHumanosGroup>, choices: list<RecursosHumanosGroup>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The Overview groups now, and the groups to pick from
+	 * 403: The caller is not a Nextcloud administrator
+	 * 422: A group Nextcloud does not have
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/settings/overview-groups')]
+	public function pickOverviewGroups(array $groups): DataResponse {
+		return $this->answer(fn (): array => $this->access->pickOverviewGroups((string)$this->userId, $groups));
 	}
 
 	/**

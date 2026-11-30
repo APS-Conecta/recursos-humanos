@@ -28,7 +28,7 @@ class PeopleTest extends SeamTestCase {
 		$entry = self::entry(self::$officer, $newcomer);
 
 		self::assertSame(['uid' => $newcomer, 'name' => $newcomer, 'cargos' => [], 'complete' => false, 'rut' => null,
-			'givenNames' => null, 'surnames' => null, 'regime' => null, 'jefatura' => null, 'director' => false], $entry);
+			'givenNames' => null, 'surnames' => null, 'regime' => null, 'jefatura' => null, 'director' => false, 'days' => null], $entry);
 		self::assertSame([self::HR], self::entry(self::$officer, self::$officer)['cargos'], 'a cargo is what «Personal» searches by');
 	}
 
@@ -214,16 +214,6 @@ class PeopleTest extends SeamTestCase {
 
 	public function testNobodyReadsPeopleWithoutSigningIn(): void {
 		self::assertSame(401, self::ocs(null, 'GET', self::PEOPLE)['status']);
-	}
-
-	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */
-	private static function entry(string $viewer, string $person): array {
-		foreach (self::ocs($viewer, 'GET', self::PEOPLE)['data']['people'] as $entry) {
-			if ($entry['uid'] === $person) {
-				return $entry;
-			}
-		}
-		self::fail("$person is not in «Personal»");
 	}
 
 	/** 12345678-5 as people write it: 12.345.678-5. */

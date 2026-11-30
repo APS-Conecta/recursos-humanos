@@ -78,6 +78,14 @@
 			<p v-for="named in person.standIns" :key="named.id" class="rh-hint">
 				Te subroga {{ named.standIn.name }} ({{ rangeText(named) }}): en esas fechas, las solicitudes de tu equipo llegan a su «Por decidir».
 			</p>
+			<h3>Movimientos</h3>
+			<p class="rh-hint">
+				Cada cambio de tus días, con su fecha, su cantidad, quién lo hizo y por qué: tus saldos son su suma.
+			</p>
+			<MovementList v-if="person.movements.length > 0" class="rh-movements" :movements="person.movements" />
+			<p v-else class="rh-hint">
+				Sin movimientos{{ honorarios ? ': a honorarios no hay saldos.' : '.' }}
+			</p>
 		</template>
 	</div>
 </template>
@@ -92,17 +100,18 @@ import { ocsGet } from './api.js'
 import { longDay, number, quantityWord } from './days.js'
 import { mdiCalendarAccountOutline, mdiHistory } from './icons.js'
 import { serviceText, typeIcon } from './ledger.js'
+import MovementList from './MovementList.vue'
 import { REGIMES } from './people.js'
 import { deciderText, rangeText } from './requests.js'
 
 /**
  * «Mis días» (recursos-humanos#5, #6): this year's Balance and Available days of each Leave type,
- * the person's Years of service, the day their Annual leave rises, and who decides their Requests;
- * empty until HR completes the record.
+ * the person's Years of service, the day their Annual leave rises, who decides their Requests and
+ * their own Movements (#15, story 23); empty until HR completes the record.
  */
 export default {
 	name: 'MyDaysPage',
-	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
+	components: { MovementList, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
 	setup: () => ({ REGIMES, deciderText, longDay, rangeText, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
 	data: () => ({
 		state: 'loading',
@@ -223,5 +232,9 @@ export default {
 .rh-decider {
 	max-width: 720px;
 	margin-block-start: calc(var(--default-grid-baseline) * 3);
+}
+
+.rh-movements {
+	max-width: 720px;
 }
 </style>

@@ -295,19 +295,7 @@
 				<NcIconSvgWrapper :path="mdiHistory" />
 			</template>
 			<div class="rh-sidebar">
-				<ol v-if="person.movements.length > 0" class="rh-ledger">
-					<li v-for="movement in person.movements" :key="movement.id" class="rh-ledger__row">
-						<span class="rh-hint rh-number">{{ longDay(movement.date) }}</span>
-						<span><strong>{{ MOVEMENT_KINDS[movement.kind] }}</strong> · {{ movement.leaveTypeTitle }} {{ movement.period }}</span>
-						<span class="rh-ledger__quantity rh-number">{{ signed(movement.quantity) }}</span>
-						<span class="rh-ledger__why rh-hint">
-							{{ author(movement) }} · {{ movement.reason }}
-						</span>
-						<span v-if="movement.ruleVersion" class="rh-ledger__why rh-hint">
-							Norma: {{ movement.ruleVersion.title }}, versión {{ movement.ruleVersion.version }}
-						</span>
-					</li>
-				</ol>
+				<MovementList v-if="person.movements.length > 0" :movements="person.movements" />
 				<p v-else class="rh-hint">
 					Sin movimientos{{ person.regime === 'honorarios' ? ': a honorarios no hay saldos.' : '.' }}
 				</p>
@@ -339,7 +327,8 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
-import { MOVEMENT_KINDS, author, typeRank } from './ledger.js'
+import { typeRank } from './ledger.js'
+import MovementList from './MovementList.vue'
 import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
@@ -362,7 +351,7 @@ const TITLES = {
  */
 export default {
 	name: 'PersonSidebar',
-	components: { NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
+	components: { MovementList, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
 		NcTextArea, NcTextField },
 	props: {
 		/** The person's entry in «Personal» or «Mi equipo». */
@@ -374,12 +363,10 @@ export default {
 	},
 	emits: ['close', 'saved'],
 	setup: () => ({
-		MOVEMENT_KINDS,
 		REGIMES,
 		regimes: Object.entries(REGIMES).map(([id, label]) => ({ id, label })),
 		asDate,
 		asDay,
-		author,
 		daysWord,
 		dottedRut,
 		longDay,
@@ -456,10 +443,6 @@ export default {
 				standIn: () => ({ standIn: null, from: '', to: '' }),
 				sickLeave: () => ({ from: '', to: '' }),
 			}[form]()
-		},
-		/** A Movement's quantity with its sign: +15, −0,5. */
-		signed(quantity) {
-			return quantity > 0 ? `+${number(quantity)}` : quantity < 0 ? `−${number(-quantity)}` : '0'
 		},
 		close() {
 			this.form = null
@@ -545,29 +528,6 @@ export default {
 	justify-content: flex-end;
 	gap: calc(var(--default-grid-baseline) * 2);
 	margin-block: calc(var(--default-grid-baseline) * 3);
-}
-
-.rh-ledger {
-	margin: calc(var(--default-grid-baseline) * 3) 0;
-	padding: 0;
-	list-style: none;
-}
-
-.rh-ledger__row {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
-	gap: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 3);
-	padding-block: calc(var(--default-grid-baseline) * 2);
-	border-bottom: 1px solid var(--color-border);
-}
-
-.rh-ledger__quantity {
-	font-weight: bold;
-	text-align: end;
-}
-
-.rh-ledger__why {
-	grid-column: 2 / -1;
 }
 
 .rh-totals {

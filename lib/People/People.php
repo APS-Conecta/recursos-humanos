@@ -50,12 +50,15 @@ use OCP\IUserManager;
  * - **«Mi equipo»** (#14): a Jefatura, or a Stand-in while their range runs, reads their team's
  *   records, each with this year's Balances and Available days, the Requests waiting for a
  *   decision and the next absences (Deciders, Requests).
+ * - **«Personal»** (#15) lists each record with this year's Balances, Available days and Years
+ *   of service.
  * - **Only HR writes**; everyone reads their own record, a Jefatura or an active Stand-in their
- *   team's, and HR everyone's (Access).
+ *   team's, and HR and the Overview groups everyone's (Access).
  *
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
  * @psalm-import-type RecursosHumanosDays from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosStaffEntry from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTeamMember from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTrailStep from ResponseDefinitions
  */
@@ -105,14 +108,16 @@ class People {
 	}
 
 	/**
-	 * «Personal», by viewer: every account for HR, sorted by name; only their own for anyone else.
+	 * «Personal», by viewer: every account for HR and the Overview groups, sorted by name; only
+	 * their own for anyone else. Each record comes with this year's Balances, Available days and
+	 * Years of service.
 	 *
-	 * @return list<RecursosHumanosPersonItem>
+	 * @return list<RecursosHumanosStaffEntry>
 	 */
 	public function listFor(string $viewer): array {
 		$today = $this->today();
 		if (!$this->access->readsEveryone($viewer)) {
-			return [$this->item($viewer, $this->users->get($viewer), $this->people->byUid($viewer), $this->regimes->of($viewer), $today)];
+			return [$this->entry($viewer, $this->users->get($viewer), $this->people->byUid($viewer), $this->regimes->of($viewer), $today)];
 		}
 
 		$records = [];
@@ -135,7 +140,7 @@ class People {
 
 		$items = [];
 		foreach ($accounts as $uid => $user) {
-			$items[] = $this->item((string)$uid, $user, $records[$uid] ?? null, $lines[$uid] ?? [], $today);
+			$items[] = $this->entry((string)$uid, $user, $records[$uid] ?? null, $lines[$uid] ?? [], $today);
 		}
 		return self::byName($items);
 	}
@@ -409,6 +414,15 @@ class People {
 			'jefatura' => $jefatura === null ? null : $this->accounts->view($jefatura),
 			'director' => $this->access->isDirector($uid),
 		];
+	}
+
+	/**
+	 * @param list<RegimeLine> $lines oldest first
+	 * @return RecursosHumanosStaffEntry
+	 */
+	private function entry(string $uid, ?IUser $user, ?Person $person, array $lines, string $today): array {
+		return $this->item($uid, $user, $person, $lines, $today)
+			+ ['days' => $person === null ? null : $this->days($person, $lines, $this->ledger->of($uid), $today)];
 	}
 
 	/** @return RecursosHumanosTrailStep */

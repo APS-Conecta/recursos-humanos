@@ -239,6 +239,25 @@ namespace OCA\RecursosHumanos;
  *     pending: list<RecursosHumanosRequestLine>,
  *     absences: list<RecursosHumanosRequestLine>,
  * }
+ *
+ * @psalm-type RecursosHumanosStaffEntry = RecursosHumanosPersonItem&array{
+ *     days: ?RecursosHumanosDays,
+ * }
+ *
+ * @psalm-type RecursosHumanosTotal = array{
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     measure: 'days'|'hours',
+ *     asked: float,
+ *     approved: float,
+ *     registered: float,
+ *     pending: float,
+ * }
+ *
+ * @psalm-type RecursosHumanosGroup = array{
+ *     id: string,
+ *     name: string,
+ * }
  */
 class ResponseDefinitions {
 }

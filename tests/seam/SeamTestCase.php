@@ -242,6 +242,16 @@ abstract class SeamTestCase extends TestCase {
 			static fn (array $movement): bool => $movement[$field] === $value));
 	}
 
+	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */
+	protected static function entry(string $viewer, string $person): array {
+		foreach (self::ocs($viewer, 'GET', self::APP . '/people')['data']['people'] as $entry) {
+			if ($entry['uid'] === $person) {
+				return $entry;
+			}
+		}
+		self::fail("$person is not in «Personal»");
+	}
+
 	/**
 	 * @param array{status: int, data: mixed} $answer
 	 * @return array{int, mixed}

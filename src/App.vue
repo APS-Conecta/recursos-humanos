@@ -29,7 +29,7 @@
 
 		<NcAppContent :page-heading="page.name">
 			<component :is="page.component"
-				v-bind="page.sidebar ? { selected, version } : {}"
+				v-bind="pageProps"
 				@open="opened = $event"
 				@loaded="people = $event"
 				@decided="countToDecide"
@@ -39,7 +39,7 @@
 			:key="opened.uid"
 			:entry="opened"
 			:people="people"
-			:writes="page.role === 'hrOfficer'"
+			:writes="page.id === 'staff' && roles.hrOfficer"
 			@close="opened = null"
 			@saved="version++" />
 		<RequestSidebar v-if="page.sidebar === 'request' && opened"
@@ -89,8 +89,8 @@ const PAGES = [
 	{ id: 'decisions', name: 'Por decidir', icon: mdiAccountCheckOutline, role: 'decider', caption: 'Jefatura', component: DecisionsPage },
 	{ id: 'team', name: 'Mi equipo', icon: mdiAccountMultipleOutline, role: 'jefatura', caption: 'Jefatura', component: TeamPage, sidebar: 'person' },
 	{ id: 'registrations', name: 'Por registrar', icon: mdiClipboardCheckOutline, role: 'hrOfficer', caption: 'Recursos Humanos', component: RegistrationsPage },
-	{ id: 'staff', name: 'Personal', icon: mdiAccountGroupOutline, role: 'hrOfficer', caption: 'Recursos Humanos', component: StaffPage, sidebar: 'person' },
-	{ id: 'settings', name: 'Ajustes', icon: mdiCogOutline, role: 'hrOfficer', caption: 'Recursos Humanos', component: SettingsPage },
+	{ id: 'staff', name: 'Personal', icon: mdiAccountGroupOutline, role: 'readsEveryone', caption: 'Recursos Humanos', component: StaffPage, sidebar: 'person' },
+	{ id: 'settings', name: 'Ajustes', icon: mdiCogOutline, role: 'settings', caption: 'Recursos Humanos', component: SettingsPage },
 ]
 
 /** The pages a link may open by its #fragment, as the notifications do (Notifier). */
@@ -104,7 +104,7 @@ export default {
 	data: () => ({
 		view: LINKS[window.location.hash.slice(1)] ?? 'my-days',
 		uid: '',
-		roles: { hrOfficer: false, director: false, subdirector: false, jefatura: false, standIn: false },
+		roles: { hrOfficer: false, director: false, subdirector: false, jefatura: false, standIn: false, overview: false, administrator: false },
 		/** The viewer's own record, for who decides their Requests; null until HR completes it. */
 		person: null,
 		/** How many Requests wait for the viewer's decision, and how many approved ones for HR to register, by page. */
@@ -121,14 +121,24 @@ export default {
 		/**
 		 * Who sees each role's pages: everyone; a decider, who may decide someone's Requests (a
 		 * Jefatura, a Stand-in, the Director or the Subdirector «(S)»); a Jefatura or an active
-		 * Stand-in, who leads a team; and an HR officer.
+		 * Stand-in, who leads a team; an HR officer; whoever reads everyone, an HR officer or an
+		 * Overview group member, who reads «Personal» without its HR actions; and «Ajustes»'s
+		 * readers, an HR officer or a Nextcloud administrator, who picks the Overview groups there.
 		 */
 		sees() {
-			const { hrOfficer, director, subdirector, jefatura, standIn } = this.roles
-			return { everyone: true, decider: jefatura || standIn || director || subdirector, jefatura: jefatura || standIn, hrOfficer }
+			const { hrOfficer, director, subdirector, jefatura, standIn, overview, administrator } = this.roles
+			return { everyone: true, decider: jefatura || standIn || director || subdirector, jefatura: jefatura || standIn, hrOfficer,
+				readsEveryone: hrOfficer || overview, settings: hrOfficer || administrator }
 		},
 		page() {
 			return PAGES.find((page) => page.id === this.view) ?? PAGES[0]
+		},
+		/** What the open page takes: a page whose rows open a sidebar, the open row; «Ajustes», the viewer's roles. */
+		pageProps() {
+			if (this.page.sidebar) {
+				return { selected: this.selected, version: this.version }
+			}
+			return this.page.id === 'settings' ? { roles: this.roles } : {}
 		},
 		/** The pages the viewer sees, in runs under their caption. */
 		sections() {

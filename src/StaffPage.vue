@@ -17,7 +17,9 @@
 							<th>Persona</th>
 							<th>RUT</th>
 							<th>Régimen</th>
+							<th>Años de servicio</th>
 							<th>Jefatura directa</th>
+							<th>Saldo · disponible {{ year }}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -46,20 +48,30 @@
 								<span v-else>—</span>
 							</td>
 							<td>
+								{{ person.days ? serviceText(person.days.serviceMonths) : '—' }}
+							</td>
+							<td>
 								<span v-if="person.director" class="rh-hint">Decisión externa</span>
 								<span v-else-if="person.jefatura">{{ person.jefatura.name }}</span>
 								<span v-else-if="person.complete" class="rh-hint">Sin jefatura: decide el Director/a</span>
 								<span v-else>—</span>
 							</td>
+							<td>
+								<div v-for="balance in held(person)" :key="balance.leaveType">
+									{{ balance.leaveTypeTitle }}: <span class="rh-number">{{ number(balance.balance) }} · {{ number(balance.available) }}</span>
+								</div>
+								<span v-if="held(person).length === 0">—</span>
+							</td>
 						</tr>
 						<tr v-if="shown.length === 0">
-							<td colspan="4" class="rh-hint">
+							<td colspan="6" class="rh-hint">
 								Nadie coincide con la búsqueda.
 							</td>
 						</tr>
 					</tbody>
 				</table>
 			</div>
+			<StaffTotals :people="people" />
 		</template>
 	</div>
 </template>
@@ -71,12 +83,19 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet } from './api.js'
 import { textMatches } from './aps/filters.js'
+import { number } from './days.js'
+import { serviceText } from './ledger.js'
 import { REGIMES, cargoLine, dottedRut } from './people.js'
+import StaffTotals from './StaffTotals.vue'
 
-/** «Personal» for HR (recursos-humanos#3): every account and its record, searched by name, RUT or cargo. */
+/**
+ * «Personal» for HR and the Overview groups (recursos-humanos#3, #15): every account and its
+ * record with its Years of service and this year's Balances and Available days, searched by name,
+ * RUT or cargo, and the totals per Leave type. Only HR's sidebar writes.
+ */
 export default {
 	name: 'StaffPage',
-	components: { NcChip, NcLoadingIcon, NcNoteCard, NcTextField },
+	components: { NcChip, NcLoadingIcon, NcNoteCard, NcTextField, StaffTotals },
 	props: {
 		/** The uid whose sidebar is open, if any. */
 		selected: { type: String, default: null },
@@ -84,12 +103,16 @@ export default {
 		version: { type: Number, default: 0 },
 	},
 	emits: ['open', 'loaded'],
-	setup: () => ({ REGIMES, cargoLine, dottedRut }),
+	setup: () => ({ REGIMES, cargoLine, dottedRut, number, serviceText }),
 	data: () => ({ state: 'loading', people: [], query: '' }),
 	computed: {
 		shown() {
 			return this.people.filter((person) => textMatches(this.query,
 				[person.name, person.givenNames, person.surnames, person.rut, person.rut && dottedRut(person.rut), ...person.cargos]))
+		},
+		/** The year the Balances are of: this one, as the API counts them. */
+		year() {
+			return this.people.find((person) => person.days)?.days.year ?? ''
 		},
 		summary() {
 			const incomplete = this.people.filter((person) => !person.complete).length
@@ -106,6 +129,10 @@ export default {
 		this.load()
 	},
 	methods: {
+		/** The person's Balances of the Leave types they hold or were granted this year. */
+		held(person) {
+			return (person.days?.balances ?? []).filter((balance) => balance.granted !== 0 || balance.balance !== 0)
+		},
 		async load() {
 			try {
 				this.people = (await ocsGet('people')).people

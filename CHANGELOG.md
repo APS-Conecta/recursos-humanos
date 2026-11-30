@@ -113,6 +113,13 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   approved or Registered Request, or an informed or acknowledged Absence notice. The menu's pages are one list in
   `App.vue`. API v1: `GET team`; `GET people/{rut}` opens a team's records to their Jefatura and an active Stand-in;
   `GET decisions` adds `away`.
+- Overview groups, a read-only «Personal» and its totals (#15). A Nextcloud administrator picks the Overview groups in
+  «Ajustes › Grupos con vista general»; their members see «Personal» and every person's record and Requests, a Sick
+  leave as «Ausente», and write nothing. «Personal» shows each person's Years of service and this year's Saldo and
+  Disponible, and «Totales»: the days of each Leave type in the current month or year, asked, approved, registered and
+  pending, counted by each Request's dates, filterable by Jefatura, without withdrawn Requests or Sick leave. «Mis
+  días» lists the person's own Movements. API v1: `GET totals`, `GET` and `POST settings/overview-groups`; `GET me`
+  adds the roles `overview` and `administrator`; each `GET people` entry adds `days`.
 
 ### Fixed
 
