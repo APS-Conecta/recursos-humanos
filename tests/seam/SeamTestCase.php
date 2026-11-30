@@ -180,6 +180,12 @@ abstract class SeamTestCase extends TestCase {
 		return array_column(self::ocs($viewer, 'GET', self::APP . '/decisions')['data']['requests'], 'id');
 	}
 
+	/** @return array{string, list<string>, ?string} who decides the person's Requests, as «Mis días» reads it: the capacity, the accounts and whom they stand in for */
+	protected static function decider(string $person): array {
+		$decider = self::ocs($person, 'GET', self::APP . '/me')['data']['person']['decider'];
+		return [$decider['capacity'], array_column($decider['accounts'], 'uid'), $decider['standsInFor']['uid'] ?? null];
+	}
+
 	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
 	protected static function notification(string $person, int $request): ?array {
 		return self::notifications($person, $request)[0] ?? null;

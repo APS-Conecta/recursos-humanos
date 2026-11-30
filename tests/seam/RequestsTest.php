@@ -171,9 +171,9 @@ class RequestsTest extends SeamTestCase {
 
 	public function testWithoutAJefaturaTheDirectorDecidesAsDirector(): void {
 		$person = self::completed(null);
-		$decider = self::ocs($person, 'GET', self::API . '/me')['data']['person']['decider'];
-		self::assertSame('director', $decider['capacity']);
-		self::assertContains(self::$director, array_column($decider['accounts'], 'uid'));
+		[$capacity, $accounts] = self::decider($person);
+		self::assertSame('director', $capacity);
+		self::assertContains(self::$director, $accounts);
 		$id = self::asks($person, 'administrativeDay', self::march(1, 3), self::march(1, 3))['data']['request']['id'];
 
 		self::assertContains($id, self::toDecide(self::$director));

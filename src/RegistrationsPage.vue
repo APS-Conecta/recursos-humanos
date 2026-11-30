@@ -73,14 +73,15 @@
 						</template>
 					</dl>
 					<form v-if="request.state === 'pending'" class="rh-form" @submit.prevent="register(request, 'outside-registration')">
-						<NcTextField v-model="documentNumber"
+						<NcTextField :model-value="documents[request.id]?.number ?? ''"
 							label="N° del documento externo"
-							placeholder="Por ejemplo: decreto alcaldicio N° 456." />
+							placeholder="Por ejemplo: decreto alcaldicio N° 456."
+							@update:model-value="documents[request.id] = { ...documents[request.id], number: $event }" />
 						<NcDateTimePickerNative :id="`rh-document-${request.id}`"
-							:model-value="asDate(documentDate)"
+							:model-value="asDate(documents[request.id]?.date)"
 							type="date"
 							label="Fecha del documento"
-							@update:model-value="documentDate = asDay($event)" />
+							@update:model-value="documents[request.id] = { ...documents[request.id], date: asDay($event) }" />
 					</form>
 					<form v-else-if="adjusting === request.id" class="rh-form" @submit.prevent="adjust(request)">
 						<NcTextField v-model="days"
@@ -170,9 +171,8 @@ export default {
 		adjusting: null,
 		days: '',
 		reason: '',
-		/** The outside document a Director's Request is registered with. */
-		documentNumber: '',
-		documentDate: '',
+		/** The outside document each Director's Request is registered with, its number and date, by id. */
+		documents: {},
 		/** Each Request's last refusal, by id. */
 		errors: {},
 		busy: false,
@@ -199,11 +199,11 @@ export default {
 		},
 		/** «Registrar», with the outside document for the Director's Request, or «Registrar anulación», by the route under the Request. */
 		async register(request, path) {
-			const document = path === 'outside-registration' ? { documentNumber: this.documentNumber, documentDate: this.documentDate } : undefined
+			const { number = '', date = '' } = this.documents[request.id] ?? {}
+			const document = path === 'outside-registration' ? { documentNumber: number, documentDate: date } : undefined
 			const answer = await this.save(request, () => ocsPost(`requests/${request.id}/${path}`, document))
 			if (answer) {
-				this.documentNumber = ''
-				this.documentDate = ''
+				delete this.documents[request.id]
 				this.done = answer.request
 				this.$emit('registered')
 			}

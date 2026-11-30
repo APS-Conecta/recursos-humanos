@@ -253,10 +253,4 @@ class DecidersTest extends SeamTestCase {
 	private static function names(string $rut, array $named, ?string $viewer = null): array {
 		return self::ocs($viewer ?? self::$officer, 'POST', self::API . "/people/$rut/stand-ins", $named);
 	}
-
-	/** @return array{string, list<string>, ?string} who decides the person's Requests, as «Mis días» reads it: the capacity, the accounts and whom they stand in for */
-	private static function decider(string $person): array {
-		$decider = self::ocs($person, 'GET', self::API . '/me')['data']['person']['decider'];
-		return [$decider['capacity'], array_column($decider['accounts'], 'uid'), $decider['standsInFor']['uid'] ?? null];
-	}
 }
