@@ -18,4 +18,6 @@ enum MovementKind: string {
 	case Cancellation = 'cancellation';
 	/** A Registered Request's days the Public holiday list changed: given back when a new holiday covers one, taken again when one is removed. */
 	case HolidayReturn = 'holidayReturn';
+	/** The Initial load's line that brings a Balance to the one HR typed for the day the record was loaded. */
+	case InitialLoad = 'initialLoad';
 }

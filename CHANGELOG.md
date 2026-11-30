@@ -131,6 +131,14 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   and HR too when a Movement is written. API v1: `POST holidays` and `POST holidays/{id}/removal`; `GET
   holidays` adds `refresh`, and each holiday and skipped day adds `scope` and `source`, a holiday `id`; the Movement
   kind `holidayReturn`.
+- «Ajustes › Carga inicial» (#19): HR downloads an Excel template with a «Personas» row for each enabled account
+  without a record and an «Instrucciones» sheet, its Régimen and Jefatura dropdowns refusing other values; fills each
+  person's RUT, names, start date, prior service, Jefatura, Regime and this year's Balances; and uploads it. Every
+  row is checked as «Completar ficha» checks a record, plus an account or RUT repeated from an earlier row and a
+  Balance outside 0 to what the year grants by today, and the preview lists the accepted and the refused rows with
+  their reason. Only «Guardar» writes: each accepted record, its year's grants and one «Carga inicial» Movement per
+  typed Balance they do not already give. API v1: `GET initial-load/template`, `POST initial-load/preview` and
+  `POST initial-load`; a Movement's `kind` adds `initialLoad`.
 
 ### Fixed
 

@@ -34,6 +34,11 @@ integrantes leen, como Recursos Humanos, las fichas y las solicitudes de todas l
 (`Access::readsEveryone`). «Personal» muestra los años de servicio, el saldo y el disponible del año de cada persona
 (`People::listFor`) y los totales de días por tipo de permiso del mes o del año, por jefatura (`Requests::totals`).
 «Mis días» lista los movimientos de la persona (`People::mine`).
+Para empezar, Recursos Humanos descarga en «Ajustes › Carga inicial» la planilla Excel de las cuentas sin ficha
+(`InitialLoad::template`), la completa con las fichas y los saldos del día y la sube: la app revisa cada fila y muestra
+las aceptadas y las rechazadas con su motivo sin guardar nada (`InitialLoad::preview`), y solo «Guardar» escribe cada
+ficha aceptada con un movimiento «Carga inicial» por cada saldo distinto de lo que el año le concede
+(`InitialLoad::apply`).
 Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
 (`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
 anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por

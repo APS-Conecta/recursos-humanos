@@ -62,8 +62,8 @@ class Ledger {
 		$this->movements->insert($movement);
 	}
 
-	/** A new Movement of the person's, by the Rule version it applies, not yet written. */
-	public function movement(string $uid, LeaveType $type, MovementKind $kind, string $day, float $quantity, RuleVersion $rule, string $reason): Movement {
+	/** A new Movement of the person's, by the Rule version it applies (none for an Initial load's), not yet written. */
+	public function movement(string $uid, LeaveType $type, MovementKind $kind, string $day, float $quantity, ?RuleVersion $rule, string $reason): Movement {
 		$movement = new Movement();
 		$movement->setUid($uid);
 		$movement->setLeaveType($type->id());
@@ -72,8 +72,8 @@ class Ledger {
 		$movement->setKind($kind->value);
 		$movement->setQuantity($quantity);
 		$movement->setReason($reason);
-		$movement->setRuleId($rule->getRuleId());
-		$movement->setRuleVersion($rule->getVersion());
+		$movement->setRuleId($rule?->getRuleId());
+		$movement->setRuleVersion($rule?->getVersion());
 		return $movement;
 	}
 

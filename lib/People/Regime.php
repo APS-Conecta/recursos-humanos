@@ -13,6 +13,14 @@ enum Regime: string {
 	case EstatutoAps = 'estatutoAps';
 	case Honorarios = 'honorarios';
 
+	/** How the screens and the initial-load template name it. */
+	public function title(): string {
+		return match ($this) {
+			self::EstatutoAps => 'Estatuto APS',
+			self::Honorarios => 'Honorarios / sin derecho',
+		};
+	}
+
 	/**
 	 * The Regime in force on $day: the latest line starting on or before it; null before the first.
 	 *

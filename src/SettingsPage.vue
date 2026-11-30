@@ -222,6 +222,7 @@
 				</form>
 			</template>
 		</section>
+		<InitialLoadSection v-if="roles.hrOfficer" />
 	</div>
 </template>
 
@@ -238,6 +239,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, longDay, number, quantityWord } from './days.js'
 import { mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance } from './icons.js'
+import InitialLoadSection from './InitialLoadSection.vue'
 import OverviewGroupsSection from './OverviewGroupsSection.vue'
 import { stamp } from './people.js'
 import { delegationText } from './requests.js'
@@ -261,7 +263,7 @@ const THIS_YEAR = new Date().getFullYear()
  */
 export default {
 	name: 'SettingsPage',
-	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, OverviewGroupsSection },
+	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, InitialLoadSection, OverviewGroupsSection },
 	props: {
 		/** The viewer's roles (GET me): an HR officer sees HR's sections, an administrator «Grupos con vista general». */
 		roles: { type: Object, required: true },

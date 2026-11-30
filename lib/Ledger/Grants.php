@@ -64,16 +64,27 @@ class Grants {
 	 */
 	public function due(Person $person, array $lines, string $day): int {
 		$written = 0;
-		foreach ($this->owed($person, $lines, Day::year($day)) as $grant) {
-			if ($grant->getEffectiveOn() > $day || $grant->getQuantity() <= 0
-				|| Regime::inForce($lines, $grant->getEffectiveOn()) !== Regime::EstatutoAps) {
-				continue;
-			}
+		foreach ($this->dueBy($person, $lines, $day) as $grant) {
 			if ($this->ledger->writeOnce($grant, self::onceKey($grant))) {
 				$written++;
 			}
 		}
 		return $written;
+	}
+
+	/**
+	 * What the grants of $day's year due by $day add up to, by Leave type, writing nothing: the
+	 * Balance a record not yet saved starts with (the Initial load).
+	 *
+	 * @param list<RegimeLine> $lines the person's, oldest first
+	 * @return array<string, float>
+	 */
+	public function dueTotals(Person $person, array $lines, string $day): array {
+		$totals = [];
+		foreach ($this->dueBy($person, $lines, $day) as $grant) {
+			$totals[$grant->getLeaveType()] = ($totals[$grant->getLeaveType()] ?? 0.0) + $grant->getQuantity();
+		}
+		return $totals;
 	}
 
 	/** @return int how many grants due by $day were written, for everyone with a record */
@@ -162,6 +173,17 @@ class Grants {
 			'balances' => $this->ledger->balances($movements, Day::year($today), $inFlight),
 			'missing' => $this->missing($person, $lines, $today),
 		];
+	}
+
+	/**
+	 * The grants of $day's year due by $day: on or before it, and under the Estatuto APS on their own day.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 * @return list<Movement>
+	 */
+	private function dueBy(Person $person, array $lines, string $day): array {
+		return array_values(array_filter($this->owed($person, $lines, Day::year($day)), static fn (Movement $grant): bool => $grant->getEffectiveOn() <= $day
+			&& $grant->getQuantity() > 0 && Regime::inForce($lines, $grant->getEffectiveOn()) === Regime::EstatutoAps));
 	}
 
 	/**
