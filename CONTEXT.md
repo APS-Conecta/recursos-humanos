@@ -72,14 +72,19 @@ before it writes the correcting Movements, except a holiday's, which applies at 
 _Avoid_: reproceso, recalcular todo
 
 **Movement** (movimiento):
-One dated line that changes a Balance (a yearly grant, a use, a cancellation, a holiday return or a correction), with
-who made it and why.
+One dated line that changes a Balance (a yearly grant, a use, a cancellation, a holiday return, an Initial load or a
+correction), with who made it and why.
 _Avoid_: transacción, ajuste, edición
 
 **Record sheet** (planilla de respaldo):
 The Excel copy of every Balance and Request that the app rewrites after each change, for review, printing and as the
 fallback when the app is down.
 _Avoid_: planilla (alone: in the suite it means the people spreadsheet), base de datos, export
+
+**Initial load** (carga inicial):
+The Excel template HR fills once with the records of the accounts that have none and each person's Balances that day;
+every row is checked and previewed before anything is saved, and each Balance it sets is one «Carga inicial» Movement.
+_Avoid_: importación, migración
 
 **Request** (solicitud):
 A person's ask for days or hours of one Leave type (hours for an hour-based Local leave type), which counts only after it is approved and then Registered.

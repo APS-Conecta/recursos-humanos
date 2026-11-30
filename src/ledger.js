@@ -25,6 +25,7 @@ export const MOVEMENT_KINDS = {
 	serviceRise: 'Concesión por años de servicio',
 	use: 'Uso',
 	cancellation: 'Anulación',
+	initialLoad: 'Carga inicial',
 }
 
 /** Who wrote a Movement: its account, or the app on its own. */

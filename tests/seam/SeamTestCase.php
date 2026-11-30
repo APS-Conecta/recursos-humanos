@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
+use CURLFile;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
@@ -127,17 +128,54 @@ abstract class SeamTestCase extends TestCase {
 	 * @return array{status: int, data: mixed}
 	 */
 	protected static function ocs(?string $person, string $method, string $path, ?array $body = null): array {
+		$answer = $body === null ? self::http($person, $method, $path)
+			: self::http($person, $method, $path, json_encode($body, JSON_THROW_ON_ERROR), ['Content-Type: application/json']);
+		return self::data($answer);
+	}
+
+	/**
+	 * A file sent as the multipart field `file`, as a page's upload sends it (null: no file),
+	 * answered as {status, data}.
+	 *
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function upload(string $person, string $path, ?string $file): array {
+		return self::data(self::http($person, 'POST', $path, $file === null ? [] : ['file' => new CURLFile($file)]));
+	}
+
+	/**
+	 * A GET as the person answered raw, as a download reaches the browser.
+	 *
+	 * @return array{status: int, type: string, body: string}
+	 */
+	protected static function download(string $person, string $path): array {
+		return self::http($person, 'GET', $path);
+	}
+
+	/**
+	 * @param array{status: int, type: string, body: string} $answer
+	 * @return array{status: int, data: mixed}
+	 */
+	private static function data(array $answer): array {
+		$json = json_decode($answer['body'], true);
+		return ['status' => $answer['status'], 'data' => is_array($json) ? ($json['ocs']['data'] ?? null) : null];
+	}
+
+	/**
+	 * @param string|array<string, mixed>|null $body curl's POSTFIELDS: a string as it is, an array as multipart
+	 * @param list<string> $headers
+	 * @return array{status: int, type: string, body: string}
+	 */
+	private static function http(?string $person, string $method, string $path, string|array|null $body = null, array $headers = []): array {
 		$curl = curl_init(self::BASE . $path);
-		$headers = ['OCS-APIRequest: true', 'Accept: application/json'];
 		if ($body !== null) {
-			$headers[] = 'Content-Type: application/json';
-			curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+			curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
 		}
 		curl_setopt_array($curl, [
 			CURLOPT_CUSTOMREQUEST => $method,
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_TIMEOUT => 60,
-			CURLOPT_HTTPHEADER => $headers,
+			CURLOPT_HTTPHEADER => ['OCS-APIRequest: true', 'Accept: application/json', ...$headers],
 		]);
 		if ($person !== null) {
 			curl_setopt($curl, CURLOPT_USERPWD, $person . ':' . self::$people[$person]);
@@ -146,10 +184,10 @@ abstract class SeamTestCase extends TestCase {
 		if ($text === false) {
 			throw new RuntimeException("$method $path: " . curl_error($curl));
 		}
-		$json = json_decode((string)$text, true);
 		return [
 			'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
-			'data' => is_array($json) ? ($json['ocs']['data'] ?? null) : null,
+			'type' => (string)curl_getinfo($curl, CURLINFO_CONTENT_TYPE),
+			'body' => (string)$text,
 		];
 	}
 

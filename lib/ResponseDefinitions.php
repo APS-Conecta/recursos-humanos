@@ -61,7 +61,7 @@ namespace OCA\RecursosHumanos;
  *     leaveTypeTitle: string,
  *     period: int,
  *     date: string,
- *     kind: 'grant'|'serviceRise'|'use'|'cancellation',
+ *     kind: 'grant'|'serviceRise'|'use'|'cancellation'|'initialLoad',
  *     quantity: float,
  *     actor: ?RecursosHumanosAccount,
  *     reason: string,
@@ -275,6 +275,15 @@ namespace OCA\RecursosHumanos;
  *     approved: float,
  *     registered: float,
  *     pending: float,
+ * }
+ *
+ * @psalm-type RecursosHumanosInitialLoadRow = array{
+ *     row: int,
+ *     uid: string,
+ *     name: ?string,
+ *     rut: ?string,
+ *     reason: ?string,
+ *     balances: list<array{leaveType: string, leaveTypeTitle: string, period: int, balance: float}>,
  * }
  *
  * @psalm-type RecursosHumanosGroup = array{

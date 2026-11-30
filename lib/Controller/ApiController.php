@@ -10,6 +10,7 @@ use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\AppInfo\Application;
 use OCA\RecursosHumanos\Forbidden;
 use OCA\RecursosHumanos\People\People;
+use OCA\RecursosHumanos\RecordSheet\InitialLoad;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\Requests\Deciders;
 use OCA\RecursosHumanos\Requests\Requests;
@@ -24,6 +25,7 @@ use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
@@ -42,6 +44,7 @@ use OCP\IRequest;
  * @psalm-import-type RecursosHumanosGroup from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHolidayRefresh from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosInitialLoadRow from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLocalLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
@@ -72,6 +75,7 @@ class ApiController extends OCSController {
 		private LocalLeaveTypes $localLeaveTypes,
 		private Requests $requests,
 		private Deciders $deciders,
+		private InitialLoad $initialLoad,
 		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -924,6 +928,68 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/settings/overview-groups')]
 	public function pickOverviewGroups(array $groups): DataResponse {
 		return $this->answer(fn (): array => $this->access->pickOverviewGroups((string)$this->userId, $groups));
+	}
+
+	/**
+	 * «Descargar planilla» of «Carga inicial»: the Excel template, a «Personas» row for each enabled
+	 * account without a record and its «Instrucciones», with dropdowns that refuse other values
+	 *
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: The template, carga-inicial.xlsx
+	 * 403: The caller is not an HR officer
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/initial-load/template')]
+	public function initialLoadTemplate(): DataDownloadResponse|DataResponse {
+		try {
+			return new DataDownloadResponse($this->initialLoad->template((string)$this->userId), 'carga-inicial.xlsx',
+				'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+		} catch (Forbidden $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+		}
+	}
+
+	/**
+	 * «Revisar» of «Carga inicial»: every filled row of the uploaded template (multipart field
+	 * `file`), checked, each accepted or refused with its reason; nothing is written
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{rows: list<RecursosHumanosInitialLoadRow>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The filled rows, in the sheet's order; a refused one carries its reason
+	 * 403: The caller is not an HR officer
+	 * 422: No file, one over 5 MB or not an Excel workbook, or one whose «Personas» sheet is missing, lacks a column or has more than 2000 filled rows
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/initial-load/preview')]
+	public function previewInitialLoad(): DataResponse {
+		return $this->answer(fn (): array => ['rows' => $this->initialLoad->preview((string)$this->userId, $this->uploaded())]);
+	}
+
+	/**
+	 * «Guardar» of «Carga inicial»: the uploaded template (multipart field `file`) checked again,
+	 * and each accepted row saved: the record, its Regime from the start date, the year's grants
+	 * and a «Carga inicial» Movement for each typed Balance they do not already give
+	 *
+	 * @return DataResponse<Http::STATUS_CREATED, array{rows: list<RecursosHumanosInitialLoadRow>, saved: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The filled rows, a refused one with its reason, and how many records were saved
+	 * 403: The caller is not an HR officer
+	 * 422: No file, one over 5 MB or not an Excel workbook, or one whose «Personas» sheet is missing, lacks a column or has more than 2000 filled rows
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/initial-load')]
+	public function applyInitialLoad(): DataResponse {
+		return $this->answer(fn (): array => $this->initialLoad->apply((string)$this->userId, $this->uploaded()), Http::STATUS_CREATED);
+	}
+
+	/** The uploaded file's path, sent as the multipart field `file`; null when none arrived whole. */
+	private function uploaded(): ?string {
+		$file = $this->request->getUploadedFile('file');
+		return is_array($file) && ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? (string)$file['tmp_name'] : null;
 	}
 
 	/**

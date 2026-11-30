@@ -52,6 +52,8 @@ use OCP\IUserManager;
  *   decision and the next absences (Deciders, Requests).
  * - **«Personal»** (#15) lists each record with this year's Balances, Available days and Years
  *   of service.
+ * - **The Initial load** (#19) completes records as «Completar ficha» does, through draft() and
+ *   save() (InitialLoad).
  * - **Only HR writes**; everyone reads their own record, a Jefatura or an active Stand-in their
  *   team's, and HR and the Overview groups everyone's (Access).
  *
@@ -80,7 +82,8 @@ class People {
 	private const LONG_NAMES = 'Los nombres y los apellidos van en a lo más 200 caracteres cada uno.';
 	private const TAKEN = 'Ese RUT ya es de otra persona del establecimiento.';
 	private const START = 'Elige la fecha de ingreso.';
-	private const PRIOR = 'El servicio público anterior va en meses: un número entero desde 0.';
+	/** Also the Initial load's, for a cell that is no whole number. */
+	public const PRIOR = 'El servicio público anterior va en meses: un número entero desde 0.';
 	private const REGIME_KIND = 'Elige el régimen: Estatuto APS u Honorarios / sin derecho.';
 	private const REGIME_FROM = 'Elige la fecha desde la que rige el régimen.';
 	private const SAME_DATE = 'Ya hay un régimen desde esa fecha.';
@@ -191,14 +194,31 @@ class People {
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
 	 * @throws DoesNotExistException no such account
-	 * @throws Refused a field is missing or wrong, the Regime starts after the start date, the RUT is
-	 *                 someone else's, or the record exists
+	 * @throws Refused see draft()
 	 */
 	public function complete(string $actor, string $uid, string $rut, string $givenNames, string $surnames, string $startDate,
 		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
 		$this->mustWrite($actor);
 		if (!$this->users->userExists($uid)) {
 			throw new DoesNotExistException(self::NO_ACCOUNT);
+		}
+		[$person, $line] = $this->draft($uid, $rut, $givenNames, $surnames, $startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura);
+		$this->save($actor, $person, $line);
+		return $this->view($person);
+	}
+
+	/**
+	 * The record «Completar ficha» would write for an account, with its first Regime line, checked
+	 * and not saved (save() saves it).
+	 *
+	 * @return array{Person, RegimeLine}
+	 * @throws Refused no such account, the account has its record, a field is missing or wrong,
+	 *                 the RUT is someone else's, or the Regime starts after the start date
+	 */
+	public function draft(string $uid, string $rut, string $givenNames, string $surnames, string $startDate,
+		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
+		if (!$this->users->userExists($uid)) {
+			throw new Refused(self::NO_ACCOUNT);
 		}
 		if ($this->people->byUid($uid) !== null) {
 			throw new Refused(self::ALREADY);
@@ -209,6 +229,9 @@ class People {
 		$person->setGivenNames($this->name($givenNames));
 		$person->setSurnames($this->name($surnames));
 		$person->setRut(Rut::canonical($rut));
+		if ($this->people->byRut($person->getRut()) !== null) {
+			throw new Refused(self::TAKEN);
+		}
 		$person->setStartDate(Day::of($startDate, self::START)->format('Y-m-d'));
 		if ($priorMonths < 0) {
 			throw new Refused(self::PRIOR);
@@ -220,22 +243,34 @@ class People {
 		if ($line->getStartsOn() > $person->getStartDate()) {
 			throw new Refused(self::AFTER_START);
 		}
+		return [$person, $line];
+	}
 
+	/**
+	 * Saves a draft() record with its first Regime line, the trail step that completes it (with
+	 * $note when one is given), the year's grants due by today and $movements, all or none.
+	 *
+	 * @param list<Movement> $movements the person's, written after the grants
+	 * @throws Forbidden not an HR officer
+	 * @throws Refused the RUT is someone else's, or another HR officer completed this record first
+	 */
+	public function save(string $actor, Person $person, RegimeLine $line, ?string $note = null, array $movements = []): void {
+		$this->mustWrite($actor);
 		try {
-			$this->atomic(function () use ($person, $line, $actor): void {
+			$this->atomic(function () use ($person, $line, $actor, $note, $movements): void {
 				$this->people->insert($person);
 				$this->regimes->insert($line);
-				$this->log->insert($this->step($line, self::COMPLETED, $actor, null));
+				$this->log->insert($this->step($line, self::COMPLETED, $actor, $note));
 				$this->grants->due($person, [$line], $this->today());
+				array_map($this->ledger->write(...), $movements);
 			}, $this->db);
 		} catch (Exception $e) {
 			if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
 				throw $e;
 			}
 			// The RUT is someone else's, or another HR officer completed this record first.
-			throw new Refused($this->people->byUid($uid) === null ? self::TAKEN : self::ALREADY);
+			throw new Refused($this->people->byUid($person->getUid()) === null ? self::TAKEN : self::ALREADY);
 		}
-		return $this->view($person);
 	}
 
 	/**
