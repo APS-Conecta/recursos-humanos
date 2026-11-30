@@ -22,8 +22,8 @@ use OCA\RecursosHumanos\RuleBook\RuleBook;
  *   reach to the year Movements are written in (Ledger::openDay).
  * - **It writes with HR's reason and notifies nobody** (ADR 0001): apply() writes the grants the
  *   change makes due in that year, and every other difference as one correction Movement per
- *   year and Leave type; a Closed year's is written in that year as «Corrección de <año>»
- *   (Ledger::write).
+ *   year and Leave type, dated the day it is written; a Closed year's is written in that year as
+ *   «Corrección de <año>» (Ledger::correct).
  *
  * @psalm-import-type RecursosHumanosRecountLine from ResponseDefinitions
  */
@@ -90,9 +90,9 @@ class Recount {
 				if ($quantity === 0.0 || $leaveType === null) {
 					continue;
 				}
-				$movement = $this->ledger->movement($after->getUid(), $leaveType, MovementKind::Correction, min($openDay, "$year-12-31"), $quantity, null, $reason);
+				$movement = $this->ledger->movement($after->getUid(), $leaveType, MovementKind::Correction, $openDay, $quantity, null, $reason);
 				$movement->setActor($actor);
-				$this->ledger->write($movement);
+				$this->ledger->correct($movement, $year);
 			}
 		}
 	}

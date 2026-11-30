@@ -391,8 +391,8 @@ class People {
 
 	/**
 	 * «Corregir saldo»: HR adds or takes days or hours of one Leave type in one period, with a
-	 * reason, as a correction Movement; one for a Closed year is written in the current year
-	 * (Ledger::write).
+	 * reason, as a correction Movement dated today; one for a Closed year is written in the
+	 * current year (Ledger::correct).
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
@@ -416,10 +416,10 @@ class People {
 			if ($days === 0.0 || abs($days) > $most || !Measure::inHalfSteps(abs($days))) {
 				throw new Refused($range);
 			}
-			$movement = $this->ledger->movement($person->getUid(), $type, MovementKind::Correction, min($openDay, "$period-12-31"), $days, null,
+			$movement = $this->ledger->movement($person->getUid(), $type, MovementKind::Correction, $openDay, $days, null,
 				Reason::required($reason, self::CORRECTION_REASON));
 			$movement->setActor($actor);
-			$this->ledger->write($movement);
+			$this->ledger->correct($movement, $period);
 			return $person;
 		}, $this->db);
 		return $this->view($person);

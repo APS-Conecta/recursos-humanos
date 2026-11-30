@@ -85,6 +85,16 @@ class Ledger {
 		$this->movements->insert($movement);
 	}
 
+	/**
+	 * Writes a correction of the person's Balance in $period, dated the day it is written; one of
+	 * a Closed year as write() writes a Movement dated in it.
+	 */
+	public function correct(Movement $movement, int $period): void {
+		$movement->setEffectiveOn($this->closed($period) ? "$period-12-31" : $this->openDay());
+		$movement->setPeriodYear($period);
+		$this->write($movement);
+	}
+
 	/** The day a Movement is written on: today, or the 1 January after the last Closed year while today is still in one. */
 	public function openDay(): string {
 		return max(Day::today($this->time), ((int)$this->closes->lastClosed() + 1) . '-01-01');

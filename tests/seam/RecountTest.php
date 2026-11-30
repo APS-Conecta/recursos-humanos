@@ -63,7 +63,8 @@ class RecountTest extends SeamTestCase {
 		self::assertSame(200, $answer['status'], json_encode($answer['data']));
 		$person = $answer['data']['person'];
 		self::assertSame($start, $person['startDate']);
-		self::assertSame([[self::$year - 1, 5], [self::$year, 5]], self::corrections($person['movements']));
+		self::assertSame([[self::$year - 1, self::today(), 5], [self::$year, self::today(), 5]], self::corrections($person['movements']),
+			'each dated today, last year\'s in its own period');
 		$reason = 'Recálculo por la fecha de ingreso corregida: ' . self::REASON;
 		foreach (array_filter($person['movements'], static fn (array $movement): bool => $movement['kind'] === 'correction') as $movement) {
 			self::assertSame([self::$officer, $reason], [$movement['actor']['uid'], $movement['reason']]);
@@ -220,10 +221,10 @@ class RecountTest extends SeamTestCase {
 
 	/**
 	 * @param list<array<string, mixed>> $movements
-	 * @return list<array{int, int|float}> each correction's period and quantity, oldest period first
+	 * @return list<array{int, string, int|float}> each correction's period, date and quantity, oldest period first
 	 */
 	private static function corrections(array $movements): array {
-		$lines = array_map(static fn (array $movement): array => [$movement['period'], $movement['quantity']],
+		$lines = array_map(static fn (array $movement): array => [$movement['period'], $movement['date'], $movement['quantity']],
 			array_values(array_filter($movements, static fn (array $movement): bool => $movement['kind'] === 'correction')));
 		sort($lines);
 		return $lines;
