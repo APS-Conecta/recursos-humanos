@@ -109,8 +109,7 @@ class RecountTest extends SeamTestCase {
 			['leaveType' => 'administrativeDay', 'period' => self::$year, 'days' => -1.5, 'reason' => 'Día y medio tomado antes de la app, folio en papel 112.']);
 
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
-		$corrections = array_values(array_filter(self::ocs($staff, 'GET', self::APP . '/me')['data']['person']['movements'],
-			static fn (array $movement): bool => $movement['kind'] === 'correction'));
+		$corrections = self::movements($staff, 'kind', 'correction');
 		self::assertSame([['administrativeDay', self::$year, self::today(), -1.5, self::$officer, 'Día y medio tomado antes de la app, folio en papel 112.']],
 			array_map(static fn (array $movement): array => [$movement['leaveType'], $movement['period'], $movement['date'], $movement['quantity'], $movement['actor']['uid'], $movement['reason']], $corrections),
 			'the person reads it in their own Movements');
