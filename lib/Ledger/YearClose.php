@@ -157,8 +157,9 @@ class YearClose {
 	/** Whether the person's Accumulation of $year's Annual leave is Registered. */
 	private function accumulated(string $uid, int $year): bool {
 		foreach ($this->requests->of($uid) as $request) {
-			if ($request->getKind() === RequestKind::Accumulation->value && $request->getState() === RequestState::Registered->value
-				&& Day::year($request->getEndsOn()) === $year) {
+			// The row lock makes a registration being saved finish first, so its state is read after it.
+			if ($request->getKind() === RequestKind::Accumulation->value && Day::year($request->getEndsOn()) === $year
+				&& $this->requests->lock($request->getId())?->getState() === RequestState::Registered->value) {
 				return true;
 			}
 		}

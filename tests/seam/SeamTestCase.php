@@ -73,6 +73,13 @@ abstract class SeamTestCase extends TestCase {
 		return $record['rut'];
 	}
 
+	/** A fresh account under the Estatuto APS since 2019 whose record the HR officer completes, without a Jefatura, so the Director decides its Requests. */
+	protected static function staff(string $officer): string {
+		$staff = self::person();
+		self::completes($officer, $staff);
+		return $staff;
+	}
+
 	/** A RUT no other run has used, in its canonical form 12345678-5. */
 	protected static function rut(): string {
 		$body = (string)random_int(10_000_000, 29_999_999);

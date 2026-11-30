@@ -33,7 +33,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	}
 
 	public function testANewLocalTypeGrantsTheYearToEstatutoApsStaffAndIsAskedLikeALegalOne(): void {
-		$staff = self::staff();
+		$staff = self::staff(self::$officer);
 		$honorarios = self::person();
 		self::completes(self::$officer, $honorarios, ['regime' => 'honorarios']);
 		$name = self::unique('Día de cumpleaños');
@@ -72,7 +72,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	}
 
 	public function testChangingTheDaysPerYearAddsADatedVersionThatNormativaListsAndPastCountsKeepTheirs(): void {
-		$staff = self::staff();
+		$staff = self::staff(self::$officer);
 		$name = self::unique('Permiso por mudanza');
 		$id = self::adds(['name' => $name, 'unit' => 'corridos', 'perYear' => 2])['data']['localLeaveType']['id'];
 		$next = self::$year + 1;
@@ -112,7 +112,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	}
 
 	public function testAnHourBasedTypeStoresItsQuantitiesInHours(): void {
-		$staff = self::staff();
+		$staff = self::staff(self::$officer);
 		$name = self::unique('Horas para trámites');
 		$id = self::adds(['name' => $name, 'measure' => 'hours', 'perYear' => 16, 'needsApproval' => false])['data']['localLeaveType']['id'];
 		$day = self::march(1, 1);
@@ -143,7 +143,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	}
 
 	public function testATypeWithoutApprovalGoesStraightToPorRegistrar(): void {
-		$staff = self::staff();
+		$staff = self::staff(self::$officer);
 		$id = self::adds(['name' => self::unique('Permiso por donación de sangre'), 'perYear' => 1, 'needsApproval' => false])['data']['localLeaveType']['id'];
 
 		$asked = self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(1, 2), 'to' => self::march(1, 2)]);
@@ -158,7 +158,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	}
 
 	public function testALocalTypeTakesHalfDaysOnlyWhenItAllowsThem(): void {
-		$staff = self::staff();
+		$staff = self::staff(self::$officer);
 		$halves = self::adds(['name' => self::unique('Trámite personal'), 'perYear' => 2, 'halfDays' => true])['data']['localLeaveType']['id'];
 		$wholeName = self::unique('Día de la familia');
 		$whole = self::adds(['name' => $wholeName, 'perYear' => 2, 'halfDays' => false])['data']['localLeaveType']['id'];
@@ -206,14 +206,6 @@ class LocalLeaveTypesTest extends SeamTestCase {
 			self::answer(self::adds(['name' => ' ' . mb_strtoupper($name) . ' '])));
 	}
 
-	/**
-	 * An account under the Estatuto APS since 2019, without a Jefatura, so the Director decides its Requests.
-	 */
-	private static function staff(): string {
-		$staff = self::person();
-		self::completes(self::$officer, $staff);
-		return $staff;
-	}
 
 	/** A name no other run has used. */
 	private static function unique(string $name): string {

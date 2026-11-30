@@ -64,11 +64,11 @@ class YearCloseTest extends SeamTestCase {
 		self::$year = self::thisYear();
 		self::$next = self::$year + 1;
 
-		self::$lapsing = self::staff();
-		self::$accumulating = self::staff();
+		self::$lapsing = self::staff(self::$officer);
+		self::$accumulating = self::staff(self::$officer);
 		self::$twoPeriodsPreview = self::ocs(self::$accumulating, 'GET', self::API . '/requests/accumulation/preview');
 		self::accumulates(self::$accumulating);
-		self::$carrying = self::staff();
+		self::$carrying = self::staff(self::$officer);
 		self::accumulates(self::$carrying);
 
 		self::$loaded = self::person();
@@ -85,15 +85,15 @@ class YearCloseTest extends SeamTestCase {
 		self::$honorarios = self::person();
 		self::completes(self::$officer, self::$honorarios, ['regime' => 'honorarios']);
 
-		self::$local = self::staff();
+		self::$local = self::staff(self::$officer);
 		self::$lapsingType = self::addsLocalType('Día de cumpleaños', true);
 		self::$keptType = self::addsLocalType('Día de la salud', false);
 		self::approvedAndRegistered(self::$officer, self::$director, self::$local, self::$lapsingType, self::march(2, 0), self::march(2, 0));
 		self::approvedAndRegistered(self::$officer, self::$director, self::$local, self::$keptType, self::march(2, 1), self::march(2, 1));
 
-		self::$holiday = self::staff();
+		self::$holiday = self::staff(self::$officer);
 		self::$holidayRequest = self::approvedAndRegistered(self::$officer, self::$director, self::$holiday, 'annualLeave', self::weekdayOf('august', 1, 0), self::weekdayOf('august', 1, 4));
-		self::$late = self::staff();
+		self::$late = self::staff(self::$officer);
 		self::$lateRequest = self::approved(self::$director, self::$late, 'annualLeave', self::march(1, 0), self::march(1, 4));
 
 		self::occ('recursos_humanos:lapse-warnings', '--date=' . self::$year . '-11-02');
@@ -181,7 +181,7 @@ class YearCloseTest extends SeamTestCase {
 
 	public function testAClosedYearAcceptsNoNewMovements(): void {
 		$year = self::$year;
-		$joiner = self::staff();
+		$joiner = self::staff(self::$officer);
 
 		$grants = self::occ('recursos_humanos:grants', "--date=$year-12-31");
 		$registered = self::ocs(self::$officer, 'POST', self::API . '/requests/' . self::$lateRequest . '/registration');
@@ -227,12 +227,6 @@ class YearCloseTest extends SeamTestCase {
 		}
 	}
 
-	/** An account under the Estatuto APS since 2019, without a Jefatura, so the Director decides its Requests. */
-	private static function staff(): string {
-		$staff = self::person();
-		self::completes(self::$officer, $staff);
-		return $staff;
-	}
 
 	/**
 	 * The person asks to accumulate this year's Annual leave, the Director approves it and HR
