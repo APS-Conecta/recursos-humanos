@@ -23,6 +23,7 @@ class HolidaysTest extends SeamTestCase {
 	private const HOLIDAYS = self::APP . '/holidays';
 	private const HR = 'role-recursos-humanos';
 	private const JOB = 'OCA\\RecursosHumanos\\BackgroundJob\\HolidayRefresh';
+	private const REFRESH_DEADLINE = 30;
 
 	private static string $officer;
 	private static string $director;
@@ -158,7 +159,7 @@ class HolidaysTest extends SeamTestCase {
 		self::assertSame(['date' => $election, 'name' => 'Elecciones Presidenciales y Parlamentarias', 'scope' => 'national', 'source' => 'online'],
 			array_diff_key(array_column($list['holidays'], null, 'date')[$election], ['id' => 0]));
 		self::assertSame(1, count(array_keys(array_column($list['holidays'], 'date'), self::$year . '-01-01')), 'a day the list has is not added twice');
-		self::assertSame(['checkedOn' => self::today(), 'failedOn' => null], self::refreshState());
+		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null]);
 		self::assertSame($asked['days'] - 1, self::request($person, $id)['days']);
 		self::assertSame([1], array_column(self::movements($person, 'kind', 'holidayReturn'), 'quantity'));
 		self::assertNull(self::movements($person, 'kind', 'holidayReturn')[0]['actor'], 'the app wrote it on its own');
@@ -210,7 +211,7 @@ class HolidaysTest extends SeamTestCase {
 		self::serves(['status' => 'success', 'data' => [['date' => self::$year . '-01-01', 'title' => 'Año Nuevo']]]);
 		self::occ('recursos_humanos:holidays', '--year=' . self::$year);
 		$last = self::holidays(self::$year)['holidays'];
-		$checked = self::refreshState()['checkedOn'];
+		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null]);
 		$day = self::$year . '-10-01';
 		$failures = [
 			'an answer that is not 2xx' => ['/missing/%d.json', null],
@@ -236,12 +237,12 @@ class HolidaysTest extends SeamTestCase {
 			self::assertStringContainsString(sprintf('The online Public holiday list for %d could not be read', self::$year), $output, $case);
 			self::assertSame($last, self::holidays(self::$year)['holidays'], "$case keeps the last list");
 		}
-		self::assertSame(['checkedOn' => $checked, 'failedOn' => self::today()], self::refreshState(), '«Ajustes» shows the warning');
+		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => self::today()], '«Ajustes» shows the warning');
 
 		self::source('/list/%d.json');
 		self::serves(['status' => 'success', 'data' => [['date' => self::$year . '-01-01', 'title' => 'Año Nuevo']]]);
 		self::occ('recursos_humanos:holidays', '--year=' . self::$year);
-		self::assertNull(self::refreshState()['failedOn'], 'a refresh that works clears the warning');
+		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null], 'a refresh that works clears the warning');
 	}
 
 	public function testTheBackgroundJobRefreshesOnItsFirstRun(): void {
@@ -249,12 +250,13 @@ class HolidaysTest extends SeamTestCase {
 		foreach (['holiday_checked_on', 'holiday_failed_on'] as $key) {
 			self::occ('config:app:delete', 'recursos_humanos', $key);
 		}
+		self::assertRefreshShows(['checkedOn' => null, 'failedOn' => null], 'no refresh has run');
 		$jobs = json_decode(self::occ('background-job:list', '--class=' . self::JOB, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
 		self::assertCount(1, $jobs, 'the app registers the holiday refresh');
 
 		self::occ('background-job:execute', '--force-execute', (string)$jobs[0]['id']);
 
-		self::assertSame(['checkedOn' => self::today(), 'failedOn' => null], self::refreshState());
+		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null]);
 	}
 
 	public function testTheYearListsEachHolidayWithItsScopeAndSource(): void {
@@ -338,12 +340,17 @@ class HolidaysTest extends SeamTestCase {
 	}
 
 	/**
-	 * @return array{checkedOn: ?string, failedOn: ?string} the holiday refresh's state as «Ajustes» reads it, once the web
-	 *                                                      server's copy of the app config, kept 3 s, has caught up with occ
+	 * «Ajustes» shows the holiday refresh's state $expected within REFRESH_DEADLINE seconds: the web server keeps its own
+	 * copy of the app config for a few seconds, so a change occ makes reaches the API late.
+	 *
+	 * @param array{checkedOn: ?string, failedOn: ?string} $expected
 	 */
-	private static function refreshState(): array {
-		usleep(3_100_000);
-		return self::holidays(self::$year)['refresh'];
+	private static function assertRefreshShows(array $expected, string $message = ''): void {
+		$deadline = microtime(true) + self::REFRESH_DEADLINE;
+		while (($state = self::holidays(self::$year)['refresh']) !== $expected && microtime(true) < $deadline) {
+			usleep(200_000);
+		}
+		self::assertSame($expected, $state, $message);
 	}
 
 	/** HR removes the holiday they added. */
