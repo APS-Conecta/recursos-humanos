@@ -127,7 +127,7 @@ class Notifier implements INotifier {
 		$day = Spanish::day((string)$about['day']);
 		$change = $about['holiday'] === null ? sprintf('el %s ya no es día feriado', $day) : sprintf('el %s es día feriado (%s)', $day, $about['holiday']);
 		return sprintf('%s: %s. Ahora son %s%s', $what, $change, Spanish::quantity((float)$about['days'], $type->measure(), Unit::from((string)$about['unit'])),
-			$about['returned'] === null ? '.' : ", y $whose saldo ya lo refleja.");
+			$about['returned'] === true ? ", y $whose saldo ya lo refleja." : '.');
 	}
 
 	/** The notification as a person reads it, opening $page of the app. */

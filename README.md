@@ -38,7 +38,9 @@ Recursos Humanos agrega y quita los días feriados regionales y locales en «Aju
 (`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
 anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por
 `occ recursos_humanos:holidays`). Cada cambio recalcula de inmediato las solicitudes que cubren el día
-(`Requests::recount`): si ya estaban registradas, el día vuelve al saldo con un movimiento.
+(`Requests::recount`), salvo las licencias médicas, las de horas, las de días ajustados por Recursos Humanos y las ya
+terminadas (`Requests::recounts`). Si una de ellas ya estaba registrada y su tipo de permiso lleva saldo, el día vuelve
+al saldo con un movimiento, o se descuenta de nuevo cuando se quita un día feriado.
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

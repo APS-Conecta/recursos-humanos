@@ -167,6 +167,45 @@ class HolidaysTest extends SeamTestCase {
 		self::assertStringContainsString(sprintf('0 Public holidays added to %d', self::$year), self::occ('recursos_humanos:holidays', '--year=' . self::$year), 'a second run adds nothing');
 	}
 
+	public function testARefreshThatListsALocalDayMakesItNationalSoHrCannotRemoveIt(): void {
+		[$from, $to] = self::week(6);
+		[$person] = self::registered($from, $to);
+		$day = self::freeDay($from, $to);
+		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => $day, 'name' => 'Elecciones Primarias', 'scope' => 'local']);
+		self::assertSame(201, $added['status'], json_encode($added['data']));
+		$id = $added['data']['holiday']['id'];
+		$balance = self::balance($person, 'annualLeave')['balance'];
+		self::serves(['status' => 'success', 'data' => [['date' => $day, 'title' => 'Elecciones Primarias', 'type' => 'Civil', 'inalienable' => true]]]);
+
+		self::occ('recursos_humanos:holidays', '--year=' . self::$year);
+
+		self::assertSame(['scope' => 'national', 'source' => 'online', 'id' => $id],
+			array_intersect_key(array_column(self::holidays(self::$year)['holidays'], null, 'date')[$day], ['scope' => 0, 'source' => 0, 'id' => 0]));
+		self::assertSame([422, ['message' => 'Solo se quitan los días feriados regionales y locales que agregó Recursos Humanos.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::HOLIDAYS . "/$id/removal")));
+		self::assertSame($balance, self::balance($person, 'annualLeave')['balance'], 'the day stays returned: nothing recounts it');
+	}
+
+	public function testWithNoHrOfficerTheRefreshStillTellsThePersonTheBalanceShowsTheReturnedDay(): void {
+		[$from, $to] = self::week(7);
+		[$person, $id] = self::registered($from, $to);
+		self::serves(['status' => 'success', 'data' => [['date' => self::freeDay($from, $to), 'title' => 'Elecciones Regionales', 'type' => 'Civil', 'inalienable' => true]]]);
+		$officers = json_decode(self::occ('group:list', '--output=json'), true, flags: JSON_THROW_ON_ERROR)[self::HR];
+		foreach ($officers as $uid) {
+			self::occ('group:removeuser', self::HR, $uid);
+		}
+		try {
+			self::occ('recursos_humanos:holidays', '--year=' . self::$year);
+		} finally {
+			foreach ($officers as $uid) {
+				self::joins($uid, self::HR);
+			}
+		}
+
+		self::assertSame([1], array_column(self::movements($person, 'kind', 'holidayReturn'), 'quantity'));
+		self::assertStringEndsWith(', y tu saldo ya lo refleja.', self::notification($person, $id)['message']);
+	}
+
 	public function testAFailedRefreshKeepsTheLastListAndShowsAWarning(): void {
 		self::serves(['status' => 'success', 'data' => [['date' => self::$year . '-01-01', 'title' => 'Año Nuevo']]]);
 		self::occ('recursos_humanos:holidays', '--year=' . self::$year);

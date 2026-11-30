@@ -29,10 +29,12 @@ use RuntimeException;
  * each followed at once by the holiday Recount of the Requests that cover the day.
  *
  * - **HR adds and removes the regional and local days** of a year that has a list; a day that
- *   already is a holiday is refused. Only a day HR added is removed, and its row stays.
+ *   already is a holiday is refused. Only a regional or local day HR added is removed, and its
+ *   row stays.
  * - **The holiday refresh** reads the online list of one year in one call (it allows 5 requests
- *   per 10 s) and adds, as national days, those the list lacks; it removes none. A failed read
- *   keeps the list as it was and leaves the warning «Ajustes» shows until a refresh works.
+ *   per 10 s) and adds, as national days, those the list lacks; a day it lists that HR added
+ *   becomes national, with no Recount. It removes none. A failed read keeps the list as it was
+ *   and leaves the warning «Ajustes» shows until a refresh works.
  * - **When it runs** (recursos-humanos#1, Limits): its first run after install, each 1 December
  *   and 2 January, and weekly in December and January; in December it reads the next year's list.
  *
@@ -55,7 +57,6 @@ class PublicHolidays {
 	private const DAY = 'Elige el día feriado.';
 	private const SCOPE = 'Elige si el día feriado es regional o local: los nacionales vienen con la aplicación.';
 	private const NAME = 'Escribe el nombre del día feriado.';
-	private const LONG_NAME = 'El nombre va en a lo más 100 caracteres.';
 	private const TAKEN = 'El %s ya es día feriado: %s.';
 	private const NO_HOLIDAY = 'No encontramos ese día feriado.';
 	private const NOT_REMOVABLE = 'Solo se quitan los días feriados regionales y locales que agregó Recursos Humanos.';
@@ -92,7 +93,7 @@ class PublicHolidays {
 			throw new Refused(self::NAME);
 		}
 		if (mb_strlen($name) > self::NAME_LENGTH) {
-			throw new Refused(self::LONG_NAME);
+			throw new Refused(sprintf(Refused::LONG_NAME, self::NAME_LENGTH));
 		}
 		$this->refuseTaken($day);
 		$holiday = $this->holiday($day, $name, $scope, Source::Hr, $viewer);
@@ -138,7 +139,8 @@ class PublicHolidays {
 
 	/**
 	 * The holiday refresh for $year: one call to the online list, whose days the year's list lacks
-	 * are added as national ones, each with its holiday Recount.
+	 * are added as national ones, each with its holiday Recount; a listed day HR added becomes a
+	 * national one with source online.
 	 *
 	 * @return int the holidays added
 	 * @throws RuntimeException the online list could not be read; the warning is left for HR
@@ -155,9 +157,21 @@ class PublicHolidays {
 		$this->config->deleteKey(Application::APP_ID, self::FAILED);
 
 		try {
-			$listed = array_column($this->workingDays->holidays($year), 'name', 'date');
+			$listed = array_column($this->workingDays->holidays($year), null, 'date');
 		} catch (DoesNotExistException) {
 			$listed = [];
+		}
+		// A day HR added that the online list has becomes a national one, which HR cannot remove;
+		// the Requests already skip it, so no Recount.
+		foreach (array_intersect_key($listed, $online) as $listedDay) {
+			$holiday = $listedDay['source'] === Source::Hr->value ? $this->holidays->active((int)$listedDay['id']) : null;
+			if ($holiday !== null) {
+				$holiday->setScope(Scope::National->value);
+				$holiday->setSource(Source::Online->value);
+				$holiday->setAddedBy(null);
+				$this->holidays->update($holiday);
+				$this->workingDays->forget();
+			}
 		}
 		$added = 0;
 		foreach (array_diff_key($online, $listed) as $day => $name) {

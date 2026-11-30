@@ -130,13 +130,14 @@ class Notices {
 
 	/**
 	 * The person, $name, hears that a change to the Public holiday list on $day recounted the
-	 * Request, and so does each HR officer in $officers, given when it wrote a Movement.
+	 * Request, and so does each HR officer in $officers.
 	 *
 	 * @param string|null $holiday the new holiday's name; null when the day stopped being one
+	 * @param bool $returned whether the Recount wrote a Movement
 	 * @param list<string> $officers
 	 */
-	public function recounted(Request $request, string $name, string $day, ?string $holiday, Unit $unit, array $officers): void {
-		$about = ['name' => $name, 'day' => $day, 'holiday' => $holiday, 'unit' => $unit->value, 'returned' => $officers === [] ? null : 'yes'];
+	public function recounted(Request $request, string $name, string $day, ?string $holiday, Unit $unit, bool $returned, array $officers): void {
+		$about = ['name' => $name, 'day' => $day, 'holiday' => $holiday, 'unit' => $unit->value, 'returned' => $returned];
 		$this->notifications->notify($this->notification($request, $request->getUid(), self::RECOUNTED, $about));
 		foreach ($officers as $uid) {
 			$this->notifications->notify($this->notification($request, $uid, self::RECOUNTED_FOR_HR, $about));
@@ -150,7 +151,7 @@ class Notices {
 		$this->notifications->markProcessed($notification);
 	}
 
-	/** @param array<string, string|null> $about */
+	/** @param array<string, string|bool|null> $about */
 	private function notification(Request $request, string $to, string $subject, array $about): INotification {
 		return $this->notifications->createNotification()
 			->setApp(Application::APP_ID)

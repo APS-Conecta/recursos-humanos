@@ -44,7 +44,6 @@ class LocalLeaveTypes {
 
 	private const NOT_HR = 'Solo Recursos Humanos agrega y cambia los permisos locales.';
 	private const NAME = 'Escribe el nombre del permiso.';
-	private const LONG_NAME = 'El nombre va en a lo más 100 caracteres.';
 	private const SAME_NAME = 'Ya hay un tipo de permiso con ese nombre.';
 	private const MEASURE = 'Elige si se cuenta en días o en horas.';
 	private const UNIT = 'Elige si se cuenta en días hábiles o en días corridos.';
@@ -84,7 +83,7 @@ class LocalLeaveTypes {
 			throw new Refused(self::NAME);
 		}
 		if (mb_strlen($name) > self::NAME_LENGTH) {
-			throw new Refused(self::LONG_NAME);
+			throw new Refused(sprintf(Refused::LONG_NAME, self::NAME_LENGTH));
 		}
 		foreach ($this->rules->leaveTypes() as $type) {
 			if (Text::fold($type->title()) === Text::fold($name)) {

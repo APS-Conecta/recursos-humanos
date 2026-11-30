@@ -883,7 +883,7 @@ class Requests {
 
 		$officers = $this->access->hrOfficers();
 		foreach ($recounted as [$request, $returned]) {
-			$this->notices->recounted($request, $this->accounts->name($request->getUid()), $day, $holiday, $this->unitOf($request), $returned ? $officers : []);
+			$this->notices->recounted($request, $this->accounts->name($request->getUid()), $day, $holiday, $this->unitOf($request), $returned, $returned ? $officers : []);
 		}
 		return count($recounted);
 	}
