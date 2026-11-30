@@ -1,11 +1,30 @@
 <template>
 	<NcDialog name="Nueva solicitud" size="large" @closing="$emit('close')">
-		<NcSelect v-model="leaveType"
-			class="rh-type"
-			input-label="Tipo de permiso"
-			:options="types"
-			:reduce="(option) => option.id"
-			:clearable="false" />
+		<p v-if="loadError" class="rh-error">
+			{{ loadError }}
+		</p>
+		<div class="rh-choices">
+			<NcSelect v-if="people.length > 0 && leaveType !== ACCUMULATION"
+				v-model="rut"
+				class="rh-type"
+				input-label="En nombre de"
+				placeholder="Tú"
+				:options="people.map((person) => ({ id: person.rut, label: person.name }))"
+				:reduce="(option) => option.id" />
+			<NcSelect v-model="leaveType"
+				class="rh-type"
+				input-label="Tipo de permiso"
+				:options="options"
+				:reduce="(option) => option.id"
+				:clearable="false" />
+			<NcSelect v-if="chosen && chosen.relationships.length > 0"
+				v-model="relationship"
+				class="rh-type"
+				input-label="Parentesco con la persona fallecida"
+				:options="chosen.relationships.map((kin) => ({ id: kin.id, label: `${kin.title} · ${number(kin.days)} ${daysWord(kin.days, kin.unit)}` }))"
+				:reduce="(option) => option.id"
+				:clearable="false" />
+		</div>
 		<div v-if="leaveType === ACCUMULATION" class="rh-stack">
 			<div class="rh-count" aria-live="polite">
 				<p v-if="error" class="rh-error">
@@ -14,16 +33,13 @@
 				<template v-else-if="accumulation">
 					<p>
 						<span class="rh-count__days rh-number">{{ number(accumulation.days) }}</span>
-						<strong>{{ daysWord(accumulation.days, 'habiles') }} de feriado legal {{ accumulation.year }} sin usar</strong>
+						<strong>{{ daysWord(accumulation.days, accumulation.unit) }} de feriado legal {{ accumulation.year }} sin usar</strong>
 					</p>
 					<p>
 						Si se aprueba y Recursos Humanos la registra, lo que te quede sin usar al cierre del año pasa a {{ accumulation.year + 1 }} y se junta con el feriado de ese año. Sin acumulación, caduca el 31 de diciembre.
 					</p>
 				</template>
 			</div>
-			<NcNoteCard v-for="warning in accumulation?.warnings ?? []" :key="warning" type="warning">
-				{{ warning }}
-			</NcNoteCard>
 			<p v-for="reason in accumulation?.errors ?? []" :key="reason" class="rh-error">
 				{{ reason }}
 			</p>
@@ -37,9 +53,9 @@
 		</div>
 		<div v-else class="rh-picker">
 			<RangeCalendar :from="from"
-				:to="to"
+				:to="lastDay"
 				:counted="count?.counted ?? null"
-				:unit="count?.unit ?? 'habiles'"
+				:unit="count?.unit ?? terms?.unit ?? 'habiles'"
 				@pick="pick" />
 			<div class="rh-stack">
 				<div v-if="halves" class="rh-halves" role="radiogroup" aria-label="Día completo o medio día">
@@ -62,15 +78,29 @@
 						id="rh-to"
 						label="Hasta"
 						type="date"
-						:model-value="asDate(to)"
+						:model-value="asDate(lastDay)"
 						:min="asDate(from)"
+						:disabled="fixed || inHours"
 						@update:model-value="to = asDay($event)" />
 				</div>
+				<NcTextField v-if="inHours"
+					v-model="hours"
+					label="Horas"
+					type="number"
+					min="0.5"
+					max="24"
+					step="0.5" />
 				<div class="rh-count" aria-live="polite">
-					<p v-if="from === ''">
+					<p v-if="chosen && chosen.relationships.length > 0 && relationship === ''">
+						Elige el parentesco: de él dependen los días.
+					</p>
+					<p v-else-if="from === ''">
 						Elige la fecha de inicio en el calendario o en «Desde».
 					</p>
-					<p v-else-if="to === ''">
+					<p v-else-if="inHours && hours === ''">
+						Ahora escribe las horas: de 0,5 a 24, en horas enteras o medias horas.
+					</p>
+					<p v-else-if="!fixed && !inHours && to === ''">
 						Ahora elige la fecha de término.
 					</p>
 					<p v-else-if="error" class="rh-error">
@@ -79,7 +109,7 @@
 					<template v-else-if="count">
 						<p>
 							<span class="rh-count__days rh-number">{{ number(count.days) }}</span>
-							<strong>{{ daysWord(count.days, count.unit) }}</strong>
+							<strong>{{ quantityWord(count.days, count.unit, chosen?.measure) }}</strong>
 						</p>
 						<p><strong>Se cuentan:</strong> {{ runs(count.counted) || 'ninguno' }}</p>
 						<p v-if="skipped">
@@ -121,30 +151,34 @@
 								</tr>
 							</tbody>
 						</table>
-						<p v-for="line in afterwards(count)" :key="`note-${line.year}`" class="rh-hint">
-							<template v-if="line.accumulated > 0">
-								El saldo {{ line.year }} incluye {{ number(line.accumulated) }} {{ daysWord(line.accumulated, count.unit) }} acumulados de {{ line.year - 1 }}, que se usan primero.
-							</template>
-							<template v-else-if="line.year > thisYear">
-								El saldo {{ line.year }} es lo que te concederá el cierre de año el 1 de enero.
-							</template>
+						<p v-for="line in afterwards(count).filter((later) => later.year > thisYear)" :key="`note-${line.year}`" class="rh-hint">
+							El saldo {{ line.year }} es lo que te concederá el cierre de año el 1 de enero.
 						</p>
 					</template>
 				</div>
-				<NcNoteCard v-for="warning in count?.warnings ?? []" :key="warning" type="warning">
-					{{ warning }}
-				</NcNoteCard>
+				<p v-if="fixed && terms" class="rh-hint">
+					Son {{ number(terms.days) }} {{ daysWord(terms.days, terms.unit) }} desde el primer día: la app calcula el último.
+				</p>
 				<p v-for="reason in count?.errors ?? []" :key="reason" class="rh-error">
 					{{ reason }}
 				</p>
+				<NcNoteCard v-for="warning in count?.warnings ?? []" :key="warning" type="warning">
+					{{ warning }}
+				</NcNoteCard>
 				<p v-if="sendError" class="rh-error">
 					{{ sendError }}
 				</p>
 				<NcTextArea v-model="comment" label="Comentario (opcional)" placeholder="Lo ve quien decide tu solicitud." />
-				<p v-if="decider" class="rh-hint">
+				<p v-if="leaveType === NOTICE" class="rh-hint">
+					Tu jefatura toma conocimiento del aviso: nadie lo decide y no descuenta de ningún saldo.
+				</p>
+				<p v-else-if="chosen && !chosen.needsApproval" class="rh-hint">
+					Este permiso no requiere aprobación: va directo a Recursos Humanos para registrarlo.
+				</p>
+				<p v-else-if="decider && rut === null" class="rh-hint">
 					{{ deciderText(decider) }}
 				</p>
-				<p class="rh-hint">
+				<p v-if="chosen?.balance" class="rh-hint">
 					Disponible: el saldo menos tus solicitudes en curso (pendientes o aprobadas sin registrar).
 				</p>
 			</div>
@@ -154,7 +188,7 @@
 				Volver
 			</NcButton>
 			<NcButton variant="primary" :disabled="!sendable" @click="send">
-				Enviar solicitud
+				{{ leaveType === NOTICE ? 'Enviar aviso' : 'Enviar solicitud' }}
 			</NcButton>
 		</template>
 	</NcDialog>
@@ -168,11 +202,14 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { asDate, asDay, daysWord, number, runs, shortDay } from './days.js'
-import { LEAVE_TYPES } from './ledger.js'
+import { asDate, asDay, daysWord, number, quantityWord, runs, shortDay } from './days.js'
 import RangeCalendar from './RangeCalendar.vue'
-import { ASKED, afterwards, deciderText } from './requests.js'
+import { afterwards, deciderText } from './requests.js'
+
+/** The Absence notice's Leave type. */
+const NOTICE = 'absenceNotice'
 
 /** «Pedir acumulación del feriado legal», the dialog's mode that is not a Leave type. */
 const ACCUMULATION = 'accumulation'
@@ -185,48 +222,103 @@ const HALF_OPTIONS = [
 ]
 
 /**
- * «Nueva solicitud» (recursos-humanos#4, #6, #9): the Leave type, whole or a half day, the range
- * calendar and the live count from the preview endpoint, which says which days count and which
- * do not, and why, the per-year Saldo / Disponible / Pides / Queda table, what the send warns of
- * and what would refuse it; then the send. «Pedir acumulación del feriado legal» is a mode with
- * its own preview.
+ * «Nueva solicitud» (recursos-humanos#4, #6, #9, #10, #11): «En nombre de» for HR and
+ * Jefaturas, the Leave type, whole or a half day, with the relationship for a bereavement, the
+ * range calendar and the live count from the preview endpoint, which says which days count and
+ * which do not, and why, the per-year Saldo / Disponible / Pides / Queda table, what would refuse
+ * the send and what it warns of; then the send. A fixed-length type takes only its first day, and
+ * the preview gives its last; an hour-based type takes one day and its hours. A person on
+ * honorarios is offered only the Absence notice (#12), and nobody else is offered it for
+ * themselves. «Pedir acumulación del feriado legal» is a mode with its own preview.
  */
 export default {
 	name: 'RequestDialog',
-	components: { NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, RangeCalendar },
+	components: { NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, NcTextField, RangeCalendar },
 	props: {
 		/** Who decides the viewer's Requests, from their record; null while they have none. */
 		decider: { type: Object, default: null },
+		/** Whether the viewer is on honorarios, so they inform an Absence notice and ask for nothing else. */
+		honorarios: { type: Boolean, default: false },
+		/** The viewer's Balances this year, from their record; each says whether its Leave type is taken by halves. */
+		balances: { type: Array, default: () => [] },
 	},
 	emits: ['close', 'sent'],
-	setup: () => ({ ACCUMULATION, HALF_OPTIONS, afterwards, asDate, asDay, daysWord, deciderText, number, runs }),
-	data: () => ({
-		leaveType: ASKED[0],
-		types: [...ASKED.map((id) => ({ id, label: LEAVE_TYPES[id].name })), { id: ACCUMULATION, label: 'Pedir acumulación del feriado legal' }],
-		from: '',
-		to: '',
-		/** '' for whole days, or the half of the one day asked. */
-		half: '',
-		/** The Accumulation preview, or null while it has none. */
-		accumulation: null,
-		thisYear: new Date().getFullYear(),
-		comment: '',
-		sendError: '',
-		sending: false,
-		/** The preview of the range, or null while it has none. */
-		count: null,
-		error: '',
-		/** The latest preview asked for: an older answer that arrives late is dropped. */
-		asked: 0,
-	}),
+	setup: () => ({ ACCUMULATION, HALF_OPTIONS, NOTICE, afterwards, asDate, asDay, daysWord, deciderText, number, quantityWord, runs }),
+	data() {
+		return {
+			leaveType: this.honorarios ? NOTICE : 'annualLeave',
+			/** The Leave types, as the API lists them with their unit, measure and days. */
+			types: [],
+			/** A bereavement's relationship; '' until one is picked. */
+			relationship: '',
+			/** The people the viewer may enter a Request for; none hides «En nombre de». */
+			people: [],
+			/** The RUT of the person the Request is entered for; null is the viewer. */
+			rut: null,
+			from: '',
+			to: '',
+			/** '' for whole days, or the half of the one day asked. */
+			half: '',
+			/** An hour-based type's hours, as typed; '' until typed. */
+			hours: '',
+			/** The Accumulation preview, or null while it has none. */
+			accumulation: null,
+			thisYear: new Date().getFullYear(),
+			comment: '',
+			sendError: '',
+			sending: false,
+			/** The preview of the range, or null while it has none. */
+			count: null,
+			error: '',
+			/** Why the Leave types or «En nombre de» could not be read. */
+			loadError: '',
+			/** The latest preview asked for: an older answer that arrives late is dropped. */
+			asked: 0,
+		}
+	},
 	computed: {
+		/** The Leave types the picker offers: for someone else, all; for the viewer, the Absence notice alone on honorarios, and every other type otherwise. */
+		offered() {
+			return this.rut === null ? this.types.filter((type) => (type.id === NOTICE) === this.honorarios) : this.types
+		},
+		/** The picker's options: the offered Leave types and, for the viewer under the Estatuto APS, «Pedir acumulación del feriado legal». */
+		options() {
+			const types = this.offered.map((type) => ({ id: type.id, label: type.title }))
+			return this.rut === null && !this.honorarios ? [...types, { id: ACCUMULATION, label: 'Pedir acumulación del feriado legal' }] : types
+		},
+		/** The chosen Leave type as the API lists it; null until the list arrives. */
+		chosen() {
+			return this.types.find((type) => type.id === this.leaveType) ?? null
+		},
+		/** The chosen type's unit and days: a bereavement's, those of its relationship. */
+		terms() {
+			if (this.chosen === null || this.chosen.relationships.length === 0) {
+				return this.chosen
+			}
+			return this.chosen.relationships.find((kin) => kin.id === this.relationship) ?? null
+		},
+		/** Whether the type's rule sets its days, so the app finds its last day. */
+		fixed() {
+			return this.terms?.days != null
+		},
+		/** Whether the type counts hours, on one day. */
+		inHours() {
+			return this.chosen?.measure === 'hours'
+		},
+		/** The range's last day as the form shows it: a fixed-length type's from the preview, an hour-based type's its first. */
+		lastDay() {
+			if (this.fixed) {
+				return this.count?.to ?? ''
+			}
+			return this.inHours ? this.from : this.to
+		},
 		sendable() {
 			const preview = this.leaveType === ACCUMULATION ? this.accumulation : this.count
 			return preview !== null && preview.errors.length === 0 && !this.sending
 		},
-		/** Whether the Leave type is taken by halves: Administrative days (the halfDays Rule version). */
+		/** Whether the Leave type is taken by halves, as its Balance says. */
 		halves() {
-			return this.leaveType === 'administrativeDay'
+			return this.balances.find((balance) => balance.leaveType === this.leaveType)?.halves === true
 		},
 		/** The skipped days as the count box writes them: each holiday by name, then the weekends. */
 		skipped() {
@@ -238,11 +330,15 @@ export default {
 	},
 	watch: {
 		leaveType() {
+			this.relationship = ''
 			if (!this.halves) {
 				this.half = ''
 			}
 			this.recount()
 		},
+		relationship: 'recount',
+		hours: 'recount',
+		rut: 'recount',
 		from() {
 			if (this.half) {
 				this.to = this.from
@@ -257,12 +353,24 @@ export default {
 			this.recount()
 		},
 	},
+	async created() {
+		try {
+			const [{ leaveTypes }, { people }] = await Promise.all([ocsGet('leave-types'), ocsGet('requests/on-behalf')])
+			this.types = leaveTypes
+			this.people = people
+		} catch (error) {
+			this.loadError = refusal(error) ?? 'No se pudieron leer los tipos de permiso. Recarga la página.'
+		}
+	},
 	methods: {
-		/** A day picked in the calendar starts a new range, or ends the one started; a half day is that one day. */
+		/** A day picked in the calendar starts a new range, or ends the one started; a half day is that one day, and a fixed-length or hour-based type takes only its first day. */
 		pick(day) {
 			if (this.half) {
 				this.from = day
 				this.to = day
+			} else if (this.fixed || this.inHours) {
+				this.from = day
+				this.to = ''
 			} else if (this.from === '' || this.to !== '' || day < this.from) {
 				this.from = day
 				this.to = ''
@@ -278,12 +386,13 @@ export default {
 				await this.previewAccumulation(asked)
 				return
 			}
-			if (this.from === '' || this.to === '') {
+			if (this.from === '' || (!this.fixed && !this.inHours && this.to === '') || (this.inHours && this.hours === '')
+				|| (this.chosen?.relationships.length > 0 && this.relationship === '')) {
 				this.count = null
 				return
 			}
 			try {
-				const count = await ocsGet('requests/preview', { from: this.from, to: this.to, leaveType: this.leaveType, ...(this.half ? { half: this.half } : {}) })
+				const count = await ocsGet('requests/preview', this.query())
 				if (asked === this.asked) {
 					this.count = count
 				}
@@ -307,13 +416,25 @@ export default {
 				}
 			}
 		},
+		/** What the preview and the send read: a fixed-length or hour-based type's last day is the app's, and the relationship, the hours, the half day and the RUT go only when they apply. */
+		query() {
+			return {
+				leaveType: this.leaveType,
+				from: this.from,
+				to: this.fixed || this.inHours ? undefined : this.to,
+				hours: this.inHours ? Number(this.hours) : undefined,
+				relationship: this.relationship === '' ? undefined : this.relationship,
+				half: this.half === '' ? undefined : this.half,
+				rut: this.rut ?? undefined,
+			}
+		},
 		async send() {
 			this.sending = true
 			this.sendError = ''
 			try {
 				const { request } = this.leaveType === ACCUMULATION
 					? await ocsPost('requests/accumulation', { comment: this.comment })
-					: await ocsPost('requests', { leaveType: this.leaveType, from: this.from, to: this.to, comment: this.comment, ...(this.half ? { half: this.half } : {}) })
+					: await ocsPost('requests', { ...this.query(), comment: this.comment })
 				this.$emit('sent', request)
 			} catch (error) {
 				this.sendError = refusal(error) ?? 'No se pudo enviar la solicitud. Inténtalo de nuevo.'
@@ -326,9 +447,16 @@ export default {
 </script>
 
 <style scoped>
-.rh-type {
-	max-width: 300px;
+.rh-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--default-grid-baseline) * 3);
 	margin-block-end: calc(var(--default-grid-baseline) * 3);
+}
+
+.rh-type {
+	width: 300px;
+	max-width: 100%;
 }
 
 .rh-picker {

@@ -36,6 +36,18 @@ use OCP\AppFramework\Db\Entity;
  * @method void setKind(string $kind)
  * @method string|null getHalf()
  * @method void setHalf(?string $half)
+ * @method string|null getCancellation()
+ * @method void setCancellation(?string $cancellation)
+ * @method string|null getRelationship()
+ * @method void setRelationship(?string $relationship)
+ * @method string|null getEnteredBy()
+ * @method void setEnteredBy(?string $enteredBy)
+ * @method bool|null getLate()
+ * @method void setLate(bool $late)
+ * @method string|null getDocumentNumber()
+ * @method void setDocumentNumber(?string $documentNumber)
+ * @method string|null getDocumentDate()
+ * @method void setDocumentDate(?string $documentDate)
  */
 class Request extends Entity {
 	protected ?string $uid = null;
@@ -56,11 +68,23 @@ class Request extends Entity {
 	protected ?string $kind = null;
 	/** A Half for a half day; null for whole days. */
 	protected ?string $half = null;
+	/** Where its Cancellation is, a CancellationState; null while nobody asked for one. */
+	protected ?string $cancellation = null;
+	/** A bereavement's Relationship; null for every other Leave type. */
+	protected ?string $relationship = null;
+	/** The HR officer or Jefatura who entered it for the person; null when the person asked. */
+	protected ?string $enteredBy = null;
+	/** «Ingresada después»: its first day had passed when it was asked. */
+	protected ?bool $late = null;
+	/** The outside document a Director's Request is registered with: its number and Y-m-d date; null for any other. */
+	protected ?string $documentNumber = null;
+	protected ?string $documentDate = null;
 
 	public function __construct() {
 		$this->addType('days', 'float');
 		$this->addType('adjustedDays', 'float');
 		$this->addType('folio', 'integer');
+		$this->addType('late', 'boolean');
 	}
 
 	/** @return list<array{rule: string, version: int}> */

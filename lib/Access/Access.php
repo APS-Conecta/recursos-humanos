@@ -6,7 +6,15 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Access;
 
+use OCA\RecursosHumanos\AppInfo\Application;
+use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\PersonMapper;
+use OCA\RecursosHumanos\Db\StandInMapper;
+use OCA\RecursosHumanos\Forbidden;
+use OCA\RecursosHumanos\Refused;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IAppConfig;
+use OCP\IGroup;
 use OCP\IGroupManager;
 use OCP\IUser;
 
@@ -14,9 +22,10 @@ use OCP\IUser;
  * Who a person is to «Recursos Humanos» (recursos-humanos#1, Access). The roles that come from
  * Nextcloud groups are read here, from the cargo groups the suite's Provisionador creates
  * (gestion-aio teams.py): the HR officer, the Director and the Subdirector. Being a Jefatura comes
- * from the person records; Stand-in and the Overview groups come with later tickets, and every
- * page and API check goes through this class. A person's cargos, which «Personal» shows and
- * searches, are read here too.
+ * from the person records, and being a Stand-in today from the Stand-ins HR named. The Overview
+ * groups are the Nextcloud groups an administrator picks (#15), kept in the app's config; their
+ * members read everyone, as HR does, and write nothing. Every page and API check goes through this
+ * class. A person's cargos, which «Personal» shows and searches, are read here too.
  */
 class Access {
 	public const HR_OFFICER_GROUP = 'role-recursos-humanos';
@@ -24,31 +33,119 @@ class Access {
 	public const SUBDIRECTOR_GROUP = 'role-subdirector-jefe-tecnico';
 	/** Every cargo group the Provisionador creates is role-<cargo>. */
 	private const CARGO_GROUP = 'role-';
+	/** The app config key that holds the Overview groups' ids. */
+	private const OVERVIEW_GROUPS = 'overview_groups';
+
+	private const ONLY_ADMIN = 'Solo un administrador de Nextcloud elige los grupos con vista general.';
+	private const NO_GROUP = 'Elige grupos que existan en Nextcloud.';
 
 	public function __construct(
 		private IGroupManager $groups,
+		private IAppConfig $config,
 		private PersonMapper $people,
+		private StandInMapper $standIns,
+		private ITimeFactory $time,
 	) {
 	}
 
-	/** @return array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool} */
+	/** @return array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool, standIn: bool, overview: bool, administrator: bool} */
 	public function rolesOf(string $uid): array {
 		return [
 			'hrOfficer' => $this->writes($uid),
 			'director' => $this->isDirector($uid),
-			'subdirector' => $this->groups->isInGroup($uid, self::SUBDIRECTOR_GROUP),
+			'subdirector' => $this->isSubdirector($uid),
 			'jefatura' => $this->people->isJefatura($uid),
+			'standIn' => $this->standIns->standsInOn($uid, Day::today($this->time)),
+			'overview' => $this->inOverviewGroup($uid),
+			'administrator' => $this->groups->isAdmin($uid),
 		];
+	}
+
+	/**
+	 * «Ajustes › Grupos con vista general»: the Overview groups and every Nextcloud group an
+	 * administrator may pick, each sorted by name.
+	 *
+	 * @return array{groups: list<array{id: string, name: string}>, choices: list<array{id: string, name: string}>}
+	 * @throws Forbidden not an administrator
+	 */
+	public function overviewGroups(string $viewer): array {
+		$this->mustAdminister($viewer);
+		$picked = $this->picked();
+		$choices = array_map(static fn (IGroup $group): array => ['id' => $group->getGID(), 'name' => $group->getDisplayName()], $this->groups->search(''));
+		usort($choices, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']) ?: strcmp($a['id'], $b['id']));
+		return ['groups' => array_values(array_filter($choices, static fn (array $group): bool => in_array($group['id'], $picked, true))), 'choices' => $choices];
+	}
+
+	/**
+	 * An administrator picks the Overview groups, replacing the earlier pick; none leaves HR alone
+	 * reading everyone.
+	 *
+	 * @param list<string> $groups the groups' ids
+	 * @return array{groups: list<array{id: string, name: string}>, choices: list<array{id: string, name: string}>}
+	 * @throws Forbidden not an administrator
+	 * @throws Refused a group Nextcloud does not have
+	 */
+	public function pickOverviewGroups(string $actor, array $groups): array {
+		$this->mustAdminister($actor);
+		$ids = array_values(array_unique($groups));
+		foreach ($ids as $id) {
+			if (!is_string($id) || !$this->groups->groupExists($id)) {
+				throw new Refused(self::NO_GROUP);
+			}
+		}
+		$this->config->setValueArray(Application::APP_ID, self::OVERVIEW_GROUPS, $ids);
+		return $this->overviewGroups($actor);
+	}
+
+	/** Whether $uid is in one of the Overview groups. */
+	private function inOverviewGroup(string $uid): bool {
+		foreach ($this->picked() as $group) {
+			if ($this->groups->isInGroup($uid, $group)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** @return list<string> the Overview groups' ids, as an administrator picked them */
+	private function picked(): array {
+		return array_values(array_filter($this->config->getValueArray(Application::APP_ID, self::OVERVIEW_GROUPS), 'is_string'));
+	}
+
+	/** @throws Forbidden */
+	private function mustAdminister(string $viewer): void {
+		if (!$this->groups->isAdmin($viewer)) {
+			throw new Forbidden(self::ONLY_ADMIN);
+		}
 	}
 
 	public function isDirector(string $uid): bool {
 		return $this->groups->isInGroup($uid, self::DIRECTOR_GROUP);
 	}
 
+	public function isSubdirector(string $uid): bool {
+		return $this->groups->isInGroup($uid, self::SUBDIRECTOR_GROUP);
+	}
+
 	/** @return list<string> the enabled accounts in the Director's cargo group, sorted */
 	public function directors(): array {
+		return $this->enabledIn(self::DIRECTOR_GROUP);
+	}
+
+	/** @return list<string> the enabled accounts in the Subdirector's cargo group, sorted */
+	public function subdirectors(): array {
+		return $this->enabledIn(self::SUBDIRECTOR_GROUP);
+	}
+
+	/** @return list<string> the enabled HR officers, sorted */
+	public function hrOfficers(): array {
+		return $this->enabledIn(self::HR_OFFICER_GROUP);
+	}
+
+	/** @return list<string> the enabled accounts in the group, sorted */
+	private function enabledIn(string $group): array {
 		$uids = [];
-		foreach ($this->groups->get(self::DIRECTOR_GROUP)?->getUsers() ?? [] as $user) {
+		foreach ($this->groups->get($group)?->getUsers() ?? [] as $user) {
 			if ($user->isEnabled()) {
 				$uids[] = $user->getUID();
 			}
@@ -57,9 +154,9 @@ class Access {
 		return $uids;
 	}
 
-	/** Whether $viewer reads every person's record, not only their own: the HR officers. */
+	/** Whether $viewer reads every person's record, not only their own: the HR officers and the Overview groups' members. */
 	public function readsEveryone(string $viewer): bool {
-		return $this->writes($viewer);
+		return $this->writes($viewer) || $this->inOverviewGroup($viewer);
 	}
 
 	/** Whether $viewer writes person records: only HR does. */

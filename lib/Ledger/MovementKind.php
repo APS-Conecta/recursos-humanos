@@ -6,7 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Ledger;
 
-/** What a Movement is (recursos-humanos#1, Schema); later tickets add cancellations and the rest. */
+/** What a Movement is (recursos-humanos#1, Schema); later tickets add corrections and the rest. */
 enum MovementKind: string {
 	/** The year's days of a Leave type. */
 	case Grant = 'grant';
@@ -14,4 +14,8 @@ enum MovementKind: string {
 	case ServiceRise = 'serviceRise';
 	/** A Registered Request's days, taken from one year's Balance. */
 	case Use = 'use';
+	/** A Registered Cancellation's days, given back to the Balance a use took them from. */
+	case Cancellation = 'cancellation';
+	/** A Registered Request's days the Public holiday list changed: given back when a new holiday covers one, taken again when one is removed. */
+	case HolidayReturn = 'holidayReturn';
 }

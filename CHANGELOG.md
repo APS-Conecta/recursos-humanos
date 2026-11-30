@@ -48,17 +48,103 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   «Personal de turno: se cuenta de lunes a viernes», which the Request then cites. API v1: `GET registrations`,
   `POST requests/{id}/registration` and `POST requests/{id}/adjustment`; a Request adds `folio`, `adjustedDays` and
   the person's `shift`, a trail step its `days`, and a Movement the `request` it came from.
-- Half days, 31 December, the 10-day block and Accumulation (#9). An Administrative day is asked whole or as a half
-  day, morning or afternoon, which counts 0,5 and counts no day on a weekend or a Public holiday (Rule version
-  «Medio día»). A Request across 31 December takes each day from its own year: next year's Balance is what its Year
-  close will grant, and registering writes one «Uso» Movement per year. A split Annual leave that leaves no room for
-  a part of at least 10 días hábiles in its year shows a warning, in the form and to the Jefatura, and never refuses
-  (Rule version «Feriado legal: un bloque de al menos 10 días»). «Pedir acumulación del feriado legal» asks to carry
-  this year's unused Annual leave into the next year: once a year, decided and registered like any Request, taking
-  no days; it warns when it would keep more than two periods, so the oldest lapses (Rule version «Feriado legal:
-  acumulación»). Last year's Annual leave that still holds days is the accumulated period: «Mis días» shows it apart,
-  this year's Available adds it, and registering takes this year's Annual leave off it first. The form shows a
-  Saldo / Disponible / Pides / Queda table per year. API v1: `GET requests/accumulation/preview` and
-  `POST requests/accumulation`; `GET requests/preview` and `POST requests` take `half`; the preview adds `warnings`;
-  a Request adds `kind`, `half` and `warnings`; each Available line adds `accumulated`; a Balance adds `period`, and
-  `GET me` and `GET people/{rut}` add `days.periods`, the Balance of every open period.
+- Withdraw and Cancellation. From the Request sidebar, the person withdraws («Desistir») a Request nobody has decided
+  yet: no Movement, Available frees its days, and the decider is notified. Before an approved or Registered
+  Request's first day, the person asks for its Cancellation («Pedir anulación»); the decider confirms it or not in
+  «Por decidir», not confirming with a required reason the person reads, which leaves the Request as it was. HR
+  registers a confirmed Cancellation from «Por registrar»: the Request is cancelled and, when it was Registered, one
+  «Anulación» Movement gives back the days of each «Uso». The decider hears of the Withdraw and of the asked
+  Cancellation; the person of a Cancellation not confirmed and of a registered one. «Mis solicitudes» filters by
+  Todas · En curso · Registradas · Rechazadas, desistidas o anuladas. API v1: `POST requests/{id}/withdrawal`,
+  `POST requests/{id}/cancellation`, `POST requests/{id}/cancellation/confirmation`,
+  `POST requests/{id}/cancellation/non-confirmation` and `POST requests/{id}/cancellation/registration`; a Request
+  adds its `cancellation`; `GET decisions` adds the asked Cancellations and `GET registrations` the confirmed ones;
+  new states `withdrawn` and `cancelled`, five trail step kinds and the Movement kind `cancellation`.
+- The other Legal leave types, each from its Rule version: Training (5 días hábiles a year, off its Balance), unpaid
+  leave «Sin goce de remuneraciones» (90 días corridos a year across the person's unpaid leave in flight or
+  Registered, refused above), and the fixed-length marriage or civil union (5 días hábiles, with a warning that never
+  refuses when it starts within 30 days), bereavement by relationship (10 or 7 días corridos, 7 or 4 días hábiles)
+  and birth (5 días hábiles), whose last day the app finds from the first. Types without a Balance write no Movement
+  on registration. An HR officer, or the person's Jefatura, enters a Request on the person's behalf from «En nombre
+  de»: it is the person's, goes through the same flow, and keeps who entered it, shown in the trail. A Request whose
+  first day has passed is allowed and carries the «Ingresada después» chip. API v1: `GET leave-types` and
+  `GET requests/on-behalf`; `GET requests/preview` and `POST requests` take `relationship` and `rut`, and `to` is
+  optional for a fixed-length type; the preview adds `to` and `warnings`, and a Request adds `relationship`,
+  `enteredBy` and `late`.
+- Local leave types. In «Ajustes › Permisos locales» an HR officer adds the establishment's own permisos: a name,
+  counted in days or hours, in días hábiles or días corridos, its days or hours per year, and whether it allows half
+  days, lapses at Year close and needs approval. The staff under the Estatuto APS get this year's days or hours at once
+  by a grant Movement, and each 1 January after; the type appears in «Mis días» and in «Nueva solicitud», where an
+  hour-based type takes one day and its hours. A type that needs no approval goes straight to «Por registrar».
+  «Cambiar días por año» adds a version with its «vigente desde», today or later, which Normativa lists as an
+  establishment rule; what was already granted and counted keeps its version. API v1: `GET` and
+  `POST local-leave-types` and `POST local-leave-types/{id}/versions`; `GET requests/preview` and `POST requests` take
+  `hours`; a Leave type's id is a Legal leave type's value or a Local one's `local-` id; a Balance, a Request and a
+  Movement add `leaveTypeTitle`, a Balance and a Request their `measure`, and `GET leave-types` each type's
+  `measure` and `needsApproval`.
+- Honorarios notices and Sick leave (#12). A person on honorarios asks for no Leave type but informs an absence
+  («Aviso de ausencia») in «Nueva solicitud»: it keeps no Balance, waits «Informada» in their Jefatura's «Por
+  decidir», who is notified and acknowledges it («Tomar conocimiento»); an Absence notice under the Estatuto APS is
+  refused. From the person sidebar, an HR officer records a Sick leave («Registrar licencia médica») by its dates
+  alone, in días corridos: it is Registered at once and writes no Movement, and over a Registered Annual leave it gives
+  no day back, which its trail says by the new establishment Rule version «Una licencia médica no suspende el feriado
+  legal» that it cites. Everyone but the person and HR reads a Sick leave as «Ausente» with its dates; only HR
+  corrects it. Normativa adds the Rule versions «Aviso de ausencia a honorarios», «Licencia médica» and that
+  establishment rule. API v1: `POST requests/{id}/acknowledgement` and `POST sick-leaves`; `POST requests` takes
+  `absenceNotice`; `GET leave-types` lists it last; `GET decisions` adds the Absence notices to acknowledge; new
+  states `informed` and `acknowledged`, two trail step kinds, and the Leave types `absenceNotice` and `sickLeave`, read
+  as `absent` by anyone but the person and HR.
+- Deciders (#13). From the person sidebar, an HR officer assigns or changes a person's Jefatura («Asignar jefatura»),
+  and their pending Requests go to the new decider at once; and names a Stand-in for a Jefatura and a date range
+  («Nombrar subrogante»), who is notified with the dates. While it runs, the Jefatura's people's Requests reach the
+  Stand-in, who decides «como subrogante de» the Jefatura on the Director's Delegation. An absent Jefatura (a Registered
+  Request covers today, or the account is disabled) passes to the Director, and an absent Director to the Subdirector,
+  marked «(S)»; such a decision cites the new establishment Rule version «Subrogancia de jefaturas y de la Dirección».
+  The Director's own Request waits in «Por registrar», HR is notified, and registering it takes the outside document's
+  number and date. «Por decidir» shows for a Stand-in and the Subdirector. «Personal», the person sidebar and its
+  Jefatura picker show «Decisión externa» for the Director's cargo group. API v1: `POST people/{rut}/jefatura`, `POST
+  people/{rut}/stand-ins` and `POST requests/{id}/outside-registration`, with `documentNumber` and `documentDate`; `GET
+  me` adds the role `standIn`; a person adds `standIns` and `director`, a decider and a trail step add `standsInFor`, a
+  Request adds `outsideDocument`, the capacities `standIn` and `subdirector`, and the person trail kind `jefatura`.
+- «Mi equipo» (#14). A Jefatura, or a Stand-in while their range runs, sees their people (the Stand-in left out) with
+  this year's Saldo and Disponible of Annual leave and Administrative days, their Requests waiting for a decision and
+  their next absences, a Sick leave as «Ausente»; a row opens the person sidebar, read-only, with its Movements. Each
+  card in «Por decidir» lists the people who share its person's Jefatura and are away on overlapping dates: an
+  approved or Registered Request, or an informed or acknowledged Absence notice. The menu's pages are one list in
+  `App.vue`. API v1: `GET team`; `GET people/{rut}` opens a team's records to their Jefatura and an active Stand-in;
+  `GET decisions` adds `away`.
+- Overview groups, a read-only «Personal» and its totals (#15). A Nextcloud administrator picks the Overview groups in
+  «Ajustes › Grupos con vista general»; their members see «Personal» and every person's record and Requests, a Sick
+  leave as «Ausente», and write nothing. «Personal» shows each person's Years of service and this year's Saldo and
+  Disponible, and «Totales»: the days of each Leave type in the current month or year, asked, approved, registered and
+  pending, counted by each Request's dates, filterable by Jefatura, without withdrawn Requests or Sick leave. «Mis
+  días» lists the person's own Movements. API v1: `GET totals`, `GET` and `POST settings/overview-groups`; `GET me`
+  adds the roles `overview` and `administrator`; each `GET people` entry adds `days`.
+- Regional and local Public holidays, the holiday refresh and the holiday Recount (#17). In «Ajustes › Días feriados»
+  HR adds and removes a year's regional and local days and reads «Lista nacional incluida en la aplicación · revisada
+  en línea el …», with a warning while the last refresh failed. The holiday refresh adds the online list's late
+  additions to the national list, one call per run: an hourly job runs it on its first run after install, each
+  1 December and 2 January and weekly in December and January, and `occ recursos_humanos:holidays [--year=]` at once.
+  A change to the list recounts each Request that covers the day, but an ended one, a Sick leave, an hour-based one and
+  one whose days HR adjusted: its days follow the new count, a Registered one that keeps a Balance gets the day back by
+  a «Devolución por nuevo día feriado» Movement (or gives it again when a day is removed), and the person is notified,
+  and HR too when a Movement is written. API v1: `POST holidays` and `POST holidays/{id}/removal`; `GET
+  holidays` adds `refresh`, and each holiday and skipped day adds `scope` and `source`, a holiday `id`; the Movement
+  kind `holidayReturn`.
+- Half days, 31 December, the 10-day block and Accumulation (#9). An Administrative day, or a Local leave type that
+  allows half days, is asked whole or as a half day, morning or afternoon, which counts 0,5 and counts no day on a
+  weekend or a Public holiday (Rule version «Medio día»); the holiday Recount keeps a half day's half. A Request across
+  31 December takes each day from its own year: next year's Balance is what its Year close will grant, and registering
+  writes one «Uso» Movement per year, each in its own year's period. A split Annual leave that leaves no room for a part
+  of at least 10 días hábiles in its year shows a warning, in the form and to the Jefatura, and never refuses (Rule
+  version «Feriado legal: un bloque de al menos 10 días»). «Pedir acumulación del feriado legal» asks to carry this
+  year's unused Annual leave into the next year: once a year, decided and registered like any Request, taking no days
+  (Rule version «Feriado legal: acumulación»). The form shows a Saldo / Disponible / Pides / Queda table per year. API
+  v1: `GET requests/accumulation/preview` and `POST requests/accumulation`; `GET requests/preview` and `POST requests`
+  take `half`; a Request adds `kind`, `half` and `warnings`; a Balance adds `period` and `halves`, and `GET me` and
+  `GET people/{rut}` add `days.periods`, the Balance of every open period.
+
+### Fixed
+
+- «Nueva solicitud»'s calendar takes the chosen Leave type's unit before the first count, so a días corridos type opens
+  a year without a Public holiday list (#10).

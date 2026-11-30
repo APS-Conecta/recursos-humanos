@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\People;
 use APS\Common\Text;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
+use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonLogEntry;
 use OCA\RecursosHumanos\Db\PersonLogMapper;
@@ -43,11 +44,22 @@ use OCP\IUserManager;
  * - **The RUT keys the record** (ADR 0006): checked by its verifier digit and unique in the
  *   establishment, with the legal nombre y apellidos.
  * - **A Regime change is a new dated line**; the earlier ones stay.
- * - **The record keeps its own trail**: who completed it and who changed its Regime, when and why.
- * - **Only HR writes**; everyone reads their own record and HR everyone's (Access).
+ * - **The record keeps its own trail**: who completed it, who changed its Regime, when and why,
+ *   and who assigned its Jefatura; a new Jefatura decides the pending Requests at once (Deciders).
+ * - **A Jefatura's record lists their Stand-ins** with the date ranges HR named (Deciders).
+ * - **«Mi equipo»** (#14): a Jefatura, or a Stand-in while their range runs, reads their team's
+ *   records, each with this year's Balances and Available days, the Requests waiting for a
+ *   decision and the next absences (Deciders, Requests).
+ * - **«Personal»** (#15) lists each record with this year's Balances, Available days and Years
+ *   of service.
+ * - **Only HR writes**; everyone reads their own record, a Jefatura or an active Stand-in their
+ *   team's, and HR and the Overview groups everyone's (Access).
  *
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosDays from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosStaffEntry from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosTeamMember from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTrailStep from ResponseDefinitions
  */
 class People {
@@ -56,6 +68,7 @@ class People {
 	/** The trail's kinds of step. */
 	private const COMPLETED = 'completed';
 	private const REGIME = 'regime';
+	private const JEFATURA = 'jefatura';
 	/** The columns' length. */
 	private const NAME_LENGTH = 200;
 
@@ -95,14 +108,16 @@ class People {
 	}
 
 	/**
-	 * «Personal», by viewer: every account for HR, sorted by name; only their own for anyone else.
+	 * «Personal», by viewer: every account for HR and the Overview groups, sorted by name; only
+	 * their own for anyone else. Each record comes with this year's Balances, Available days and
+	 * Years of service.
 	 *
-	 * @return list<RecursosHumanosPersonItem>
+	 * @return list<RecursosHumanosStaffEntry>
 	 */
 	public function listFor(string $viewer): array {
 		$today = $this->today();
 		if (!$this->access->readsEveryone($viewer)) {
-			return [$this->item($viewer, $this->users->get($viewer), $this->people->byUid($viewer), $this->regimes->of($viewer), $today)];
+			return [$this->entry($viewer, $this->users->get($viewer), $this->people->byUid($viewer), $this->regimes->of($viewer), $today)];
 		}
 
 		$records = [];
@@ -125,10 +140,28 @@ class People {
 
 		$items = [];
 		foreach ($accounts as $uid => $user) {
-			$items[] = $this->item((string)$uid, $user, $records[$uid] ?? null, $lines[$uid] ?? [], $today);
+			$items[] = $this->entry((string)$uid, $user, $records[$uid] ?? null, $lines[$uid] ?? [], $today);
 		}
-		usort($items, static fn (array $a, array $b): int => strcmp(Text::fold($a['name']), Text::fold($b['name'])) ?: strcmp($a['uid'], $b['uid']));
-		return $items;
+		return self::byName($items);
+	}
+
+	/**
+	 * «Mi equipo»: the viewer's team (Deciders), sorted by name, each with this year's Balances
+	 * and Available days, the Requests waiting for a decision and the next absences.
+	 *
+	 * @return list<RecursosHumanosTeamMember>
+	 */
+	public function team(string $viewer): array {
+		$today = $this->today();
+		$members = [];
+		foreach ($this->deciders->team($viewer) as $person) {
+			$uid = $person->getUid();
+			$lines = $this->regimes->of($uid);
+			$members[] = $this->item($uid, $this->users->get($uid), $person, $lines, $today)
+				+ ['days' => $this->days($person, $lines, $this->ledger->of($uid), $today)]
+				+ $this->requests->ofTeamMember($viewer, $uid);
+		}
+		return self::byName($members);
 	}
 
 	/**
@@ -249,6 +282,47 @@ class People {
 	}
 
 	/**
+	 * «Asignar jefatura»: HR assigns or changes the person's Jefatura, or leaves them without one;
+	 * their pending Requests go to the new decider.
+	 *
+	 * @return RecursosHumanosPerson
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no such RUT
+	 * @throws Refused the Jefatura is the person or no account
+	 */
+	public function assignJefatura(string $actor, string $rut, string $jefatura): array {
+		$this->mustWrite($actor);
+		$person = $this->visible($actor, $rut);
+		$person->setJefatura($this->jefatura($person->getUid(), $jefatura));
+		$entry = new PersonLogEntry();
+		$entry->setUid($person->getUid());
+		$entry->setKind(self::JEFATURA);
+		$entry->setActor($actor);
+		$entry->setAt($this->time->getTime());
+		$entry->setDetail(json_encode(['jefatura' => $person->getJefatura()], JSON_THROW_ON_ERROR));
+		$this->atomic(function () use ($person, $entry): void {
+			$this->people->update($person);
+			$this->log->insert($entry);
+		}, $this->db);
+		return $this->view($person);
+	}
+
+	/**
+	 * «Nombrar subrogante»: HR names who decides in place of the Jefatura of $rut for a date range.
+	 *
+	 * @return RecursosHumanosPerson the Jefatura's record, with its Stand-ins
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no such RUT
+	 * @throws Refused see Deciders::name
+	 */
+	public function nameStandIn(string $actor, string $rut, string $standIn, string $from, string $to): array {
+		$this->mustWrite($actor);
+		$jefatura = $this->visible($actor, $rut);
+		$this->deciders->name($actor, $jefatura, $standIn, $from, $to);
+		return $this->view($jefatura);
+	}
+
+	/**
 	 * «Completar ficha» for a mid-year joiner: HR sets this year's Administrative days.
 	 *
 	 * @return RecursosHumanosPerson
@@ -276,7 +350,7 @@ class People {
 		} catch (Refused) {
 			$person = null;
 		}
-		if ($person === null || ($person->getUid() !== $viewer && !$this->access->readsEveryone($viewer))) {
+		if ($person === null || ($person->getUid() !== $viewer && !$this->access->readsEveryone($viewer) && !$this->deciders->inTeam($viewer, $person))) {
 			throw new DoesNotExistException(self::NO_PERSON);
 		}
 		return $person;
@@ -294,10 +368,32 @@ class People {
 			'shift' => (bool)$person->getShift(),
 			'regimes' => array_map(static fn (RegimeLine $line): array => ['regime' => $line->getRegime(), 'from' => $line->getStartsOn()], $lines),
 			'trail' => array_map(fn (PersonLogEntry $entry): array => $this->trailStep($entry), $this->log->of($uid)),
-			'days' => $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($uid), $today),
+			'days' => $this->days($person, $lines, $movements, $today),
 			'decider' => $this->deciders->view($this->deciders->of($person)),
+			'standIns' => $this->deciders->standInsOf($uid),
 			'movements' => array_map($this->ledger->view(...), $movements),
 		];
+	}
+
+	/**
+	 * This year's Balances and Available days, as «Mis días» shows them.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 * @param list<Movement> $movements
+	 * @return RecursosHumanosDays
+	 */
+	private function days(Person $person, array $lines, array $movements, string $today): array {
+		return $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($person->getUid()), $today);
+	}
+
+	/**
+	 * @template T of array{uid: string, name: string}
+	 * @param list<T> $items
+	 * @return list<T> sorted by name, then uid
+	 */
+	private static function byName(array $items): array {
+		usort($items, static fn (array $a, array $b): int => strcmp(Text::fold($a['name']), Text::fold($b['name'])) ?: strcmp($a['uid'], $b['uid']));
+		return $items;
 	}
 
 	/**
@@ -316,7 +412,17 @@ class People {
 			'surnames' => $person?->getSurnames(),
 			'regime' => Regime::inForce($lines, $today)?->value,
 			'jefatura' => $jefatura === null ? null : $this->accounts->view($jefatura),
+			'director' => $this->access->isDirector($uid),
 		];
+	}
+
+	/**
+	 * @param list<RegimeLine> $lines oldest first
+	 * @return RecursosHumanosStaffEntry
+	 */
+	private function entry(string $uid, ?IUser $user, ?Person $person, array $lines, string $today): array {
+		return $this->item($uid, $user, $person, $lines, $today)
+			+ ['days' => $person === null ? null : $this->days($person, $lines, $this->ledger->of($uid), $today)];
 	}
 
 	/** @return RecursosHumanosTrailStep */
@@ -329,6 +435,7 @@ class People {
 			'regime' => $detail['regime'] ?? null,
 			'from' => $detail['from'] ?? null,
 			'reason' => $entry->getNote(),
+			'jefatura' => isset($detail['jefatura']) ? $this->accounts->view($detail['jefatura']) : null,
 		];
 	}
 

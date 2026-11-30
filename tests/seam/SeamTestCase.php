@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -18,6 +20,8 @@ use RuntimeException;
 abstract class SeamTestCase extends TestCase {
 	private const BASE = 'http://localhost/ocs/v2.php';
 	private const OCC = '/var/www/html/occ';
+	protected const APP = '/apps/recursos_humanos/api/v1';
+	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	/** @var array<string, string> each account this class made, with its password */
 	private static array $people = [];
@@ -55,6 +59,19 @@ abstract class SeamTestCase extends TestCase {
 			'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $change);
 	}
 
+	/**
+	 * The HR officer completes the account's record, with these fields changed.
+	 *
+	 * @param array<string, mixed> $change
+	 * @return string its RUT
+	 */
+	protected static function completes(string $officer, string $uid, array $change = []): string {
+		$record = self::record($uid, $change);
+		$answer = self::ocs($officer, 'POST', '/apps/recursos_humanos/api/v1/people', $record);
+		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		return $record['rut'];
+	}
+
 	/** A RUT no other run has used, in its canonical form 12345678-5. */
 	protected static function rut(): string {
 		$body = (string)random_int(10_000_000, 29_999_999);
@@ -71,18 +88,35 @@ abstract class SeamTestCase extends TestCase {
 		return self::occWithEnv([], ...$args);
 	}
 
+	/**
+	 * occ as the web server's user, whatever its exit code.
+	 *
+	 * @return array{int, string} its exit code and its output
+	 */
+	protected static function occExit(string ...$args): array {
+		return self::occRun([], ...$args);
+	}
+
 	/** @param array<string, string> $env extra environment for occ */
 	private static function occWithEnv(array $env, string ...$args): string {
+		[$code, $out] = self::occRun($env, ...$args);
+		if ($code !== 0) {
+			throw new RuntimeException('occ ' . implode(' ', $args) . " exited $code: $out");
+		}
+		return $out;
+	}
+
+	/**
+	 * @param array<string, string> $env extra environment for occ
+	 * @return array{int, string} occ's exit code and its output
+	 */
+	private static function occRun(array $env, string ...$args): array {
 		$process = proc_open(['php', self::OCC, '--no-interaction', ...$args], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env + getenv());
 		if ($process === false) {
 			throw new RuntimeException('occ did not start');
 		}
 		$out = (string)stream_get_contents($pipes[1]) . (string)stream_get_contents($pipes[2]);
-		$code = proc_close($process);
-		if ($code !== 0) {
-			throw new RuntimeException('occ ' . implode(' ', $args) . " exited $code: $out");
-		}
-		return $out;
+		return [proc_close($process), $out];
 	}
 
 	/**
@@ -117,5 +151,144 @@ abstract class SeamTestCase extends TestCase {
 			'status' => (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE),
 			'data' => is_array($json) ? ($json['ocs']['data'] ?? null) : null,
 		];
+	}
+
+	/** @return array{status: int, data: mixed} */
+	protected static function asks(string $person, string $leaveType, string $from, string $to): array {
+		return self::sends($person, ['leaveType' => $leaveType, 'from' => $from, 'to' => $to]);
+	}
+
+	/**
+	 * «Nueva solicitud»'s live count for these fields, as the person or whoever enters it for them.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function previews(string $person, array $asked): array {
+		return self::ocs($person, 'GET', self::APP . '/requests/preview?' . http_build_query($asked));
+	}
+
+	/**
+	 * «Enviar solicitud» with these fields, as the person or whoever enters it for them.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function sends(string $person, array $asked): array {
+		return self::ocs($person, 'POST', self::APP . '/requests', $asked);
+	}
+
+	/** A Request the person asks and $jefatura, their Jefatura, approves; its id. */
+	protected static function approved(string $jefatura, string $person, string $leaveType, string $from, string $to): int {
+		$id = self::asks($person, $leaveType, $from, $to)['data']['request']['id'];
+		self::assertSame(201, self::ocs($jefatura, 'POST', self::APP . "/requests/$id/approval")['status']);
+		return $id;
+	}
+
+	/**
+	 * «Registrar licencia médica» with these fields, as $viewer.
+	 *
+	 * @param array<string, mixed> $recorded
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function recordsSickLeave(string $viewer, array $recorded): array {
+		return self::ocs($viewer, 'POST', self::APP . '/sick-leaves', $recorded);
+	}
+
+	/**
+	 * «Nombrar subrogante» for the Jefatura of $rut, as $viewer.
+	 *
+	 * @param array<string, mixed> $named
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function names(string $viewer, string $rut, array $named): array {
+		return self::ocs($viewer, 'POST', self::APP . "/people/$rut/stand-ins", $named);
+	}
+
+	/**
+	 * @param array<string, mixed> $request
+	 * @return list<array<string, mixed>> its trail, each step without its time and the actor as a uid
+	 */
+	protected static function trail(array $request): array {
+		return array_map(static fn (array $step): array => [
+			'kind' => $step['kind'],
+			'actor' => $step['actor']['uid'],
+			'capacity' => $step['capacity'],
+			'delegation' => $step['delegation'] === null ? null : array_intersect_key($step['delegation'], ['number' => 0, 'date' => 0]),
+			'note' => $step['note'],
+		], $request['trail']);
+	}
+
+	/** @return list<int> the ids in the viewer's «Por decidir» */
+	protected static function toDecide(string $viewer): array {
+		return array_column(self::ocs($viewer, 'GET', self::APP . '/decisions')['data']['requests'], 'id');
+	}
+
+	/** @return array{string, list<string>, ?string} who decides the person's Requests, as «Mis días» reads it: the capacity, the accounts and whom they stand in for */
+	protected static function decider(string $person): array {
+		$decider = self::ocs($person, 'GET', self::APP . '/me')['data']['person']['decider'];
+		return [$decider['capacity'], array_column($decider['accounts'], 'uid'), $decider['standsInFor']['uid'] ?? null];
+	}
+
+	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
+	protected static function notification(string $person, int $request): ?array {
+		return self::notifications($person, $request)[0] ?? null;
+	}
+
+	/** @return list<array<string, mixed>> the person's notifications from this app about the object, a Request unless $type says otherwise, newest first */
+	protected static function notifications(string $person, int $request, string $type = 'request'): array {
+		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
+			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === $type
+				&& $notification['object_id'] === (string)$request));
+	}
+
+	/** The establishment's current year, as the app reads its days. */
+	protected static function thisYear(): int {
+		return (int)substr(self::today(), 0, 4);
+	}
+
+	/** The establishment's today, as the app reads it: a registered absence that covers it makes a decider absent. */
+	protected static function today(): string {
+		return (new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y-m-d');
+	}
+
+	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
+	protected static function march(int $week, int $offset, ?int $year = null): string {
+		return self::weekdayOf('march', $week, $offset, $year);
+	}
+
+	/** A day of $month this year, or of $year: $week counted from its first Monday, $offset days after that week's Monday. */
+	protected static function weekdayOf(string $month, int $week, int $offset, ?int $year = null): string {
+		return (new DateTimeImmutable(sprintf('first monday of %s %d', $month, $year ?? self::thisYear()), new DateTimeZone('UTC')))
+			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
+	}
+
+	/** @return array<string, mixed> this year's Balance of a Leave type, as the person's «Mis días» reads it */
+	protected static function balance(string $person, string $type): array {
+		return array_column(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['days']['balances'], null, 'leaveType')[$type];
+	}
+
+	/** @return list<array<string, mixed>> the person's Movements whose $field is $value, newest first, as «Mis días» reads them */
+	protected static function movements(string $person, string $field, string $value): array {
+		return array_values(array_filter(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['movements'],
+			static fn (array $movement): bool => $movement[$field] === $value));
+	}
+
+	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */
+	protected static function entry(string $viewer, string $person): array {
+		foreach (self::ocs($viewer, 'GET', self::APP . '/people')['data']['people'] as $entry) {
+			if ($entry['uid'] === $person) {
+				return $entry;
+			}
+		}
+		self::fail("$person is not in «Personal»");
+	}
+
+	/**
+	 * @param array{status: int, data: mixed} $answer
+	 * @return array{int, mixed}
+	 */
+	protected static function answer(array $answer): array {
+		return [$answer['status'], $answer['data']];
 	}
 }

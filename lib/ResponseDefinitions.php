@@ -7,7 +7,10 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos;
 
 /**
- * The shapes the OCS API answers with, for openapi.json.
+ * The shapes the OCS API answers with, for openapi.json. A `leaveType` is a Legal leave type's
+ * value, a Local leave type's `local-` id, `absenceNotice` or `sickLeave`; a Request's is
+ * `absent` for a Sick leave read by anyone but its person and HR. A quantity (`days`,
+ * `balance`, `quantity`) is in its Leave type's `measure`, days or hours.
  *
  * @psalm-type RecursosHumanosAccount = array{
  *     uid: string,
@@ -24,6 +27,7 @@ namespace OCA\RecursosHumanos;
  *     surnames: ?string,
  *     regime: 'estatutoAps'|'honorarios'|null,
  *     jefatura: ?RecursosHumanosAccount,
+ *     director: bool,
  * }
  *
  * @psalm-type RecursosHumanosRegimeLine = array{
@@ -32,12 +36,13 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosTrailStep = array{
- *     kind: 'completed'|'regime',
+ *     kind: 'completed'|'regime'|'jefatura',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     regime: 'estatutoAps'|'honorarios'|null,
  *     from: ?string,
  *     reason: ?string,
+ *     jefatura: ?RecursosHumanosAccount,
  * }
  *
  * @psalm-type RecursosHumanosRuleVersion = array{
@@ -52,10 +57,11 @@ namespace OCA\RecursosHumanos;
  *
  * @psalm-type RecursosHumanosMovement = array{
  *     id: int,
- *     leaveType: 'annualLeave'|'administrativeDay'|'training',
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
  *     period: int,
  *     date: string,
- *     kind: 'grant'|'serviceRise'|'use',
+ *     kind: 'grant'|'serviceRise'|'use'|'cancellation',
  *     quantity: float,
  *     actor: ?RecursosHumanosAccount,
  *     reason: string,
@@ -64,9 +70,12 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosBalance = array{
- *     leaveType: 'annualLeave'|'administrativeDay'|'training',
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     measure: 'days'|'hours',
  *     period: int,
  *     unit: 'habiles'|'corridos',
+ *     halves: bool,
  *     balance: float,
  *     granted: float,
  *     available: float,
@@ -83,8 +92,18 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosDecider = array{
- *     capacity: 'delegation'|'director'|'external',
+ *     capacity: 'delegation'|'standIn'|'director'|'subdirector'|'external',
  *     accounts: list<RecursosHumanosAccount>,
+ *     standsInFor: ?RecursosHumanosAccount,
+ * }
+ *
+ * @psalm-type RecursosHumanosStandIn = array{
+ *     id: int,
+ *     standIn: RecursosHumanosAccount,
+ *     from: string,
+ *     to: string,
+ *     setBy: RecursosHumanosAccount,
+ *     setAt: int,
  * }
  *
  * @psalm-type RecursosHumanosPerson = RecursosHumanosPersonItem&array{
@@ -96,17 +115,28 @@ namespace OCA\RecursosHumanos;
  *     days: RecursosHumanosDays,
  *     movements: list<RecursosHumanosMovement>,
  *     decider: RecursosHumanosDecider,
+ *     standIns: list<RecursosHumanosStandIn>,
  * }
  *
  * @psalm-type RecursosHumanosHoliday = array{
  *     date: string,
  *     name: string,
+ *     scope: 'national'|'regional'|'local',
+ *     source: 'shipped'|'online'|'hr',
+ *     id: ?int,
+ * }
+ *
+ * @psalm-type RecursosHumanosHolidayRefresh = array{
+ *     checkedOn: ?string,
+ *     failedOn: ?string,
  * }
  *
  * @psalm-type RecursosHumanosSkippedDay = array{
  *     date: string,
  *     reason: 'weekend'|'holiday',
  *     name: ?string,
+ *     scope: 'national'|'regional'|'local'|null,
+ *     source: 'shipped'|'online'|'hr'|null,
  * }
  *
  * @psalm-type RecursosHumanosYearCount = array{
@@ -126,10 +156,10 @@ namespace OCA\RecursosHumanos;
  *     balance: float,
  *     inFlight: float,
  *     available: float,
- *     accumulated: float,
  * }
  *
  * @psalm-type RecursosHumanosPreview = RecursosHumanosCount&array{
+ *     to: string,
  *     unit: 'habiles'|'corridos',
  *     errors: list<string>,
  *     warnings: list<string>,
@@ -139,8 +169,30 @@ namespace OCA\RecursosHumanos;
  * @psalm-type RecursosHumanosAccumulationPreview = array{
  *     year: int,
  *     days: float,
+ *     unit: 'habiles'|'corridos',
  *     errors: list<string>,
- *     warnings: list<string>,
+ * }
+ *
+ * @psalm-type RecursosHumanosLeaveType = array{
+ *     id: string,
+ *     title: string,
+ *     balance: bool,
+ *     unit: 'habiles'|'corridos'|null,
+ *     days: ?float,
+ *     relationships: list<array{id: 'child'|'spouse'|'childInGestation'|'parentOrSibling', title: string, unit: 'habiles'|'corridos', days: ?float}>,
+ *     measure: 'days'|'hours',
+ *     needsApproval: bool,
+ * }
+ * @psalm-type RecursosHumanosLocalLeaveType = array{
+ *     id: string,
+ *     name: string,
+ *     measure: 'days'|'hours',
+ *     unit: 'habiles'|'corridos',
+ *     perYear: float,
+ *     halfDays: bool,
+ *     lapses: bool,
+ *     needsApproval: bool,
+ *     versions: list<array{version: int, perYear: float, from: string}>,
  * }
  *
  * @psalm-type RecursosHumanosDelegation = array{
@@ -151,10 +203,11 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosRequestStep = array{
- *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered',
+ *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered'|'withdrawn'|'cancellationAsked'|'cancellationConfirmed'|'cancellationNotConfirmed'|'cancellationRegistered'|'informed'|'acknowledged',
  *     actor: RecursosHumanosAccount,
  *     at: int,
- *     capacity: 'delegation'|'director'|null,
+ *     capacity: 'delegation'|'standIn'|'director'|'subdirector'|null,
+ *     standsInFor: ?RecursosHumanosAccount,
  *     delegation: ?RecursosHumanosDelegation,
  *     note: ?string,
  *     days: ?float,
@@ -164,24 +217,69 @@ namespace OCA\RecursosHumanos;
  *     id: int,
  *     person: array{uid: string, name: string, rut: string, cargos: list<string>, shift: bool},
  *     kind: 'leave'|'accumulation',
- *     leaveType: 'annualLeave'|'administrativeDay'|'training',
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     relationship: 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null,
  *     from: string,
  *     to: string,
  *     unit: 'habiles'|'corridos',
  *     half: 'morning'|'afternoon'|null,
+ *     measure: 'days'|'hours',
  *     days: float,
  *     adjustedDays: ?float,
  *     years: list<RecursosHumanosYearCount>,
  *     counted: list<string>,
  *     skipped: list<RecursosHumanosSkippedDay>,
- *     state: 'pending'|'approved'|'rejected'|'registered',
+ *     state: 'pending'|'approved'|'rejected'|'registered'|'withdrawn'|'cancelled'|'informed'|'acknowledged',
+ *     cancellation: 'asked'|'confirmed'|'notConfirmed'|null,
+ *     outsideDocument: ?array{number: string, date: string},
  *     folio: ?int,
  *     comment: ?string,
+ *     enteredBy: ?RecursosHumanosAccount,
+ *     late: bool,
  *     decider: ?RecursosHumanosDecider,
  *     available: list<RecursosHumanosAvailable>,
  *     warnings: list<string>,
  *     ruleVersions: list<RecursosHumanosRuleVersion>,
  *     trail: list<RecursosHumanosRequestStep>,
+ * }
+ *
+ * @psalm-type RecursosHumanosRequestLine = array{
+ *     id: int,
+ *     person: RecursosHumanosAccount,
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     from: string,
+ *     to: string,
+ *     unit: 'habiles'|'corridos',
+ *     measure: 'days'|'hours',
+ *     days: float,
+ *     state: 'pending'|'approved'|'rejected'|'registered'|'withdrawn'|'cancelled'|'informed'|'acknowledged',
+ * }
+ *
+ * @psalm-type RecursosHumanosTeamMember = RecursosHumanosPersonItem&array{
+ *     days: RecursosHumanosDays,
+ *     pending: list<RecursosHumanosRequestLine>,
+ *     absences: list<RecursosHumanosRequestLine>,
+ * }
+ *
+ * @psalm-type RecursosHumanosStaffEntry = RecursosHumanosPersonItem&array{
+ *     days: ?RecursosHumanosDays,
+ * }
+ *
+ * @psalm-type RecursosHumanosTotal = array{
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     measure: 'days'|'hours',
+ *     asked: float,
+ *     approved: float,
+ *     registered: float,
+ *     pending: float,
+ * }
+ *
+ * @psalm-type RecursosHumanosGroup = array{
+ *     id: string,
+ *     name: string,
  * }
  */
 class ResponseDefinitions {

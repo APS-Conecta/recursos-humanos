@@ -48,6 +48,15 @@ class StringsTest extends TestCase {
 		}
 	}
 
+	public function testNoVendorNameReachesWhatAPersonReads(): void {
+		foreach ($this->sources() as $path => $file) {
+			// The holiday refresh's address is the one place the online list is named (recursos-humanos#1, Style).
+			if ($path !== 'lib/WorkingDays/PublicHolidays.php') {
+				self::assertStringNotContainsStringIgnoringCase('boostr', (string)file_get_contents($file), "$path names the online holiday list's vendor: say «revisada en línea»");
+			}
+		}
+	}
+
 	public function testThePersonIsAddressedAsTu(): void {
 		foreach ($this->sources() as $path => $file) {
 			preg_match_all(self::USTED, (string)file_get_contents($file), $found);

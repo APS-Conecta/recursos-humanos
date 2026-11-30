@@ -18,13 +18,13 @@
 				Saldo: la suma de tus movimientos; cambia solo cuando Recursos Humanos registra. Disponible: el saldo menos tus solicitudes en curso (pendientes o aprobadas sin registrar).
 			</p>
 			<NcNoteCard v-if="honorarios" type="info">
-				Estás a honorarios: sin feriado legal ni días administrativos.
+				Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura en «Nueva solicitud».
 			</NcNoteCard>
 			<div v-else class="rh-cards">
 				<section v-for="balance in days.balances" :key="balance.leaveType" class="rh-card">
 					<h4 class="rh-card__head">
-						<NcIconSvgWrapper :path="LEAVE_TYPES[balance.leaveType].icon" />
-						{{ LEAVE_TYPES[balance.leaveType].name }}
+						<NcIconSvgWrapper :path="typeIcon(balance.leaveType)" />
+						{{ balance.leaveTypeTitle }}
 					</h4>
 					<p v-if="balance.leaveType === 'annualLeave' && days.annualLeaveFrom">
 						Tendrás feriado legal desde el <strong>{{ longDay(days.annualLeaveFrom) }}</strong>, al cumplir más de un año de servicio.
@@ -52,15 +52,11 @@
 							</div>
 						</div>
 						<p class="rh-hint">
-							{{ daysWord(balance.granted, balance.unit) }}
+							{{ quantityWord(balance.granted, balance.unit, balance.measure) }}
 						</p>
 						<div class="rh-meter" aria-hidden="true">
 							<span :style="{ width: `${share(balance)}%` }" />
 						</div>
-						<p v-if="balance.leaveType === 'annualLeave' && accumulated">
-							Acumulado de {{ accumulated.period }}: <strong class="rh-number">{{ number(accumulated.balance) }}</strong> {{ daysWord(accumulated.balance, accumulated.unit) }},
-							disponible <strong class="rh-number">{{ number(accumulated.available) }}</strong>. Se usa antes que el de {{ days.year }}.
-						</p>
 					</template>
 				</section>
 			</div>
@@ -79,6 +75,17 @@
 			<p v-if="!honorarios" class="rh-hint rh-decider">
 				{{ deciderText(person.decider) }}
 			</p>
+			<p v-for="named in person.standIns" :key="named.id" class="rh-hint">
+				Te subroga {{ named.standIn.name }} ({{ rangeText(named) }}): en esas fechas, las solicitudes de tu equipo llegan a su «Por decidir».
+			</p>
+			<h3>Movimientos</h3>
+			<p class="rh-hint">
+				Cada cambio de tus días, con su fecha, su cantidad, quién lo hizo y por qué: tus saldos son su suma.
+			</p>
+			<MovementList v-if="person.movements.length > 0" class="rh-movements" :movements="person.movements" />
+			<p v-else class="rh-hint">
+				Sin movimientos{{ honorarios ? ': a honorarios no hay saldos.' : '.' }}
+			</p>
 		</template>
 	</div>
 </template>
@@ -90,21 +97,22 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet } from './api.js'
-import { daysWord, longDay, number } from './days.js'
+import { longDay, number, quantityWord } from './days.js'
 import { mdiCalendarAccountOutline, mdiHistory } from './icons.js'
-import { LEAVE_TYPES, serviceText } from './ledger.js'
+import { serviceText, typeIcon } from './ledger.js'
+import MovementList from './MovementList.vue'
 import { REGIMES } from './people.js'
-import { deciderText } from './requests.js'
+import { deciderText, rangeText } from './requests.js'
 
 /**
- * «Mis días» (recursos-humanos#5, #6, #9): this year's Balance and Available days of each Leave
- * type, the accumulated Annual leave apart, the person's Years of service, the day their Annual leave rises, and who decides their Requests;
- * empty until HR completes the record.
+ * «Mis días» (recursos-humanos#5, #6): this year's Balance and Available days of each Leave type,
+ * the person's Years of service, the day their Annual leave rises, who decides their Requests and
+ * their own Movements (#15, story 23); empty until HR completes the record.
  */
 export default {
 	name: 'MyDaysPage',
-	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
-	setup: () => ({ LEAVE_TYPES, REGIMES, daysWord, deciderText, longDay, mdiCalendarAccountOutline, mdiHistory, number, serviceText }),
+	components: { MovementList, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
+	setup: () => ({ REGIMES, deciderText, longDay, rangeText, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
 	data: () => ({
 		state: 'loading',
 		/** The caller's record, null until HR completes it. */
@@ -113,10 +121,6 @@ export default {
 	computed: {
 		days() {
 			return this.person.days
-		},
-		/** The accumulated period: last year's Annual leave while it holds days, shown apart (story 3). */
-		accumulated() {
-			return this.days.periods.find((balance) => balance.leaveType === 'annualLeave' && balance.period === this.days.year - 1) ?? null
 		},
 		honorarios() {
 			return this.person.regime === 'honorarios'
@@ -228,5 +232,9 @@ export default {
 .rh-decider {
 	max-width: 720px;
 	margin-block-start: calc(var(--default-grid-baseline) * 3);
+}
+
+.rh-movements {
+	max-width: 720px;
 }
 </style>

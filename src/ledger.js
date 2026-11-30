@@ -1,19 +1,30 @@
 // How the screens write Leave types, Balances and Movements (CONTEXT.md, the mockup).
 
-import { mdiBeach, mdiBriefcaseOutline, mdiSchoolOutline } from './icons.js'
+import { mdiBabyCarriage, mdiBeach, mdiBriefcaseOutline, mdiCalendarAccountOutline, mdiCashRemove, mdiFlowerOutline, mdiRing, mdiSchoolOutline } from './icons.js'
 
-/** The Leave types with a Balance, by their API value. */
-export const LEAVE_TYPES = {
-	annualLeave: { name: 'Feriado legal', icon: mdiBeach },
-	administrativeDay: { name: 'Días administrativos', icon: mdiBriefcaseOutline },
-	training: { name: 'Capacitación', icon: mdiSchoolOutline },
+/** Each Legal leave type's icon, by its API value, in the order the app lists them. */
+const ICONS = {
+	annualLeave: mdiBeach,
+	administrativeDay: mdiBriefcaseOutline,
+	training: mdiSchoolOutline,
+	unpaidLeave: mdiCashRemove,
+	marriage: mdiRing,
+	bereavement: mdiFlowerOutline,
+	birth: mdiBabyCarriage,
 }
+
+/** A Leave type's icon: a Legal one's own, a calendar for every Local one. */
+export const typeIcon = (leaveType) => ICONS[leaveType] ?? mdiCalendarAccountOutline
+
+/** Where a Leave type comes in a list: the Legal ones in the app's order, then the Local ones. */
+export const typeRank = (leaveType) => (leaveType in ICONS ? Object.keys(ICONS).indexOf(leaveType) : Object.keys(ICONS).length)
 
 /** What each kind of Movement is called. */
 export const MOVEMENT_KINDS = {
 	grant: 'Concesión anual',
 	serviceRise: 'Concesión por años de servicio',
 	use: 'Uso',
+	cancellation: 'Anulación',
 }
 
 /** Who wrote a Movement: its account, or the app on its own. */

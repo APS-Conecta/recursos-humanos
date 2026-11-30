@@ -12,10 +12,37 @@ otras aplicaciones se conecten. La interfaz está en español; todo lo demás, e
 
 **Estado:** en construcción. Recursos Humanos completa las fichas en «Personal»; con la ficha completa, «Mis días»
 muestra los saldos del año (feriado legal, días administrativos y capacitación), cada uno la suma de sus movimientos.
-«Nueva solicitud» cuenta los días hábiles con los días feriados nacionales, también medios días administrativos y
-solicitudes que cruzan el 31 de diciembre, avisa cuando el feriado legal queda sin un bloque de 10 días, pide la
-acumulación del feriado legal y envía la solicitud a quien la decide; Recursos Humanos registra las aprobadas en «Por
-registrar», y solo entonces cambia el saldo.
+«Nueva solicitud» cuenta los días hábiles con los días feriados nacionales, regionales y locales, también medios días
+de los permisos que los admiten (`Requests::half`) y solicitudes que cruzan el 31 de diciembre, avisa cuando el feriado
+legal queda sin un bloque de 10 días (`Requests::blockWarnings`), pide la acumulación del feriado legal
+(`Requests::askAccumulation`) y envía la solicitud a quien la decide;
+Recursos Humanos registra las aprobadas en «Por registrar», y solo entonces cambia el saldo. Antes de la decisión, la
+persona puede desistir de su solicitud (`Requests::withdraw`); antes de su primer día, pedir la anulación de una
+aprobada (`Requests::askCancellation`), que confirma quien la decide y registra Recursos Humanos
+(`Requests::registerCancellation`), devolviendo los días con un movimiento de anulación si ya estaba registrada.
+También se piden capacitación, sin goce de remuneraciones (hasta 90 días corridos en el año), matrimonio o unión
+civil, fallecimiento según el parentesco y nacimiento (`Requests::ask`); en los de días fijos, la app calcula el último
+día. Recursos Humanos, o la jefatura directa de la persona, ingresa la solicitud en su nombre, y la que empieza en días
+ya pasados queda «Ingresada después». Recursos Humanos asigna la jefatura directa (`People::assignJefatura`) y nombra
+quien la subroga por un rango de fechas (`People::nameStandIn`); una jefatura ausente pasa al Director/a, y un
+Director/a ausente al Subdirector/a «(S)» (`Deciders::of`). Las solicitudes del Director/a se deciden fuera de la app,
+y Recursos Humanos las registra con el número y la fecha del documento externo (`Requests::registerOutside`).
+En «Mi equipo», la jefatura, o quien la subroga mientras corre su rango, ve a sus personas con el saldo y el disponible
+del año, sus solicitudes por decidir y sus próximas ausencias (`People::team`), y abre la ficha de cada una con sus
+movimientos (`People::one`); en «Por decidir», cada solicitud lista a quienes del equipo están ausentes en esas fechas
+(`Requests::toDecide`), con la licencia médica como «Ausente».
+Un administrador de Nextcloud elige los grupos con vista general en «Ajustes» (`Access::pickOverviewGroups`); sus
+integrantes leen, como Recursos Humanos, las fichas y las solicitudes de todas las personas sin cambiar nada
+(`Access::readsEveryone`). «Personal» muestra los años de servicio, el saldo y el disponible del año de cada persona
+(`People::listFor`) y los totales de días por tipo de permiso del mes o del año, por jefatura (`Requests::totals`).
+«Mis días» lista los movimientos de la persona (`People::mine`).
+Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
+(`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
+anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por
+`occ recursos_humanos:holidays`). Cada cambio recalcula de inmediato las solicitudes que cubren el día
+(`Requests::recount`), salvo las licencias médicas, las de horas, las de días ajustados por Recursos Humanos y las ya
+terminadas (`Requests::recounts`). Si una de ellas ya estaba registrada y su tipo de permiso lleva saldo, el día vuelve
+al saldo con un movimiento, o se descuenta de nuevo cuando se quita un día feriado.
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

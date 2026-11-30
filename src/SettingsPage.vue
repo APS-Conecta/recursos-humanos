@@ -1,10 +1,11 @@
 <template>
 	<div class="rh-page">
 		<h2>Ajustes</h2>
-		<section>
+		<OverviewGroupsSection v-if="roles.administrator" />
+		<section v-if="roles.hrOfficer">
 			<h3>Normativa</h3>
 			<p class="rh-hint">
-				Las reglas con que la app cuenta los días, con su versión, desde cuándo rigen y su base. Solo lectura: las versiones nuevas llegan con las actualizaciones de la aplicación.
+				Las reglas con que la app cuenta los días, con su versión, desde cuándo rigen y su base. Las de la ley llegan solo con las actualizaciones de la aplicación; las de cada permiso local, con los cambios de «Permisos locales».
 			</p>
 			<NcLoadingIcon v-if="state === 'loading'" />
 			<NcNoteCard v-else-if="state === 'failed'" type="error">
@@ -27,7 +28,161 @@
 				</li>
 			</ul>
 		</section>
-		<section>
+		<section v-if="roles.hrOfficer">
+			<h3>Permisos locales</h3>
+			<p class="rh-hint">
+				Los permisos propios del establecimiento. Al agregar uno, el personal del Estatuto APS recibe de inmediato sus días u horas del año. Cambiar los días por año crea una versión con su fecha de vigencia: lo ya concedido y contado no cambia.
+			</p>
+			<NcLoadingIcon v-if="localState === 'loading'" />
+			<NcNoteCard v-else-if="localState === 'failed'" type="error">
+				No se pudieron cargar los permisos locales. Recarga la página.
+			</NcNoteCard>
+			<template v-else>
+				<ul class="rh-rules">
+					<li v-for="type in localTypes" :key="type.id" class="rh-rule">
+						<NcIconSvgWrapper :path="mdiCalendarAccountOutline" />
+						<div>
+							<div class="rh-rule__title">
+								<strong>{{ type.name }}</strong>
+								<NcChip v-if="!type.needsApproval" text="Sin aprobación" no-close />
+							</div>
+							<div>{{ localTerms(type) }}</div>
+							<div class="rh-hint">
+								{{ versionsText(type) }}
+							</div>
+							<form v-if="changing === type.id" class="rh-delegation" @submit.prevent="change(type)">
+								<NcTextField v-model="perYear"
+									:label="type.measure === 'hours' ? 'Horas por año' : 'Días por año'"
+									type="number"
+									min="0.5"
+									step="0.5" />
+								<NcDateTimePickerNative id="rh-local-from"
+									label="Vigente desde"
+									type="date"
+									:model-value="asDate(from)"
+									@update:model-value="from = asDay($event)" />
+								<p v-if="changeError" class="rh-error">
+									{{ changeError }}
+								</p>
+								<div class="rh-actions">
+									<NcButton variant="tertiary" @click="changing = null">
+										Cancelar
+									</NcButton>
+									<NcButton variant="primary" type="submit" :disabled="saving">
+										Guardar versión
+									</NcButton>
+								</div>
+							</form>
+							<NcButton v-else variant="tertiary" @click="startChange(type)">
+								Cambiar días por año
+							</NcButton>
+						</div>
+					</li>
+				</ul>
+				<form class="rh-delegation" @submit.prevent="add">
+					<NcTextField v-model="draft.name" label="Nombre" />
+					<NcSelect v-model="draft.measure"
+						input-label="Se cuenta en"
+						:options="[{ id: 'days', label: 'Días' }, { id: 'hours', label: 'Horas' }]"
+						:reduce="(option) => option.id"
+						:clearable="false" />
+					<NcSelect v-model="draft.unit"
+						input-label="Días que toma"
+						:options="[{ id: 'habiles', label: 'Días hábiles' }, { id: 'corridos', label: 'Días corridos' }]"
+						:reduce="(option) => option.id"
+						:clearable="false" />
+					<NcTextField v-model="draft.perYear"
+						:label="draft.measure === 'hours' ? 'Horas por año' : 'Días por año'"
+						type="number"
+						min="0.5"
+						step="0.5" />
+					<NcCheckboxRadioSwitch v-model="draft.halfDays" type="switch" :disabled="draft.measure === 'hours'">
+						Se puede tomar por medios días
+					</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="draft.lapses" type="switch">
+						Lo no usado caduca al cierre del año
+					</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="draft.needsApproval" type="switch">
+						Requiere aprobación de la jefatura
+					</NcCheckboxRadioSwitch>
+					<p v-if="addError" class="rh-error">
+						{{ addError }}
+					</p>
+					<div>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Agregar permiso local
+						</NcButton>
+					</div>
+				</form>
+			</template>
+		</section>
+		<section v-if="roles.hrOfficer">
+			<h3>Días feriados</h3>
+			<p class="rh-hint">
+				Los días feriados nacionales, regionales y locales, que nunca son días hábiles. Al agregar o quitar uno, la app recalcula de inmediato las solicitudes que lo cubren: si ya estaban registradas, el día vuelve al saldo con un movimiento, y la persona y Recursos Humanos reciben un aviso.
+			</p>
+			<NcSelect v-model="holidayYear"
+				class="rh-holidays__year"
+				input-label="Año"
+				:options="holidayYears"
+				:clearable="false"
+				@update:model-value="loadHolidays" />
+			<NcLoadingIcon v-if="holidayState === 'loading'" />
+			<NcNoteCard v-else-if="holidayState === 'missing'" type="info">
+				Todavía no está la lista de días feriados de {{ holidayYear }}: llega con una actualización de la aplicación o con la revisión en línea.
+			</NcNoteCard>
+			<NcNoteCard v-else-if="holidayState === 'failed'" type="error">
+				No se pudieron cargar los días feriados. Recarga la página.
+			</NcNoteCard>
+			<template v-else>
+				<p class="rh-hint">
+					Lista nacional incluida en la aplicación · {{ refresh.checkedOn ? `revisada en línea el ${longDay(refresh.checkedOn)}` : 'aún sin revisar en línea' }}
+				</p>
+				<NcNoteCard v-if="refresh.failedOn" type="warning">
+					La revisión en línea del {{ longDay(refresh.failedOn) }} falló: la app sigue con la lista anterior y vuelve a intentarlo en su próxima revisión.
+				</NcNoteCard>
+				<ul class="rh-rules">
+					<li v-for="holiday in holidays" :key="holiday.date" class="rh-rule">
+						<NcIconSvgWrapper :path="mdiBeach" />
+						<div>
+							<div class="rh-rule__title">
+								<strong>{{ longDay(holiday.date) }}</strong>
+								<span>{{ holiday.name }}</span>
+								<NcChip v-if="holiday.scope !== 'national'" :text="holiday.scope === 'regional' ? 'Regional' : 'Local'" no-close />
+							</div>
+							<NcButton v-if="holiday.source === 'hr'" variant="tertiary" :disabled="saving" @click="removeHoliday(holiday)">
+								Quitar
+							</NcButton>
+						</div>
+					</li>
+				</ul>
+				<form class="rh-delegation" @submit.prevent="addHoliday">
+					<NcDateTimePickerNative id="rh-holiday-date"
+						label="Día"
+						type="date"
+						:model-value="asDate(holidayDraft.date)"
+						@update:model-value="holidayDraft.date = asDay($event)" />
+					<NcTextField v-model="holidayDraft.name" label="Nombre" />
+					<NcSelect v-model="holidayDraft.scope"
+						input-label="Alcance"
+						:options="[{ id: 'regional', label: 'Regional' }, { id: 'local', label: 'Local' }]"
+						:reduce="(option) => option.id"
+						:clearable="false" />
+					<p v-if="holidayError" class="rh-error">
+						{{ holidayError }}
+					</p>
+					<p v-if="recounted !== null" class="rh-hint">
+						{{ recounted === 1 ? 'Se recalculó 1 solicitud.' : `Se recalcularon ${recounted} solicitudes.` }}
+					</p>
+					<div>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Agregar día feriado
+						</NcButton>
+					</div>
+				</form>
+			</template>
+		</section>
+		<section v-if="roles.hrOfficer">
 			<h3>Delegación</h3>
 			<p class="rh-hint">
 				El acto del Director/a que permite a las jefaturas directas decidir las solicitudes en su nombre. Aparece en cada aprobación y en el comprobante.
@@ -72,27 +227,46 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { asDate, asDay, longDay } from './days.js'
-import { mdiScaleBalance } from './icons.js'
+import { asDate, asDay, longDay, number, quantityWord } from './days.js'
+import { mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance } from './icons.js'
+import OverviewGroupsSection from './OverviewGroupsSection.vue'
 import { stamp } from './people.js'
 import { delegationText } from './requests.js'
 
+/** A new Local leave type's fields before HR types them. */
+const NEW_TYPE = { name: '', measure: 'days', unit: 'habiles', perYear: '', halfDays: false, lapses: false, needsApproval: true }
+
+/** A new regional or local Public holiday's fields before HR types them. */
+const NEW_HOLIDAY = { date: '', name: '', scope: 'local' }
+
+const THIS_YEAR = new Date().getFullYear()
+
 /**
- * «Ajustes» (recursos-humanos#5, #6): «Normativa», the Rule versions the app applies, read-only;
- * and «Delegación», the Director's act HR records so that the Jefaturas can decide. The other
- * sections arrive with their tickets.
+ * «Ajustes» (recursos-humanos#5, #6, #11, #15, #17): for HR, «Normativa», the Rule versions the app
+ * applies, read-only; «Permisos locales», where HR adds the establishment's own Leave types and
+ * changes their days or hours per year by a dated version; «Días feriados», a year's Public
+ * holidays, where HR adds and removes the regional and local ones and reads when the holiday
+ * refresh last read the online list; and «Delegación», the Director's act HR records so that the
+ * Jefaturas can decide. For a Nextcloud administrator, «Grupos con vista
+ * general». The other sections arrive with their tickets.
  */
 export default {
 	name: 'SettingsPage',
-	components: { NcButton, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextField },
-	setup: () => ({ asDate, asDay, delegationText, longDay, mdiScaleBalance, stamp }),
+	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, OverviewGroupsSection },
+	props: {
+		/** The viewer's roles (GET me): an HR officer sees HR's sections, an administrator «Grupos con vista general». */
+		roles: { type: Object, required: true },
+	},
+	setup: () => ({ asDate, asDay, delegationText, holidayYears: [THIS_YEAR, THIS_YEAR + 1], longDay, mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance, stamp }),
 	data: () => ({
 		state: 'loading',
 		rules: [],
@@ -104,10 +278,34 @@ export default {
 		date: '',
 		error: '',
 		saving: false,
+		localState: 'loading',
+		localTypes: [],
+		/** The new Local leave type's form. */
+		draft: { ...NEW_TYPE },
+		addError: '',
+		/** The id of the Local leave type whose days per year are being changed; null for none. */
+		changing: null,
+		/** The new version's days or hours per year and «vigente desde». */
+		perYear: '',
+		from: '',
+		changeError: '',
+		holidayState: 'loading',
+		holidayYear: THIS_YEAR,
+		holidays: [],
+		/** When the holiday refresh last read the online list, and the day it failed since. */
+		refresh: { checkedOn: null, failedOn: null },
+		holidayDraft: { ...NEW_HOLIDAY },
+		holidayError: '',
+		/** How many Requests the last change to the list recounted; null before one. */
+		recounted: null,
 	}),
 	mounted() {
-		this.loadRules()
-		this.loadDelegation()
+		if (this.roles.hrOfficer) {
+			this.loadRules()
+			this.loadLocalTypes()
+			this.loadHolidays()
+			this.loadDelegation()
+		}
 	},
 	methods: {
 		async loadRules() {
@@ -116,6 +314,93 @@ export default {
 				this.state = 'ready'
 			} catch {
 				this.state = 'failed'
+			}
+		},
+		async loadLocalTypes() {
+			try {
+				this.localTypes = (await ocsGet('local-leave-types')).localLeaveTypes
+				this.localState = 'ready'
+			} catch {
+				this.localState = 'failed'
+			}
+		},
+		/** A Local leave type's terms in a line: «2 días hábiles por año · con medios días · caduca al cierre del año». */
+		localTerms(type) {
+			return [`${number(type.perYear)} ${quantityWord(type.perYear, type.unit, type.measure)} por año`,
+				type.measure === 'hours' && (type.unit === 'habiles' ? 'en días hábiles' : 'en días corridos'),
+				type.halfDays && 'con medios días',
+				type.lapses && 'caduca al cierre del año'].filter(Boolean).join(' · ')
+		},
+		/** Its versions in a line: «versión 1: 2 desde el 29 nov 2026 · versión 2: 4 desde el 1 ene 2027». */
+		versionsText(type) {
+			return type.versions.map((version) => `versión ${version.version}: ${number(version.perYear)} desde el ${longDay(version.from)}`).join(' · ')
+		},
+		async add() {
+			this.saving = true
+			this.addError = ''
+			try {
+				const { localLeaveType } = await ocsPost('local-leave-types', { ...this.draft, perYear: Number(this.draft.perYear) })
+				this.localTypes.push(localLeaveType)
+				this.draft = { ...NEW_TYPE }
+				this.loadRules()
+			} catch (error) {
+				this.addError = refusal(error) ?? 'No se pudo agregar el permiso. Inténtalo de nuevo.'
+			} finally {
+				this.saving = false
+			}
+		},
+		startChange(type) {
+			this.changing = type.id
+			this.perYear = String(type.perYear)
+			this.from = ''
+			this.changeError = ''
+		},
+		async change(type) {
+			this.saving = true
+			this.changeError = ''
+			try {
+				const { localLeaveType } = await ocsPost(`local-leave-types/${type.id}/versions`, { perYear: Number(this.perYear), from: this.from })
+				this.localTypes = this.localTypes.map((known) => (known.id === type.id ? localLeaveType : known))
+				this.changing = null
+				this.loadRules()
+			} catch (error) {
+				this.changeError = refusal(error) ?? 'No se pudo guardar la versión. Inténtalo de nuevo.'
+			} finally {
+				this.saving = false
+			}
+		},
+		async loadHolidays() {
+			this.holidayState = 'loading'
+			try {
+				({ holidays: this.holidays, refresh: this.refresh } = await ocsGet('holidays', { year: this.holidayYear }))
+				this.holidayState = 'ready'
+			} catch (error) {
+				this.holidayState = error?.response?.status === 404 ? 'missing' : 'failed'
+			}
+		},
+		async addHoliday() {
+			this.saving = true
+			this.holidayError = ''
+			try {
+				this.recounted = (await ocsPost('holidays', this.holidayDraft)).recounted
+				this.holidayDraft = { ...NEW_HOLIDAY }
+				await this.loadHolidays()
+			} catch (error) {
+				this.holidayError = refusal(error) ?? 'No se pudo agregar el día feriado. Inténtalo de nuevo.'
+			} finally {
+				this.saving = false
+			}
+		},
+		async removeHoliday(holiday) {
+			this.saving = true
+			this.holidayError = ''
+			try {
+				this.recounted = (await ocsPost(`holidays/${holiday.id}/removal`)).recounted
+				await this.loadHolidays()
+			} catch (error) {
+				this.holidayError = refusal(error) ?? 'No se pudo quitar el día feriado. Inténtalo de nuevo.'
+			} finally {
+				this.saving = false
 			}
 		},
 		async loadDelegation() {
@@ -144,6 +429,10 @@ export default {
 </script>
 
 <style scoped>
+.rh-holidays__year {
+	max-width: 160px;
+}
+
 .rh-rules {
 	max-width: 820px;
 	margin: calc(var(--default-grid-baseline) * 3) 0;
@@ -163,6 +452,11 @@ export default {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	gap: calc(var(--default-grid-baseline) * 2);
+}
+
+.rh-actions {
+	display: flex;
 	gap: calc(var(--default-grid-baseline) * 2);
 }
 

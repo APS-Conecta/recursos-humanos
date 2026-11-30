@@ -10,7 +10,12 @@ use APS\Common\Text;
 use LogicException;
 use OCA\RecursosHumanos\Db\RuleVersion;
 use OCA\RecursosHumanos\Db\RuleVersionMapper;
+use OCA\RecursosHumanos\Ledger\Absence;
+use OCA\RecursosHumanos\Ledger\LeaveType;
+use OCA\RecursosHumanos\Ledger\LegalLeaveType;
+use OCA\RecursosHumanos\Ledger\LocalLeaveType;
 use OCA\RecursosHumanos\ResponseDefinitions;
+use OCP\DB\Exception;
 
 /**
  * RuleBook (recursos-humanos#1, Modules): the law's numbers as dated Rule versions (ADR 0002).
@@ -22,6 +27,8 @@ use OCA\RecursosHumanos\ResponseDefinitions;
  * - **The version in force on a day** is the latest that starts on or before it; a day before a
  *   rule's first version reads that first version, the oldest the app knows.
  * - **Establishment rules** (ADR 0005) are versions too, marked as the establishment's.
+ * - **Local leave types** (recursos-humanos#11) are rules of their own, whose versions an HR
+ *   officer adds (LocalLeaveTypes); load() never touches them.
  *
  * @psalm-import-type RecursosHumanosRuleVersion from ResponseDefinitions
  */
@@ -31,11 +38,19 @@ class RuleBook {
 	public const ADMINISTRATIVE_DAYS = 'administrativeDays';
 	public const ADMINISTRATIVE_DAYS_MID_YEAR = 'administrativeDaysMidYear';
 	public const TRAINING_DAYS = 'trainingDays';
+	public const UNPAID_LEAVE_DAYS = 'unpaidLeaveDays';
+	public const MARRIAGE_DAYS = 'marriageDays';
+	public const BEREAVEMENT_DAYS = 'bereavementDays';
+	public const BIRTH_DAYS = 'birthDays';
 	public const ANNUAL_LEAVE_REJECTION = 'annualLeaveRejection';
 	public const SHIFT_STAFF_COUNT = 'shiftStaffCount';
 	public const ANNUAL_LEAVE_BLOCK = 'annualLeaveBlock';
 	public const ANNUAL_LEAVE_ACCUMULATION = 'annualLeaveAccumulation';
 	public const HALF_DAYS = 'halfDays';
+	public const ABSENCE_NOTICE = 'absenceNotice';
+	public const SICK_LEAVE_DAYS = 'sickLeaveDays';
+	public const SICK_LEAVE_ANNUAL_LEAVE = 'sickLeaveAnnualLeave';
+	public const STAND_IN_CHAIN = 'standInChain';
 
 	private const SEED = __DIR__ . '/../../seeds/rule-versions.json';
 
@@ -108,6 +123,37 @@ class RuleBook {
 			}
 		}
 		return null;
+	}
+
+	/** @return list<LeaveType> every Leave type: the Legal ones, then the Local ones, oldest first */
+	public function leaveTypes(): array {
+		return [...LegalLeaveType::cases(), ...$this->localLeaveTypes()];
+	}
+
+	/** The Leave type of an API value, an Absence's among them; null when the app knows none. */
+	public function leaveType(string $id): ?LeaveType {
+		if (!str_starts_with($id, LocalLeaveType::PREFIX)) {
+			return LegalLeaveType::tryFrom($id) ?? Absence::tryFrom($id);
+		}
+		$versions = $this->versions()[$id] ?? null;
+		return $versions === null ? null : new LocalLeaveType($versions);
+	}
+
+	/** @return list<LocalLeaveType> the Local leave types, oldest first */
+	public function localLeaveTypes(): array {
+		$local = array_filter($this->versions(), static fn (string $rule): bool => str_starts_with($rule, LocalLeaveType::PREFIX), ARRAY_FILTER_USE_KEY);
+		uksort($local, static fn (string $a, string $b): int => LocalLeaveType::numberOf($a) <=> LocalLeaveType::numberOf($b));
+		return array_values(array_map(static fn (array $versions): LocalLeaveType => new LocalLeaveType($versions), $local));
+	}
+
+	/**
+	 * Writes a version a Local leave type's change adds.
+	 *
+	 * @throws Exception the rule already has that version
+	 */
+	public function add(RuleVersion $version): void {
+		$this->versions = null;
+		$this->mapper->insert($version);
 	}
 
 	/**

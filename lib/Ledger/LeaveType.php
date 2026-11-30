@@ -6,22 +6,19 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Ledger;
 
-use OCA\RecursosHumanos\RuleBook\RuleBook;
-
-/** The Legal leave types that keep a Balance (CONTEXT.md); later tickets add the others. */
-enum LeaveType: string {
-	case AnnualLeave = 'annualLeave';
-	case AdministrativeDay = 'administrativeDay';
-	case Training = 'training';
+/** A Leave type (CONTEXT.md): a Legal leave type the app ships, or a Local leave type HR adds. */
+interface LeaveType {
+	/** Its API value. */
+	public function id(): string;
 
 	/** How a person reads it. */
-	public function title(): string {
-		return match ($this) {
-			self::AnnualLeave => 'Feriado legal',
-			self::AdministrativeDay => 'Días administrativos',
-			self::Training => 'Capacitación',
-		};
-	}
+	public function title(): string;
+
+	/** Whether its days come off a Balance that its yearly grant fills (ADR 0001). */
+	public function keepsBalance(): bool;
+
+	/** Whether its rule sets how many days it lasts, so the app finds its last day from the first. */
+	public function fixedLength(): bool;
 
 	/**
 	 * The rules a Request of this type is counted with (ADR 0002): the one that grants it and
@@ -29,19 +26,14 @@ enum LeaveType: string {
 	 *
 	 * @return list<string>
 	 */
-	public function countedWith(): array {
-		return match ($this) {
-			self::AnnualLeave => [RuleBook::ANNUAL_LEAVE_DAYS, RuleBook::ANNUAL_LEAVE_ELIGIBILITY, RuleBook::ANNUAL_LEAVE_BLOCK],
-			default => [$this->rule()],
-		};
-	}
+	public function countedWith(): array;
 
-	/** The rule that grants it, whose value also says how its days count. */
-	public function rule(): string {
-		return match ($this) {
-			self::AnnualLeave => RuleBook::ANNUAL_LEAVE_DAYS,
-			self::AdministrativeDay => RuleBook::ADMINISTRATIVE_DAYS,
-			self::Training => RuleBook::TRAINING_DAYS,
-		};
-	}
+	/** The rule that grants it or sets its days, whose value also says how its days count. */
+	public function rule(): string;
+
+	/** Whether its quantities are days or hours. */
+	public function measure(): Measure;
+
+	/** Whether its Requests go to a decider; one that needs none goes straight to «Por registrar». */
+	public function needsApproval(): bool;
 }

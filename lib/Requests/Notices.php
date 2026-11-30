@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\Requests;
 use DateTime;
 use OCA\RecursosHumanos\AppInfo\Application;
 use OCA\RecursosHumanos\Db\Request;
+use OCA\RecursosHumanos\Db\StandIn;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Notification\IManager;
@@ -16,9 +17,13 @@ use OCP\Notification\INotification;
 
 /**
  * The Nextcloud notifications a Request sends (recursos-humanos#1, Nextcloud integration; stories
- * 18, 39): its deciders hear of the ask, the person of the decision and of the registration.
- * Each carries what the Notifier writes in Spanish, and a decision clears the ask from every
- * decider's list.
+ * 18, 39): its deciders hear of the ask, the Withdraw, the asked Cancellation and an Absence
+ * notice; the HR officers of a Director's ask, which they register with its outside document; the
+ * person of the decision, the registration, a Cancellation not confirmed and a Registered one;
+ * a Stand-in of being named; and the person of a holiday Recount, with the HR officers when it
+ * wrote a Movement. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
+ * clears the ask from every decider's list, a decided Cancellation clears its ask, and an
+ * acknowledged Absence notice clears the notice.
  */
 class Notices {
 	public const OBJECT = 'request';
@@ -26,6 +31,16 @@ class Notices {
 	public const APPROVED = 'approved';
 	public const REJECTED = 'rejected';
 	public const REGISTERED = 'registered';
+	public const WITHDRAWN = 'withdrawn';
+	public const CANCELLATION_ASKED = 'cancellationAsked';
+	public const CANCELLATION_NOT_CONFIRMED = 'cancellationNotConfirmed';
+	public const CANCELLED = 'cancelled';
+	public const INFORMED = 'informed';
+	public const EXTERNAL = 'external';
+	public const RECOUNTED = 'recounted';
+	public const RECOUNTED_FOR_HR = 'recountedForHr';
+	/** A Stand-in's naming, about the Stand-in rather than a Request. */
+	public const STAND_IN = 'standIn';
 
 	public function __construct(
 		private IManager $notifications,
@@ -33,21 +48,51 @@ class Notices {
 	) {
 	}
 
-	/** Each of the deciders hears that $name asks, and for how many days. */
+	/** Each of the deciders hears that $name asks, and for how many days or hours. */
 	public function asked(Request $request, Unit $unit, string $name, Decider $decider): void {
 		foreach ($decider->uids as $uid) {
 			$this->notifications->notify($this->notification($request, $uid, self::ASKED, ['name' => $name, 'unit' => $unit->value]));
 		}
 	}
 
-	/** The ask leaves every decider's list, and the person hears the decision. */
-	public function decided(Request $request, string $name, StepKind $kind, Capacity $capacity, ?string $reason): void {
-		$ask = $this->notifications->createNotification();
-		$ask->setApp(Application::APP_ID)->setObject(self::OBJECT, (string)$request->getId())->setSubject(self::ASKED);
-		$this->notifications->markProcessed($ask);
+	/**
+	 * Each HR officer hears that the Director, $name, asks, to register it with the outside document.
+	 *
+	 * @param list<string> $officers
+	 */
+	public function askedOutside(Request $request, Unit $unit, string $name, array $officers): void {
+		foreach ($officers as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::EXTERNAL, ['name' => $name, 'unit' => $unit->value]));
+		}
+	}
 
+	/** The Stand-in hears that they stand in for the Jefatura, $jefatura, and for which days. */
+	public function named(StandIn $standIn, string $jefatura): void {
+		$this->notifications->notify($this->notifications->createNotification()
+			->setApp(Application::APP_ID)
+			->setUser($standIn->getStandIn())
+			->setDateTime(new DateTime('@' . $this->time->getTime()))
+			->setObject(self::STAND_IN, (string)$standIn->getId())
+			->setSubject(self::STAND_IN, ['jefatura' => $jefatura, 'from' => $standIn->getStartsOn(), 'to' => $standIn->getEndsOn()]));
+	}
+
+	/** Each of the deciders hears that $name informs an absence. */
+	public function informed(Request $request, string $name, Decider $decider): void {
+		foreach ($decider->uids as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::INFORMED, ['name' => $name]));
+		}
+	}
+
+	/** The Absence notice leaves every decider's list. */
+	public function acknowledged(Request $request): void {
+		$this->processed($request, self::INFORMED);
+	}
+
+	/** The ask leaves every decider's list, and the person hears the decision. */
+	public function decided(Request $request, string $name, StepKind $kind, Capacity $capacity, ?string $standsInFor, ?string $reason): void {
+		$this->processed($request, self::ASKED);
 		$this->notifications->notify($this->notification($request, $request->getUid(), $kind === StepKind::Approved ? self::APPROVED : self::REJECTED,
-			['name' => $name, 'capacity' => $capacity->value, 'reason' => $reason]));
+			['name' => $name, 'capacity' => $capacity->value, 'standsInFor' => $standsInFor, 'reason' => $reason]));
 	}
 
 	/** The person hears that HR registered the Request, and its folio. */
@@ -55,7 +100,58 @@ class Notices {
 		$this->notifications->notify($this->notification($request, $request->getUid(), self::REGISTERED, ['name' => $name, 'folio' => (string)$request->getFolio()]));
 	}
 
-	/** @param array<string, string|null> $about */
+	/** The ask leaves every decider's list, and each of them hears that $name withdrew it. */
+	public function withdrawn(Request $request, string $name, Decider $decider): void {
+		$this->processed($request, self::ASKED);
+		foreach ($decider->uids as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::WITHDRAWN, ['name' => $name]));
+		}
+	}
+
+	/** Each of the deciders hears that $name asks for the Cancellation. */
+	public function cancellationAsked(Request $request, string $name, Decider $decider): void {
+		foreach ($decider->uids as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::CANCELLATION_ASKED, ['name' => $name]));
+		}
+	}
+
+	/** The asked Cancellation leaves every decider's list; the person hears when it is not confirmed, and why. */
+	public function cancellationDecided(Request $request, string $name, StepKind $kind, ?string $reason): void {
+		$this->processed($request, self::CANCELLATION_ASKED);
+		if ($kind === StepKind::CancellationNotConfirmed) {
+			$this->notifications->notify($this->notification($request, $request->getUid(), self::CANCELLATION_NOT_CONFIRMED, ['name' => $name, 'reason' => $reason]));
+		}
+	}
+
+	/** The person hears that HR registered the Cancellation. */
+	public function cancelled(Request $request, string $name): void {
+		$this->notifications->notify($this->notification($request, $request->getUid(), self::CANCELLED, ['name' => $name]));
+	}
+
+	/**
+	 * The person, $name, hears that a change to the Public holiday list on $day recounted the
+	 * Request, and so does each HR officer in $officers.
+	 *
+	 * @param string|null $holiday the new holiday's name; null when the day stopped being one
+	 * @param bool $returned whether the Recount wrote a Movement
+	 * @param list<string> $officers
+	 */
+	public function recounted(Request $request, string $name, string $day, ?string $holiday, Unit $unit, bool $returned, array $officers): void {
+		$about = ['name' => $name, 'day' => $day, 'holiday' => $holiday, 'unit' => $unit->value, 'returned' => $returned];
+		$this->notifications->notify($this->notification($request, $request->getUid(), self::RECOUNTED, $about));
+		foreach ($officers as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::RECOUNTED_FOR_HR, $about));
+		}
+	}
+
+	/** Everyone's notifications of $subject about the Request leave their lists. */
+	private function processed(Request $request, string $subject): void {
+		$notification = $this->notifications->createNotification();
+		$notification->setApp(Application::APP_ID)->setObject(self::OBJECT, (string)$request->getId())->setSubject($subject);
+		$this->notifications->markProcessed($notification);
+	}
+
+	/** @param array<string, string|bool|null> $about */
 	private function notification(Request $request, string $to, string $subject, array $about): INotification {
 		return $this->notifications->createNotification()
 			->setApp(Application::APP_ID)

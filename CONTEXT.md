@@ -46,7 +46,8 @@ A Leave type the law defines, with the law's days and rules: Annual leave, Admin
 marriage or civil union, bereavement, birth, training, overtime compensation.
 
 **Local leave type** (permiso local):
-A Leave type the establishment grants on its own terms, such as a birthday day by agreement.
+A Leave type the establishment grants on its own terms, such as a birthday day by agreement. It counts in days or
+hours, and its terms are dated Rule versions the HR officer adds, never the app's updates.
 _Avoid_: beneficio, permiso especial
 
 **Years of service** (años de servicio):
@@ -61,17 +62,18 @@ _Avoid_: contrato, tipo de contrato, calidad jurídica
 
 **Rule version** (versión de la norma):
 One dated version of a legal rule, with its legal basis and the date it takes effect; it reaches establishments
-through app updates, and each counted Request keeps the version it was counted with.
+through app updates, and each counted Request keeps the version it was counted with. A Local leave type's versions are
+the one exception: the HR officer adds them.
 _Avoid_: configuración, parámetro, política
 
 **Recount** (recálculo):
 Counting registered Requests again after a rule, a holiday or a person's data changed; it shows every difference
-before it writes the correcting Movements.
+before it writes the correcting Movements, except a holiday's, which applies at once and notifies the person and HR.
 _Avoid_: reproceso, recalcular todo
 
 **Movement** (movimiento):
-One dated line that changes a Balance (a yearly grant, a use, a cancellation or a correction), with who made it and
-why.
+One dated line that changes a Balance (a yearly grant, a use, a cancellation, a holiday return or a correction), with
+who made it and why.
 _Avoid_: transacción, ajuste, edición
 
 **Record sheet** (planilla de respaldo):
@@ -80,7 +82,7 @@ fallback when the app is down.
 _Avoid_: planilla (alone: in the suite it means the people spreadsheet), base de datos, export
 
 **Request** (solicitud):
-A person's ask for days of one Leave type, which counts only after it is approved and then Registered.
+A person's ask for days or hours of one Leave type (hours for an hour-based Local leave type), which counts only after it is approved and then Registered.
 _Avoid_: petición, formulario, ticket
 
 **Registered** (registrada):
@@ -88,11 +90,11 @@ The state of a Request the HR officer has entered in the official record; only t
 _Avoid_: closed, finalizada, procesada
 
 **Balance** (saldo):
-The days a person still has of one Leave type in its period, as the official record stands.
+The days or hours a person still has of one Leave type in its period (hours for an hour-based Local leave type), as the official record stands.
 _Avoid_: cupo, contador
 
 **Available** (disponible):
-The Balance minus the days of Requests still waiting or approved but not yet Registered; no Request may go above it.
+The Balance minus the days or hours of Requests still waiting or approved but not yet Registered; no Request may go above it.
 _Avoid_: saldo libre, restante
 
 **Closed year** (año cerrado):
@@ -136,8 +138,14 @@ regional and local ones are added by the HR officer.
 _Avoid_: feriado (alone: it also names Annual leave)
 
 **Sick leave** (licencia médica):
-A period a doctor's licence keeps a person away, recorded only by its dates, never by its diagnosis.
+A period a doctor's licence keeps a person away, which an HR officer records only by its dates, never by its
+diagnosis; it does not suspend Annual leave (ADR 0005).
 _Avoid_: licencia (alone), reposo
+
+**Absence notice** (aviso de ausencia):
+What a person on honorarios sends their Jefatura for the days they will be away: it keeps no Balance and nobody
+decides it; the Jefatura acknowledges it.
+_Avoid_: permiso a honorarios
 
 **Receipt** (comprobante):
 The printable PDF of a Registered Request, with its trail and lines for hand signatures, for the paper personnel

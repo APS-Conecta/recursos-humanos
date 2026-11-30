@@ -19,3 +19,5 @@ its date offers a Recount for the days from that date, never inside a Closed yea
 - An upload door for new rule files without a release, as Estadística does for its yearly metas: rejected by the owner;
   updates are the only channel.
 - The HR officer edits legal numbers: Rejected; Local leave types are the place for an establishment's own rules.
+  Their terms are dated Rule versions too, which only the HR officer adds (`LocalLeaveTypes::add` and
+  `LocalLeaveTypes::change`), each taking effect today or later, so what was granted and counted keeps its version.

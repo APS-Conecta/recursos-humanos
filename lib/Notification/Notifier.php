@@ -12,6 +12,7 @@ use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Requests\Capacity;
 use OCA\RecursosHumanos\Requests\Notices;
 use OCA\RecursosHumanos\Requests\RequestKind;
+use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\Spanish;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\IURLGenerator;
@@ -21,11 +22,13 @@ use OCP\Notification\UnknownNotificationException;
 
 /**
  * Writes the app's notifications in Spanish, in tú, as the screens do (the app has no translation
- * layer): «Ana pide feriado legal», «Pedro aprobó tu solicitud». Each opens the page it is about.
+ * layer): «Ana pide feriado legal», «Pedro aprobó tu solicitud», «Ana desistió de su solicitud».
+ * Each opens the page it is about.
  */
 class Notifier implements INotifier {
 	public function __construct(
 		private IURLGenerator $urls,
+		private RuleBook $rules,
 	) {
 	}
 
@@ -39,7 +42,11 @@ class Notifier implements INotifier {
 
 	public function prepare(INotification $notification, string $languageCode): INotification {
 		$about = $notification->getSubjectParameters();
-		$type = $notification->getApp() === Application::APP_ID ? LeaveType::tryFrom((string)($about['leaveType'] ?? '')) : null;
+		if ($notification->getApp() === Application::APP_ID && $notification->getSubject() === Notices::STAND_IN) {
+			return $this->parsed($notification, sprintf('Te nombraron subrogante de %s', $about['jefatura']),
+				sprintf('%s: las solicitudes de su equipo llegan a tu «Por decidir».', ucfirst(Spanish::range((string)$about['from'], (string)$about['to']))), 'por-decidir');
+		}
+		$type = $notification->getApp() === Application::APP_ID ? $this->rules->leaveType((string)($about['leaveType'] ?? '')) : null;
 		if ($type === null) {
 			throw new UnknownNotificationException();
 		}
@@ -55,12 +62,12 @@ class Notifier implements INotifier {
 				'por-decidir',
 			] : [
 				sprintf('%s pide %s', $about['name'], mb_strtolower($type->title())),
-				sprintf('%s · %s', ucfirst($range), Spanish::days((float)$about['days'], Unit::from((string)$about['unit']))),
+				sprintf('%s · %s', ucfirst($range), Spanish::quantity((float)$about['days'], $type->measure(), Unit::from((string)$about['unit']))),
 				'por-decidir',
 			],
 			Notices::APPROVED => [
 				sprintf('%s aprobó tu solicitud', $about['name']),
-				sprintf('%s, %s. Falta que Recursos Humanos la registre.', $what, Capacity::from((string)$about['capacity'])->phrase()),
+				sprintf('%s, %s. Falta que Recursos Humanos la registre.', $what, Capacity::from((string)$about['capacity'])->phrase($about['standsInFor'] ?? null)),
 				'mis-solicitudes',
 			],
 			Notices::REJECTED => [
@@ -74,8 +81,67 @@ class Notifier implements INotifier {
 					: sprintf('%s, folio %s. Ya se descontó de tu saldo.', $what, $about['folio']),
 				'mis-solicitudes',
 			],
+			Notices::EXTERNAL => [
+				sprintf('%s pide %s', $about['name'], mb_strtolower($type->title())),
+				sprintf('%s · %s. Su decisión es externa: regístrala con el documento en «Por registrar».', ucfirst($range), Spanish::quantity((float)$about['days'], $type->measure(), Unit::from((string)$about['unit']))),
+				'por-registrar',
+			],
+			Notices::WITHDRAWN => [
+				sprintf('%s desistió de su solicitud', $about['name']),
+				sprintf('%s. Ya no tienes que decidirla.', $what),
+				'por-decidir',
+			],
+			Notices::CANCELLATION_ASKED => [
+				sprintf('%s pide anular su solicitud', $about['name']),
+				sprintf('%s. Confirma o no la anulación en «Por decidir».', $what),
+				'por-decidir',
+			],
+			Notices::CANCELLATION_NOT_CONFIRMED => [
+				sprintf('%s no confirmó la anulación de tu solicitud', $about['name']),
+				sprintf('%s: «%s»', $what, $about['reason']),
+				'mis-solicitudes',
+			],
+			Notices::INFORMED => [
+				sprintf('%s informa una ausencia', $about['name']),
+				sprintf('%s. Toma conocimiento en «Por decidir».', ucfirst($range)),
+				'por-decidir',
+			],
+			Notices::CANCELLED => [
+				sprintf('%s registró la anulación de tu solicitud', $about['name']),
+				sprintf('%s: los días vuelven a tu disponible.', $what),
+				'mis-solicitudes',
+			],
+			Notices::RECOUNTED => [
+				'Se recalculó tu solicitud',
+				$this->recount($what, $about, $type, 'tu'),
+				'mis-solicitudes',
+			],
+			Notices::RECOUNTED_FOR_HR => [
+				sprintf('Se recalculó la solicitud de %s', $about['name']),
+				$this->recount($what, $about, $type, 'su'),
+				'personal',
+			],
 			default => throw new UnknownNotificationException(),
 		};
+		return $this->parsed($notification, $subject, $message, $page);
+	}
+
+	/**
+	 * What a holiday Recount changed: «Feriado legal, del 19 al 23 de octubre de 2026: el 21 de
+	 * octubre de 2026 es día feriado (Aniversario comunal). Ahora son 4 días hábiles, y tu saldo
+	 * ya lo refleja.»
+	 *
+	 * @param array<string, mixed> $about
+	 */
+	private function recount(string $what, array $about, LeaveType $type, string $whose): string {
+		$day = Spanish::day((string)$about['day']);
+		$change = $about['holiday'] === null ? sprintf('el %s ya no es día feriado', $day) : sprintf('el %s es día feriado (%s)', $day, $about['holiday']);
+		return sprintf('%s: %s. Ahora son %s%s', $what, $change, Spanish::quantity((float)$about['days'], $type->measure(), Unit::from((string)$about['unit'])),
+			$about['returned'] === true ? ", y $whose saldo ya lo refleja." : '.');
+	}
+
+	/** The notification as a person reads it, opening $page of the app. */
+	private function parsed(INotification $notification, string $subject, string $message, string $page): INotification {
 		return $notification
 			->setParsedSubject($subject)
 			->setParsedMessage($message)

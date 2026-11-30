@@ -1,7 +1,7 @@
 <template>
 	<NcContent app-name="recursos_humanos">
-		<!-- Menu by task (recursos-humanos#1): everyone starts on «Mis días». The navigation lists only
-			what works; each later ticket adds its entry, and its role's caption, here. -->
+		<!-- Menu by task (recursos-humanos#1): everyone starts on «Mis días», and each role's pages
+			sit under its caption (PAGES). -->
 		<NcAppNavigation aria-label="Recursos Humanos">
 			<NcAppNavigationNew text="Nueva solicitud" @click="requesting = true">
 				<template #icon>
@@ -9,78 +9,49 @@
 				</template>
 			</NcAppNavigationNew>
 			<template #list>
-				<NcAppNavigationItem v-for="entry in ENTRIES"
-					:key="entry.id"
-					:name="entry.name"
-					:active="view === entry.id"
-					@click="show(entry.id)">
-					<template #icon>
-						<NcIconSvgWrapper :path="entry.icon" />
-					</template>
-				</NcAppNavigationItem>
-				<template v-if="roles.jefatura || roles.director">
-					<NcAppNavigationCaption name="Jefatura" />
-					<NcAppNavigationItem name="Por decidir" :active="view === 'decisions'" @click="show('decisions')">
+				<template v-for="section in sections" :key="section.caption">
+					<NcAppNavigationCaption v-if="section.caption" :name="section.caption" />
+					<NcAppNavigationItem v-for="entry in section.pages"
+						:key="entry.id"
+						:name="entry.name"
+						:active="view === entry.id"
+						@click="show(entry.id)">
 						<template #icon>
-							<NcIconSvgWrapper :path="mdiAccountCheckOutline" />
+							<NcIconSvgWrapper :path="entry.icon" />
 						</template>
-						<template v-if="toDecide > 0" #counter>
-							<NcCounterBubble :count="toDecide" type="highlighted" />
-						</template>
-					</NcAppNavigationItem>
-				</template>
-				<template v-if="roles.hrOfficer">
-					<NcAppNavigationCaption name="Recursos Humanos" />
-					<NcAppNavigationItem name="Por registrar" :active="view === 'registrations'" @click="show('registrations')">
-						<template #icon>
-							<NcIconSvgWrapper :path="mdiClipboardCheckOutline" />
-						</template>
-						<template v-if="toRegister > 0" #counter>
-							<NcCounterBubble :count="toRegister" type="highlighted" />
-						</template>
-					</NcAppNavigationItem>
-					<NcAppNavigationItem name="Personal" :active="view === 'staff'" @click="show('staff')">
-						<template #icon>
-							<NcIconSvgWrapper :path="mdiAccountGroupOutline" />
-						</template>
-					</NcAppNavigationItem>
-					<NcAppNavigationItem name="Ajustes" :active="view === 'settings'" @click="show('settings')">
-						<template #icon>
-							<NcIconSvgWrapper :path="mdiCogOutline" />
+						<template v-if="counters[entry.id] > 0" #counter>
+							<NcCounterBubble :count="counters[entry.id]" type="highlighted" />
 						</template>
 					</NcAppNavigationItem>
 				</template>
 			</template>
 		</NcAppNavigation>
 
-		<NcAppContent :page-heading="HEADINGS[view]">
-			<StaffPage v-if="view === 'staff'"
-				:selected="sidebar?.uid ?? null"
-				:version="version"
-				@open="sidebar = $event"
-				@loaded="people = $event" />
-			<SettingsPage v-else-if="view === 'settings'" />
-			<DecisionsPage v-else-if="view === 'decisions'" @decided="countToDecide" />
-			<RegistrationsPage v-else-if="view === 'registrations'" @registered="countToRegister" />
-			<MyRequestsPage v-else-if="view === 'my-requests'"
-				:selected="request?.id ?? null"
-				:version="version"
-				@open="request = $event" />
-			<MyDaysPage v-else />
+		<NcAppContent :page-heading="page.name">
+			<component :is="page.component"
+				v-bind="pageProps"
+				@open="opened = $event"
+				@loaded="people = $event"
+				@decided="countToDecide"
+				@registered="countToRegister" />
 		</NcAppContent>
-		<PersonSidebar v-if="view === 'staff' && sidebar"
-			:key="sidebar.uid"
-			:entry="sidebar"
+		<PersonSidebar v-if="page.sidebar === 'person' && opened"
+			:key="opened.uid"
+			:entry="opened"
 			:people="people"
-			@close="sidebar = null"
+			:writes="page.id === 'staff' && roles.hrOfficer"
+			@close="opened = null"
 			@saved="version++" />
-		<RequestSidebar v-if="view === 'my-requests' && request"
-			:key="request.id"
-			:request="request"
+		<RequestSidebar v-if="page.sidebar === 'request' && opened"
+			:key="opened.id"
+			:request="opened"
 			:viewer="uid"
-			@close="request = null" />
+			@close="opened = null"
+			@changed="changed" />
 		<RequestDialog v-if="requesting"
 			:decider="person?.decider ?? null"
+			:honorarios="person?.regime === 'honorarios'"
+			:balances="person?.days?.balances ?? []"
 			@close="requesting = false"
 			@sent="sent" />
 	</NcContent>
@@ -97,7 +68,8 @@ import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { ocsGet } from './api.js'
 import DecisionsPage from './DecisionsPage.vue'
-import { mdiAccountCheckOutline, mdiAccountGroupOutline, mdiCalendarAccountOutline, mdiClipboardCheckOutline, mdiCogOutline, mdiFormatListBulleted, mdiPlus } from './icons.js'
+import { mdiAccountCheckOutline, mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiCalendarAccountOutline, mdiClipboardCheckOutline, mdiCogOutline,
+	mdiFormatListBulleted, mdiPlus } from './icons.js'
 import MyDaysPage from './MyDaysPage.vue'
 import MyRequestsPage from './MyRequestsPage.vue'
 import PersonSidebar from './PersonSidebar.vue'
@@ -106,44 +78,85 @@ import RequestDialog from './RequestDialog.vue'
 import RequestSidebar from './RequestSidebar.vue'
 import SettingsPage from './SettingsPage.vue'
 import StaffPage from './StaffPage.vue'
+import TeamPage from './TeamPage.vue'
 
-/** Everyone's two pages: «Mis días» (MyDaysPage) and «Mis solicitudes» (MyRequestsPage). */
-const ENTRIES = [
-	{ id: 'my-days', name: 'Mis días', icon: mdiCalendarAccountOutline },
-	{ id: 'my-requests', name: 'Mis solicitudes', icon: mdiFormatListBulleted },
+/**
+ * Every page, in the menu's order: its name (also its heading), its icon, the role that sees it
+ * (sees), the caption it sits under, its component and, when its rows open a sidebar, which one.
+ */
+const PAGES = [
+	{ id: 'my-days', name: 'Mis días', icon: mdiCalendarAccountOutline, role: 'everyone', caption: '', component: MyDaysPage },
+	{ id: 'my-requests', name: 'Mis solicitudes', icon: mdiFormatListBulleted, role: 'everyone', caption: '', component: MyRequestsPage, sidebar: 'request' },
+	{ id: 'decisions', name: 'Por decidir', icon: mdiAccountCheckOutline, role: 'decider', caption: 'Jefatura', component: DecisionsPage },
+	{ id: 'team', name: 'Mi equipo', icon: mdiAccountMultipleOutline, role: 'jefatura', caption: 'Jefatura', component: TeamPage, sidebar: 'person' },
+	{ id: 'registrations', name: 'Por registrar', icon: mdiClipboardCheckOutline, role: 'hrOfficer', caption: 'Recursos Humanos', component: RegistrationsPage },
+	{ id: 'staff', name: 'Personal', icon: mdiAccountGroupOutline, role: 'readsEveryone', caption: 'Recursos Humanos', component: StaffPage, sidebar: 'person' },
+	{ id: 'settings', name: 'Ajustes', icon: mdiCogOutline, role: 'settings', caption: 'Recursos Humanos', component: SettingsPage },
 ]
 
-/** Each page's heading. */
-const HEADINGS = { 'my-days': 'Mis días', 'my-requests': 'Mis solicitudes', decisions: 'Por decidir', registrations: 'Por registrar', staff: 'Personal', settings: 'Ajustes' }
-
 /** The pages a link may open by its #fragment, as the notifications do (Notifier). */
-const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations' }
+const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations', personal: 'staff' }
 
 export default {
 	name: 'App',
-	components: { DecisionsPage, MyDaysPage, MyRequestsPage, NcAppContent, NcAppNavigation, NcAppNavigationCaption, NcAppNavigationItem, NcAppNavigationNew,
-		NcContent, NcCounterBubble, NcIconSvgWrapper, PersonSidebar, RegistrationsPage, RequestDialog, RequestSidebar, SettingsPage, StaffPage },
-	setup: () => ({ ENTRIES, HEADINGS, mdiAccountCheckOutline, mdiAccountGroupOutline, mdiClipboardCheckOutline, mdiCogOutline, mdiPlus }),
+	components: { NcAppContent, NcAppNavigation, NcAppNavigationCaption, NcAppNavigationItem, NcAppNavigationNew, NcContent, NcCounterBubble, NcIconSvgWrapper,
+		PersonSidebar, RequestDialog, RequestSidebar },
+	setup: () => ({ mdiPlus }),
 	data: () => ({
 		view: LINKS[window.location.hash.slice(1)] ?? 'my-days',
 		uid: '',
-		roles: { hrOfficer: false, director: false, jefatura: false },
+		roles: { hrOfficer: false, director: false, subdirector: false, jefatura: false, standIn: false, overview: false, administrator: false },
 		/** The viewer's own record, for who decides their Requests; null until HR completes it. */
 		person: null,
-		/** How many Requests wait for the viewer's decision. */
-		toDecide: 0,
-		/** How many approved Requests wait for HR to register them. */
-		toRegister: 0,
+		/** How many Requests wait for the viewer's decision, and how many approved ones for HR to register, by page. */
+		counters: { decisions: 0, registrations: 0 },
 		/** «Personal»'s entries, for the Jefatura picker. */
 		people: [],
-		/** The «Personal» entry whose sidebar is open. */
-		sidebar: null,
-		/** The Request whose sidebar is open. */
-		request: null,
+		/** The row whose sidebar is open: a person's entry, or a Request. */
+		opened: null,
 		version: 0,
 		/** Whether «Nueva solicitud» is open. */
 		requesting: false,
 	}),
+	computed: {
+		/**
+		 * Who sees each role's pages: everyone; a decider, who may decide someone's Requests (a
+		 * Jefatura, a Stand-in, the Director or the Subdirector «(S)»); a Jefatura or an active
+		 * Stand-in, who leads a team; an HR officer; whoever reads everyone, an HR officer or an
+		 * Overview group member, who reads «Personal» without its HR actions; and «Ajustes»'s
+		 * readers, an HR officer or a Nextcloud administrator, who picks the Overview groups there.
+		 */
+		sees() {
+			const { hrOfficer, director, subdirector, jefatura, standIn, overview, administrator } = this.roles
+			return { everyone: true, decider: jefatura || standIn || director || subdirector, jefatura: jefatura || standIn, hrOfficer,
+				readsEveryone: hrOfficer || overview, settings: hrOfficer || administrator }
+		},
+		page() {
+			return PAGES.find((page) => page.id === this.view) ?? PAGES[0]
+		},
+		/** What the open page takes: a page whose rows open a sidebar, the open row; «Ajustes», the viewer's roles. */
+		pageProps() {
+			if (this.page.sidebar) {
+				return { selected: this.selected, version: this.version }
+			}
+			return this.page.id === 'settings' ? { roles: this.roles } : {}
+		},
+		/** The pages the viewer sees, in runs under their caption. */
+		sections() {
+			const sections = []
+			for (const page of PAGES.filter((page) => this.sees[page.role])) {
+				if (sections.at(-1)?.caption !== page.caption) {
+					sections.push({ caption: page.caption, pages: [] })
+				}
+				sections.at(-1).pages.push(page)
+			}
+			return sections
+		},
+		/** The open row, as its page marks it: a person by uid, a Request by id. */
+		selected() {
+			return this.opened === null ? null : (this.page.sidebar === 'person' ? this.opened.uid : this.opened.id)
+		},
+	},
 	async mounted() {
 		try {
 			const me = await ocsGet('me')
@@ -159,15 +172,14 @@ export default {
 	methods: {
 		show(view) {
 			this.view = view
-			this.sidebar = null
-			this.request = null
+			this.opened = null
 		},
 		async countToDecide() {
-			if (!this.roles.jefatura && !this.roles.director) {
+			if (!this.sees.decider) {
 				return
 			}
 			try {
-				this.toDecide = (await ocsGet('decisions')).requests.length
+				this.counters.decisions = (await ocsGet('decisions')).requests.length
 			} catch {
 				// The counter is a hint; «Por decidir» itself says when it cannot load.
 			}
@@ -177,16 +189,21 @@ export default {
 				return
 			}
 			try {
-				this.toRegister = (await ocsGet('registrations')).requests.length
+				this.counters.registrations = (await ocsGet('registrations')).requests.length
 			} catch {
 				// The counter is a hint; «Por registrar» itself says when it cannot load.
 			}
+		},
+		/** A Request its sidebar just withdrew or asked the Cancellation of: the sidebar and the list show it as it is now. */
+		changed(request) {
+			this.opened = request
+			this.version++
 		},
 		/** A Request just sent opens in «Mis solicitudes», with its sidebar. */
 		sent(request) {
 			this.requesting = false
 			this.show('my-requests')
-			this.request = request
+			this.opened = request
 			this.version++
 		},
 	},
@@ -225,6 +242,38 @@ export default {
 
 .rh-number {
 	font-variant-numeric: tabular-nums;
+}
+
+/* A page's table of people («Personal», «Mi equipo»): each row opens the person's sidebar. */
+.rh-table-wrap {
+	overflow-x: auto;
+}
+
+.rh-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.rh-table th,
+.rh-table td {
+	padding: calc(var(--default-grid-baseline) * 2);
+	border-bottom: 1px solid var(--color-border);
+	text-align: start;
+	vertical-align: top;
+}
+
+.rh-table tbody tr {
+	cursor: pointer;
+}
+
+.rh-table tbody tr:hover,
+.rh-table tbody tr:focus-visible,
+.rh-table tbody tr.rh-selected {
+	background-color: var(--color-background-hover);
+}
+
+.rh-table .rh-number {
+	white-space: nowrap;
 }
 
 /* A Request in a queue («Por decidir», «Por registrar»): its head, its facts, a form and its buttons. */

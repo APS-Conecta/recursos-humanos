@@ -16,17 +16,24 @@ use DateTimeZone;
  * for a person without one; a rejection carries its reason; each step is in the trail, and the
  * decider and the person are notified. HR registers an approved Request from «Por registrar»
  * (recursos-humanos#7): only then does the Balance move, by a «Uso» Movement, and a shift
- * person's days counted may change first, with a reason. An Administrative day is asked whole or
- * as a half day; a Request across 31 December takes each day from its own year; a split Annual
- * leave warns of the 10-day block; Accumulation is a Request too, and Annual leave uses the
- * accumulated period first (recursos-humanos#9). The days asked are in the first two weeks of
- * March of the current year, which hold no Public holiday in any year (Good Friday falls on 20
- * March at the earliest), or in February, which holds none either, or from 28 December to 8
- * January, whose only one is 1 January; so the suite reads the same any day it runs.
+ * person's days counted may change first, with a reason. The person Withdraws a pending Request
+ * and asks for the Cancellation of an approved one before it starts, which the decider confirms
+ * or not and HR registers (recursos-humanos#8). The other Legal leave types count by their Rule
+ * versions: Training off its Balance, unpaid leave up to its days a year, and marriage or civil
+ * union, bereavement by relationship and birth from their first day to the last the app finds;
+ * an HR officer or the person's Jefatura enters a Request on the person's behalf, and a Request
+ * for days already past is marked «Ingresada después» (recursos-humanos#10). A person on honorarios informs an Absence
+ * notice, which their Jefatura acknowledges, and HR records a Sick leave by its dates alone, which gives no day of a
+ * Registered Annual leave back and reads «Ausente» to everyone but its person and HR (recursos-humanos#12). An
+ * Administrative day is asked whole or as a half day; a Request across 31 December takes each day from its own year;
+ * a split Annual leave warns of the 10-day block; an Accumulation is a Request too (recursos-humanos#9). The days
+ * asked are in the first two weeks of March, which hold no Public holiday in any year (Good Friday falls on 20 March
+ * at the earliest): of the current year, or of next year for a Request that must not have started; or in February,
+ * which holds none either, or from 28 December to 8 January, whose only one is 1 January; so the suite reads the
+ * same any day it runs.
  */
 class RequestsTest extends SeamTestCase {
 	private const API = '/apps/recursos_humanos/api/v1';
-	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	private static string $officer;
 	private static string $director;
@@ -39,7 +46,7 @@ class RequestsTest extends SeamTestCase {
 		self::$director = self::person();
 		self::joins(self::$director, 'role-director-cesfam');
 		self::$jefatura = self::person();
-		self::$year = (int)(new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y');
+		self::$year = self::thisYear();
 		$recorded = self::ocs(self::$officer, 'POST', self::API . '/settings/delegation', ['number' => '1234', 'date' => self::$year . '-01-01']);
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
 	}
@@ -68,7 +75,7 @@ class RequestsTest extends SeamTestCase {
 		$request = $asked['data']['request'];
 		self::assertSame(['pending', 5, 'habiles', [['year' => self::$year, 'days' => 5]]],
 			[$request['state'], $request['days'], $request['unit'], $request['years']]);
-		self::assertSame(['leaveType' => 'annualLeave', 'period' => self::$year, 'unit' => 'habiles', 'balance' => 15, 'granted' => 15, 'available' => 10],
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'period' => self::$year, 'unit' => 'habiles', 'halves' => false, 'balance' => 15, 'granted' => 15, 'available' => 10],
 			self::balance($person, 'annualLeave'), 'Available drops by the pending days; the Balance waits for registration');
 	}
 
@@ -77,10 +84,10 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(201, self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 4))['status']);
 		$reason = sprintf('%d: pides 2 días hábiles y tu disponible es 1: saldo 6 menos 5 en solicitudes en curso.', self::$year);
 
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query(['from' => self::march(2, 0), 'to' => self::march(2, 1), 'leaveType' => 'administrativeDay']));
+		$preview = self::previews($person, ['from' => self::march(2, 0), 'to' => self::march(2, 1), 'leaveType' => 'administrativeDay']);
 
 		self::assertSame(200, $preview['status'], 'a blocking error still shows the count');
-		self::assertSame([2, [$reason], [['year' => self::$year, 'balance' => 6, 'inFlight' => 5, 'available' => 1, 'accumulated' => 0]]],
+		self::assertSame([2, [$reason], [['year' => self::$year, 'balance' => 6, 'inFlight' => 5, 'available' => 1]]],
 			[$preview['data']['days'], $preview['data']['errors'], $preview['data']['available']]);
 		self::assertSame([422, ['message' => $reason]], self::answer(self::asks($person, 'administrativeDay', self::march(2, 0), self::march(2, 1))));
 	}
@@ -89,13 +96,13 @@ class RequestsTest extends SeamTestCase {
 		$person = self::completed(self::$jefatura);
 		$range = ['from' => self::march(1, 0), 'to' => self::march(1, 6)];
 
-		$preview = self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($range + ['leaveType' => 'annualLeave']));
+		$preview = self::previews($person, $range + ['leaveType' => 'annualLeave']);
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
-		self::assertSame([5, [], [['year' => self::$year, 'balance' => 15, 'inFlight' => 0, 'available' => 15, 'accumulated' => 0]]],
+		self::assertSame([5, [], [['year' => self::$year, 'balance' => 15, 'inFlight' => 0, 'available' => 15]]],
 			[$preview['data']['days'], $preview['data']['errors'], $preview['data']['available']], 'Annual leave counts in días hábiles');
 		self::assertSame([422, ['message' => 'Feriado legal: se cuenta en días hábiles.']],
-			self::answer(self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($range + ['leaveType' => 'annualLeave', 'unit' => 'corridos']))));
+			self::answer(self::previews($person, $range + ['leaveType' => 'annualLeave', 'unit' => 'corridos'])));
 	}
 
 	public function testARequestOverlappingAnotherInFlightIsRefused(): void {
@@ -124,7 +131,7 @@ class RequestsTest extends SeamTestCase {
 		$person = self::completed(self::$jefatura);
 		$id = self::asks($person, 'annualLeave', self::march(2, 0), self::march(2, 4))['data']['request']['id'];
 
-		self::assertContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertContains($id, self::toDecide(self::$jefatura));
 		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/approval")['status'], 'a stranger does not even see it');
 		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/approval")['status'], 'HR registers, it does not decide');
 		self::assertSame(403, self::ocs($person, 'POST', self::API . "/requests/$id/approval")['status'], 'nobody decides their own Request');
@@ -167,12 +174,12 @@ class RequestsTest extends SeamTestCase {
 
 	public function testWithoutAJefaturaTheDirectorDecidesAsDirector(): void {
 		$person = self::completed(null);
-		$decider = self::ocs($person, 'GET', self::API . '/me')['data']['person']['decider'];
-		self::assertSame('director', $decider['capacity']);
-		self::assertContains(self::$director, array_column($decider['accounts'], 'uid'));
+		[$capacity, $accounts] = self::decider($person);
+		self::assertSame('director', $capacity);
+		self::assertContains(self::$director, $accounts);
 		$id = self::asks($person, 'administrativeDay', self::march(1, 3), self::march(1, 3))['data']['request']['id'];
 
-		self::assertContains($id, array_column(self::ocs(self::$director, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertContains($id, self::toDecide(self::$director));
 		$approved = self::ocs(self::$director, 'POST', self::API . "/requests/$id/approval");
 
 		self::assertSame(201, $approved['status'], json_encode($approved['data']));
@@ -194,9 +201,9 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([$week, $other, $twoDays], array_column($queue['requests'], 'id'));
 		$byId = array_column($queue['requests'], null, 'id');
 		$year = self::$year;
-		self::assertSame([['year' => $year, 'balance' => 15, 'inFlight' => 2, 'available' => 13, 'accumulated' => 0]], $byId[$week]['available'],
+		self::assertSame([['year' => $year, 'balance' => 15, 'inFlight' => 2, 'available' => 13]], $byId[$week]['available'],
 			'Available before this Request counts the others in flight, and its own days come off it');
-		self::assertSame([['year' => $year, 'balance' => 15, 'inFlight' => 5, 'available' => 10, 'accumulated' => 0]], $byId[$twoDays]['available']);
+		self::assertSame([['year' => $year, 'balance' => 15, 'inFlight' => 5, 'available' => 10]], $byId[$twoDays]['available']);
 		self::assertSame([['year' => $year, 'days' => 2]], $byId[$twoDays]['years']);
 		self::assertSame(['number' => '1234', 'date' => "$year-01-01"], array_intersect_key($queue['delegation'], ['number' => 0, 'date' => 0]));
 	}
@@ -228,7 +235,7 @@ class RequestsTest extends SeamTestCase {
 		}
 		self::assertSame(404, self::ocs(self::person(), 'GET', self::API . "/requests/$leave")['status']);
 
-		$mine = self::ocs($person, 'GET', self::API . '/requests')['data']['requests'];
+		$mine = self::mine($person);
 		self::assertSame([$day, $leave], array_column($mine, 'id'), 'the person\'s own Requests, newest first');
 		$cited = static fn (array $request): array => array_map(static fn (array $rule): string => "{$rule['rule']} v{$rule['version']}", $request['ruleVersions']);
 		self::assertSame(['annualLeaveDays v1', 'annualLeaveEligibility v1', 'annualLeaveBlock v1'], $cited($mine[1]));
@@ -238,8 +245,8 @@ class RequestsTest extends SeamTestCase {
 
 	public function testHrRegistersAnApprovedRequestFromPorRegistrarAndOnlyThenTheBalanceMoves(): void {
 		$person = self::completed(self::$jefatura);
-		$first = self::approved($person, 'annualLeave', self::march(1, 0), self::march(1, 4));
-		$second = self::approved($person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+		$first = self::approved(self::$jefatura, $person, 'annualLeave', self::march(1, 0), self::march(1, 4));
+		$second = self::approved(self::$jefatura, $person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
 
 		foreach ([$person, self::$jefatura] as $other) {
 			self::assertSame([403, ['message' => 'Solo Recursos Humanos registra las solicitudes.']],
@@ -257,11 +264,11 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame('registered', $request['state']);
 		self::assertIsInt($request['folio']);
 		self::assertSame(['kind' => 'registered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($request)[2]);
-		self::assertSame(['leaveType' => 'annualLeave', 'period' => self::$year, 'unit' => 'habiles', 'balance' => 10, 'granted' => 15, 'available' => 10],
+		self::assertSame(['leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'period' => self::$year, 'unit' => 'habiles', 'halves' => false, 'balance' => 10, 'granted' => 15, 'available' => 10],
 			self::balance($person, 'annualLeave'), 'registration moves the Balance by the days Available had already set aside');
 		self::assertSame([['leaveType' => 'annualLeave', 'period' => self::$year, 'date' => self::march(1, 0), 'quantity' => -5, 'request' => $first]],
 			array_map(static fn (array $movement): array => array_intersect_key($movement, ['leaveType' => 0, 'period' => 0, 'date' => 0, 'quantity' => 0, 'request' => 0]),
-				self::movements($person, 'use')), 'one «Uso» Movement for the one year the Request touches');
+				self::movements($person, 'kind', 'use')), 'one «Uso» Movement for the one year the Request touches');
 		self::assertNotContains($first, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'));
 		self::assertSame([422, ['message' => 'Esta solicitud ya está registrada.']], self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$first/registration")));
 		$notice = self::notification($person, $first);
@@ -288,7 +295,7 @@ class RequestsTest extends SeamTestCase {
 
 	public function testHrChangesTheDaysCountedForShiftStaffWithAReasonAndTheTrailKeepsTheAppsCount(): void {
 		$person = self::completed(self::$jefatura, ['shift' => true]);
-		$id = self::approved($person, 'administrativeDay', self::march(1, 0), self::march(1, 6));
+		$id = self::approved(self::$jefatura, $person, 'administrativeDay', self::march(1, 0), self::march(1, 6));
 		$adjusts = static fn (array $body, ?string $who = null): array => self::answer(self::ocs($who ?? self::$officer, 'POST', self::API . "/requests/$id/adjustment", $body));
 		$reason = 'Turno 4x4: en esa semana tiene cuatro días de turno.';
 
@@ -313,13 +320,13 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(2, self::balance($person, 'administrativeDay')['available'], 'Available sets aside the adjusted days');
 
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
-		self::assertSame([-4], array_column(self::movements($person, 'use'), 'quantity'), 'registration uses the adjusted days');
+		self::assertSame([-4], array_column(self::movements($person, 'kind', 'use'), 'quantity'), 'registration uses the adjusted days');
 		self::assertSame([422, ['message' => 'Esta solicitud ya está registrada.']], $adjusts(['days' => 3, 'reason' => $reason]));
 	}
 
 	public function testOnlyAnApprovedRequestOfShiftStaffHasItsDaysChanged(): void {
 		$regular = self::completed(self::$jefatura);
-		$approved = self::approved($regular, 'administrativeDay', self::march(1, 0), self::march(1, 1));
+		$approved = self::approved(self::$jefatura, $regular, 'administrativeDay', self::march(1, 0), self::march(1, 1));
 		$shift = self::completed(self::$jefatura, ['shift' => true]);
 		$pending = self::asks($shift, 'administrativeDay', self::march(1, 0), self::march(1, 1))['data']['request']['id'];
 		$body = ['days' => 1, 'reason' => 'Turno de noche.'];
@@ -339,18 +346,20 @@ class RequestsTest extends SeamTestCase {
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame([0.5, [['year' => self::$year, 'days' => 0.5]], []], [$preview['data']['days'], $preview['data']['years'], $preview['data']['errors']]);
-		$asked = self::asks($person, 'administrativeDay', $monday, $monday, 'morning');
+		$asked = self::sends($person, ['leaveType' => 'administrativeDay', 'from' => $monday, 'to' => $monday, 'half' => 'morning']);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		self::assertSame(['morning', 0.5], [$asked['data']['request']['half'], $asked['data']['request']['days']]);
 		self::assertSame(5.5, self::balance($person, 'administrativeDay')['available']);
+		self::assertSame([true, false], [self::balance($person, 'administrativeDay')['halves'], self::balance($person, 'annualLeave')['halves']],
+			'«Nueva solicitud» offers halves as each Balance says');
 		$id = $asked['data']['request']['id'];
 		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval")['status']);
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
-		self::assertSame([-0.5], array_column(self::movements($person, 'use'), 'quantity'), 'registration takes half a day off the Balance');
+		self::assertSame([-0.5], array_column(self::movements($person, 'kind', 'use'), 'quantity'), 'registration takes half a day off the Balance');
 
 		$noDays = [422, ['message' => 'En esas fechas no hay días hábiles: son fines de semana o días feriados.']];
-		self::assertSame($noDays, self::answer(self::asks($person, 'administrativeDay', self::march(1, 5), self::march(1, 5), 'afternoon')), 'a Saturday');
-		self::assertSame($noDays, self::answer(self::asks($person, 'administrativeDay', self::$year . '-01-01', self::$year . '-01-01', 'morning')), 'Año Nuevo');
+		self::assertSame($noDays, self::answer(self::sends($person, ['leaveType' => 'administrativeDay', 'from' => self::march(1, 5), 'to' => self::march(1, 5), 'half' => 'afternoon'])), 'a Saturday');
+		self::assertSame($noDays, self::answer(self::sends($person, ['leaveType' => 'administrativeDay', 'from' => self::$year . '-01-01', 'to' => self::$year . '-01-01', 'half' => 'morning'])), 'Año Nuevo');
 	}
 
 	public function testAHalfDayIsOneDayOfALeaveTypeTakenInHalvesInTheMorningOrTheAfternoon(): void {
@@ -360,12 +369,12 @@ class RequestsTest extends SeamTestCase {
 
 		self::assertSame([422, ['message' => 'Feriado legal: se pide por días enteros.']], $refused(['leaveType' => 'annualLeave', 'half' => 'morning']));
 		self::assertSame([422, ['message' => 'Elige mañana o tarde para el medio día.']], $refused(['leaveType' => 'administrativeDay', 'half' => 'noon']));
-		self::assertSame([422, ['message' => 'Elige el tipo de permiso: feriado legal o días administrativos.']], $refused(['unit' => 'habiles', 'half' => 'morning']));
+		self::assertSame([422, ['message' => 'Elige el tipo de permiso.']], $refused(['unit' => 'habiles', 'half' => 'morning']));
 		self::assertSame([422, ['message' => 'Un medio día empieza y termina el mismo día.']],
-			self::answer(self::asks($person, 'administrativeDay', $day, self::march(2, 2), 'afternoon')));
-		self::assertSame([422, ['message' => 'Feriado legal: se pide por días enteros.']], self::answer(self::asks($person, 'annualLeave', $day, $day, 'afternoon')));
-		self::assertSame([422, ['message' => 'Elige mañana o tarde para el medio día.']], self::answer(self::asks($person, 'administrativeDay', $day, $day, 'noon')));
-		self::assertSame([], self::ocs($person, 'GET', self::API . '/requests')['data']['requests'], 'nothing refused was saved');
+			self::answer(self::sends($person, ['leaveType' => 'administrativeDay', 'from' => $day, 'to' => self::march(2, 2), 'half' => 'afternoon'])));
+		self::assertSame([422, ['message' => 'Feriado legal: se pide por días enteros.']], self::answer(self::sends($person, ['leaveType' => 'annualLeave', 'from' => $day, 'to' => $day, 'half' => 'afternoon'])));
+		self::assertSame([422, ['message' => 'Elige mañana o tarde para el medio día.']], self::answer(self::sends($person, ['leaveType' => 'administrativeDay', 'from' => $day, 'to' => $day, 'half' => 'noon'])));
+		self::assertSame([], self::mine($person), 'nothing refused was saved');
 	}
 
 	public function testARequestAcross31DecemberTakesEachDayFromItsOwnYearAndRegistersOneUseMovementPerYear(): void {
@@ -380,25 +389,29 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame([['year' => $year, 'days' => $inYear], ['year' => $next, 'days' => $inNext]], $preview['data']['years']);
 		self::assertSame([
-			['year' => $year, 'balance' => 15, 'inFlight' => 0, 'available' => 15, 'accumulated' => 0],
-			['year' => $next, 'balance' => 15, 'inFlight' => 0, 'available' => 15, 'accumulated' => 0],
+			['year' => $year, 'balance' => 15, 'inFlight' => 0, 'available' => 15],
+			['year' => $next, 'balance' => 15, 'inFlight' => 0, 'available' => 15],
 		], $preview['data']['available'], 'next year\'s Balance is what the Year close will grant');
 		self::assertSame([], $preview['data']['errors']);
 
-		$id = self::approved($person, 'annualLeave', $from, $to);
+		$id = self::approved(self::$jefatura, $person, 'annualLeave', $from, $to);
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
 
 		self::assertSame([
 			['period' => $next, 'date' => "$next-01-01", 'quantity' => -$inNext, 'request' => $id],
 			['period' => $year, 'date' => $from, 'quantity' => -$inYear, 'request' => $id],
 		], array_map(static fn (array $movement): array => array_intersect_key($movement, ['period' => 0, 'date' => 0, 'quantity' => 0, 'request' => 0]),
-			self::movements($person, 'use')), 'one «Uso» Movement per year, each in its own period');
+			self::movements($person, 'kind', 'use')), 'one «Uso» Movement per year, each in its own period');
+		$periods = array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['periods'],
+			static fn (array $balance): bool => $balance['leaveType'] === 'annualLeave');
+		self::assertSame([[$year, 15 - $inYear], [$next, -$inNext]], array_values(array_map(static fn (array $balance): array => [$balance['period'], $balance['balance']], $periods)),
+			'«Mis días» answers the Balance of every open period: this year\'s, and next year\'s, which a Movement already reached');
 	}
 
 	public function testTheDaysOfARequestAcross31DecemberAreNotAdjusted(): void {
 		$year = self::$year;
 		$person = self::completed(self::$jefatura, ['shift' => true]);
-		$id = self::approved($person, 'administrativeDay', "$year-12-30", ($year + 1) . '-01-04');
+		$id = self::approved(self::$jefatura, $person, 'administrativeDay', "$year-12-30", ($year + 1) . '-01-04');
 
 		self::assertSame([422, ['message' => 'Solo se ajustan los días de una solicitud dentro de un mismo año.']],
 			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/adjustment", ['days' => 2, 'reason' => 'Turno de noche.'])));
@@ -425,7 +438,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([], self::previews($person, ['from' => self::march(1, 0), 'to' => self::march(1, 4), 'leaveType' => 'annualLeave'])['data']['warnings'],
 			'five days leave ten');
 		self::assertSame([], self::asks($person, 'annualLeave', self::march(1, 0), self::march(2, 4))['data']['request']['warnings'], 'the block itself');
-		self::assertSame([], self::previews($person, ['from' => self::monday('february', 1, 0), 'to' => self::monday('february', 1, 1), 'leaveType' => 'annualLeave'])['data']['warnings'],
+		self::assertSame([], self::previews($person, ['from' => self::weekdayOf('february', 1, 0), 'to' => self::weekdayOf('february', 1, 1), 'leaveType' => 'annualLeave'])['data']['warnings'],
 			'the year already has its block in flight');
 	}
 
@@ -433,11 +446,16 @@ class RequestsTest extends SeamTestCase {
 		$person = self::completed(self::$jefatura);
 		$year = self::$year;
 		self::assertSame(201, self::asks($person, 'annualLeave', self::march(1, 0), self::march(1, 1))['status']);
+		$teammate = self::completed(self::$jefatura);
+		$card = self::asks($teammate, 'annualLeave', "$year-12-28", "$year-12-31")['data']['request']['id'];
+		$totals = static fn (): array => array_column(self::ocs(self::$officer, 'GET', self::API . '/totals?period=year&jefatura=' . self::$jefatura)['data']['totals'],
+			null, 'leaveType')['annualLeave'];
+		$before = $totals();
 
 		$preview = self::ocs($person, 'GET', self::API . '/requests/accumulation/preview');
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
-		self::assertSame(['year' => $year, 'days' => 13, 'errors' => [], 'warnings' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight');
+		self::assertSame(['year' => $year, 'days' => 13, 'unit' => 'habiles', 'errors' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight, in its unit');
 		$asked = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => 'Quiero juntarlo con el del próximo año.']);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];
@@ -449,6 +467,8 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame("$person pide acumular su feriado legal $year", self::notification(self::$jefatura, $request['id'])['subject']);
 
 		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/{$request['id']}/approval")['status']);
+		self::assertSame([], array_values(array_filter(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['away'],
+			static fn (array $away): bool => $away['request'] === $card && $away['absence']['person']['uid'] === $person)), 'an approved Accumulation is no day away on 31 December');
 		self::assertSame([422, ['message' => 'Una acumulación no cuenta días: sus días no se ajustan.']],
 			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/{$request['id']}/adjustment", ['days' => 2, 'reason' => 'Turno.'])));
 		$registered = self::ocs(self::$officer, 'POST', self::API . "/requests/{$request['id']}/registration");
@@ -456,8 +476,11 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(201, $registered['status'], json_encode($registered['data']));
 		self::assertSame('registered', $registered['data']['request']['state']);
 		self::assertIsInt($registered['data']['request']['folio']);
-		self::assertSame([], self::movements($person, 'use'), 'registering it writes no Movement');
+		self::assertSame([], self::movements($person, 'kind', 'use'), 'registering it writes no Movement');
 		self::assertSame(15, self::balance($person, 'annualLeave')['balance']);
+		self::assertSame($before, $totals(), '«Totales» counts no day of it');
+		$member = array_column(self::ocs(self::$jefatura, 'GET', self::API . '/team')['data']['people'], null, 'uid')[$person];
+		self::assertSame([], $member['absences'], '«Mi equipo» lists no absence for it');
 		self::assertStringContainsString("Al cierre del año, tu feriado legal $year sin usar pasa a " . ($year + 1), self::notification($person, $request['id'])['message']);
 	}
 
@@ -465,50 +488,452 @@ class RequestsTest extends SeamTestCase {
 		$year = self::$year;
 		$asks = static fn (string $person): array => self::answer(self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => '']));
 		self::assertSame([422, ['message' => 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.']], $asks(self::person()));
-		self::assertSame([422, ['message' => 'Estás a honorarios: sin feriado legal ni días administrativos.']],
+		self::assertSame([422, ['message' => 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.']],
 			$asks(self::completed(self::$jefatura, ['regime' => 'honorarios'])));
 		self::assertSame([422, ['message' => sprintf('Tendrás feriado legal desde el 2 de enero de %d, al cumplir más de un año de servicio.', $year + 1)]],
 			$asks(self::completed(self::$jefatura, ['startDate' => "$year-01-01", 'regimeFrom' => "$year-01-01", 'priorMonths' => 0])));
 		self::assertSame([422, ['message' => "Recursos Humanos aún no fija tus días administrativos de $year: ingresaste a mitad de año."]],
 			$asks(self::completed(self::$jefatura, ['startDate' => "$year-03-02", 'regimeFrom' => "$year-03-02", 'priorMonths' => 0])));
 		$person = self::completed(self::$jefatura);
-		self::assertSame(201, self::asks($person, 'annualLeave', self::monday('february', 1, 0), self::monday('february', 3, 4))['status'], 'all 15 days in flight');
+		self::assertSame(201, self::asks($person, 'annualLeave', self::weekdayOf('february', 1, 0), self::weekdayOf('february', 3, 4))['status'], 'all 15 days in flight');
 
 		self::assertSame([422, ['message' => "No te queda feriado legal $year sin usar para acumular."]], $asks($person));
 		self::assertSame([422, ['message' => 'El comentario va en a lo más 1000 caracteres.']],
 			self::answer(self::ocs(self::completed(self::$jefatura), 'POST', self::API . '/requests/accumulation', ['comment' => str_repeat('a', 1001)])));
 	}
 
-	public function testAnAccumulationThatWouldKeepThreePeriodsWarnsThatTheOldestLapses(): void {
+	public function testThePersonWithdrawsAPendingRequestWhichLeavesNoMovementAndFreesAvailable(): void {
 		$person = self::completed(self::$jefatura);
-		$year = self::$year;
-		self::occ('recursos_humanos:grants', '--date=' . ($year - 1) . '-12-31');
-		$warning = sprintf('Ya tienes acumulado el feriado legal %d: si acumulas el de %d, al cierre del año caduca el de %d, porque nunca se guardan más de 2 períodos.', $year - 1, $year, $year - 1);
+		$id = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 1))['data']['request']['id'];
+		$movements = self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'];
+		self::assertSame(4, self::balance($person, 'administrativeDay')['available']);
 
-		self::assertSame([$warning], self::ocs($person, 'GET', self::API . '/requests/accumulation/preview')['data']['warnings']);
-		$asked = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => '']);
+		self::assertSame(403, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/withdrawal")['status'], 'the decider decides, the person withdraws');
+		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/withdrawal")['status']);
+		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/withdrawal")['status']);
+		self::assertSame(404, self::ocs($person, 'POST', self::API . '/requests/2147483000/withdrawal')['status']);
 
-		self::assertSame(201, $asked['status'], 'a warning never refuses the send');
-		self::assertSame([$warning], $asked['data']['request']['warnings']);
+		$withdrawn = self::ocs($person, 'POST', self::API . "/requests/$id/withdrawal");
+
+		self::assertSame(201, $withdrawn['status'], json_encode($withdrawn['data']));
+		self::assertSame('withdrawn', $withdrawn['data']['request']['state']);
+		self::assertSame(['kind' => 'withdrawn', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($withdrawn['data']['request'])[1]);
+		self::assertSame(['balance' => 6, 'available' => 6], array_intersect_key(self::balance($person, 'administrativeDay'), ['balance' => 0, 'available' => 0]));
+		self::assertSame($movements, self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a Withdraw writes no Movement');
+		self::assertNotContains($id, self::toDecide(self::$jefatura));
+		self::assertSame(["$person desistió de su solicitud"], array_column(self::notifications(self::$jefatura, $id), 'subject'),
+			'the decider is told, and the ask leaves their notifications');
+		self::assertSame(201, self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 1))['status'], 'a withdrawn Request overlaps nothing');
+		self::assertSame([422, ['message' => 'Solo se desiste de una solicitud que nadie ha decidido; si ya está aprobada, pide su anulación.']],
+			self::answer(self::ocs($person, 'POST', self::API . "/requests/$id/withdrawal")));
+		$approved = self::approved(self::$jefatura, $person, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+		self::assertSame(422, self::ocs($person, 'POST', self::API . "/requests/$approved/withdrawal")['status'], 'an approved Request is not withdrawn');
 	}
 
-	public function testAnnualLeaveUsesTheAccumulatedPeriodFirst(): void {
+	public function testAConfirmedCancellationOfARegisteredRequestReturnsTheDaysByAnAnulacionMovementOnceHrRegistersIt(): void {
+		$person = self::completed(self::$jefatura);
+		[$id, $from, $to] = self::approvedAhead($person, 'annualLeave');
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
+		self::assertSame(['balance' => 10, 'inFlight' => 0, 'available' => 10], self::availableIn($person, 'annualLeave', $from, $to));
+
+		$asked = self::ocs($person, 'POST', self::API . "/requests/$id/cancellation");
+
+		self::assertSame(201, $asked['status'], json_encode($asked['data']));
+		self::assertSame(['registered', 'asked'], [$asked['data']['request']['state'], $asked['data']['request']['cancellation']]);
+		self::assertSame(['kind' => 'cancellationAsked', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($asked['data']['request'])[3]);
+		self::assertSame("$person pide anular su solicitud", self::notification(self::$jefatura, $id)['subject']);
+		self::assertContains($id, self::toDecide(self::$jefatura), '«Por decidir» lists the Cancellation');
+		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status'], 'HR registers, it does not confirm');
+		self::assertSame(403, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		foreach (['confirmation' => self::$jefatura, 'non-confirmation' => self::$jefatura, 'registration' => self::$officer] as $step => $who) {
+			self::assertSame(404, self::ocs($who, 'POST', self::API . "/requests/2147483000/cancellation/$step", ['reason' => 'Sin motivo.'])['status'], $step);
+		}
+		self::assertSame([422, ['message' => 'Solo se registra una anulación confirmada por quien decide la solicitud.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")));
+
+		$confirmed = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/confirmation");
+
+		self::assertSame(201, $confirmed['status'], json_encode($confirmed['data']));
+		self::assertSame(['registered', 'confirmed'], [$confirmed['data']['request']['state'], $confirmed['data']['request']['cancellation']]);
+		self::assertSame(['kind' => 'cancellationConfirmed', 'actor' => self::$jefatura, 'capacity' => 'delegation', 'delegation' => ['number' => '1234', 'date' => self::$year . '-01-01'], 'note' => null],
+			self::trail($confirmed['data']['request'])[4]);
+		self::assertSame([422, ['message' => 'No hay una anulación pedida por decidir en esta solicitud.']],
+			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/confirmation")));
+		self::assertNotContains($id, self::toDecide(self::$jefatura));
+		self::assertNull(self::notification(self::$jefatura, $id), 'the decided Cancellation leaves the decider\'s notifications');
+		self::assertSame(['balance' => 10, 'inFlight' => 0, 'available' => 10], self::availableIn($person, 'annualLeave', $from, $to), 'only HR\'s registration returns the days');
+		self::assertContains($id, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'), '«Por registrar» lists the confirmed Cancellation');
+		self::assertSame(403, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/registration")['status']);
+
+		$cancelled = self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration");
+
+		self::assertSame(201, $cancelled['status'], json_encode($cancelled['data']));
+		self::assertSame('cancelled', $cancelled['data']['request']['state']);
+		self::assertSame(['kind' => 'cancellationRegistered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($cancelled['data']['request'])[5]);
+		$folio = $cancelled['data']['request']['folio'];
+		$next = self::$year + 1;
+		self::assertSame([['period' => $next, 'date' => $from, 'quantity' => 5, 'request' => $id, 'actor' => self::$officer,
+			'reason' => sprintf('Anulación del folio %d: Feriado legal, del %d al %d de marzo de %d.', $folio, (int)substr($from, 8), (int)substr($to, 8), $next)]],
+			array_map(static fn (array $movement): array => ['period' => $movement['period'], 'date' => $movement['date'], 'quantity' => $movement['quantity'],
+				'request' => $movement['request'], 'actor' => $movement['actor']['uid'], 'reason' => $movement['reason']], self::movements($person, 'kind', 'cancellation')),
+			'one «Anulación» Movement gives back the days of the «Uso» it undoes');
+		self::assertSame(['balance' => 15, 'inFlight' => 0, 'available' => 15], self::availableIn($person, 'annualLeave', $from, $to));
+		self::assertNotContains($id, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'));
+		self::assertSame([422, ['message' => 'Esta anulación ya está registrada.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")));
+		$notice = self::notification($person, $id);
+		self::assertSame(self::$officer . ' registró la anulación de tu solicitud', $notice['subject']);
+		self::assertStringContainsString('los días vuelven a tu disponible', $notice['message']);
+	}
+
+	public function testAConfirmedCancellationOfAnApprovedRequestFreesAvailableWithoutAMovement(): void {
+		$person = self::completed(self::$jefatura);
+		[$id, $from, $to] = self::approvedAhead($person, 'administrativeDay');
+		self::assertSame(201, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation")['status']);
+		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
+		self::assertSame(['balance' => 6, 'inFlight' => 5, 'available' => 1], self::availableIn($person, 'administrativeDay', $from, $to));
+
+		self::assertSame([422, ['message' => 'Esta solicitud tiene una anulación confirmada: registra la anulación.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")));
+		$cancelled = self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration");
+
+		self::assertSame(201, $cancelled['status'], json_encode($cancelled['data']));
+		self::assertSame(['cancelled', null], [$cancelled['data']['request']['state'], $cancelled['data']['request']['folio']]);
+		self::assertSame([], self::movements($person, 'kind', 'cancellation'), 'an unregistered Request took no days, so none come back');
+		self::assertSame(['balance' => 6, 'inFlight' => 0, 'available' => 6], self::availableIn($person, 'administrativeDay', $from, $to));
+	}
+
+	public function testNotConfirmingACancellationNeedsAReasonAndLeavesTheRequestAsItWas(): void {
+		$person = self::completed(self::$jefatura);
+		[$id, $from, $to] = self::approvedAhead($person, 'annualLeave');
+		self::assertSame(201, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation")['status']);
+		$refuses = static fn (string $reason): array => self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/non-confirmation", ['reason' => $reason]));
+		$reason = 'Esa semana ya está cubierta con tu reemplazo: mantengamos tu feriado.';
+
+		self::assertSame([422, ['message' => 'Escribe el motivo: la persona lo ve en su solicitud.']], $refuses('  '));
+		self::assertSame([422, ['message' => 'El motivo va en a lo más 1000 caracteres.']], $refuses(str_repeat('a', 1001)));
+		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/non-confirmation", ['reason' => $reason])['status']);
+
+		[$status, $data] = $refuses($reason);
+
+		self::assertSame(201, $status, json_encode($data));
+		self::assertSame(['approved', 'notConfirmed'], [$data['request']['state'], $data['request']['cancellation']]);
+		self::assertSame(['kind' => 'cancellationNotConfirmed', 'actor' => self::$jefatura, 'capacity' => 'delegation', 'delegation' => ['number' => '1234', 'date' => self::$year . '-01-01'], 'note' => $reason],
+			self::trail($data['request'])[3]);
+		self::assertSame(['balance' => 15, 'inFlight' => 5, 'available' => 10], self::availableIn($person, 'annualLeave', $from, $to), 'still approved, still in flight');
+		$notice = self::notification($person, $id);
+		self::assertSame(self::$jefatura . ' no confirmó la anulación de tu solicitud', $notice['subject']);
+		self::assertStringContainsString("«{$reason}»", $notice['message']);
+		self::assertSame([422, ['message' => 'Solo se registra una anulación confirmada por quien decide la solicitud.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/registration")));
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status'], 'HR registers it as before');
+		self::assertSame(201, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation")['status'], 'the person may ask again');
+	}
+
+	public function testACancellationIsAskedOnlyByThePersonOfAnApprovedRequestBeforeItsDatesStart(): void {
 		$person = self::completed(self::$jefatura);
 		$year = self::$year;
-		self::occ('recursos_humanos:grants', '--date=' . ($year - 1) . '-12-31');
-		self::assertSame([[$year - 1, 15, 15], [$year, 15, 15]], self::periods($person, 'annualLeave'), 'the accumulated period is shown apart');
-		[$from, $to] = [self::monday('february', 1, 0), self::monday('february', 4, 4)];
+		$started = self::approved(self::$jefatura, $person, 'annualLeave', "$year-01-01", "$year-01-07");
+		$pending = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
+		[$ahead] = self::approvedAhead($person, 'administrativeDay');
+		$asks = static fn (int $id, ?string $who = null): array => self::answer(self::ocs($who ?? $person, 'POST', self::API . "/requests/$id/cancellation"));
 
-		$preview = self::previews($person, ['from' => $from, 'to' => $to, 'leaveType' => 'annualLeave']);
+		self::assertSame([422, ['message' => 'Esta solicitud ya empezó: desde su primer día, solo Recursos Humanos la corrige.']], $asks($started));
+		self::assertSame([422, ['message' => 'Solo se pide la anulación de una solicitud aprobada; si nadie la ha decidido, desiste de ella.']], $asks($pending));
+		self::assertSame(403, $asks($ahead, self::$jefatura)[0]);
+		self::assertSame(403, $asks($ahead, self::$officer)[0]);
+		self::assertSame(404, $asks($ahead, self::person())[0]);
+		self::assertSame(404, $asks(2147483000)[0]);
+		self::assertSame(201, $asks($ahead)[0]);
+		self::assertSame([422, ['message' => 'La anulación de esta solicitud ya está pedida.']], $asks($ahead));
+	}
 
-		self::assertSame([20, [['year' => $year, 'balance' => 30, 'inFlight' => 0, 'available' => 30, 'accumulated' => 15]], []],
-			[$preview['data']['days'], $preview['data']['available'], $preview['data']['errors']]);
-		$id = self::approved($person, 'annualLeave', $from, $to);
-		self::assertSame([[$year - 1, 15, 0], [$year, 15, 10]], self::periods($person, 'annualLeave'), 'the days in flight come off the accumulated period first');
-		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
+	public function testEveryLegalLeaveTypeIsListedWithItsUnitItsFixedDaysAndBereavementsRelationships(): void {
+		$listed = self::ocs(self::person(), 'GET', self::API . '/leave-types');
 
-		self::assertSame([[$year, -5], [$year - 1, -15]], array_map(static fn (array $movement): array => [$movement['period'], $movement['quantity']], self::movements($person, 'use')));
-		self::assertSame([[$year, 10, 10]], self::periods($person, 'annualLeave'), 'a spent accumulated period is no longer open');
+		self::assertSame(200, $listed['status'], json_encode($listed['data']));
+		// The Local leave types other tests add come after the seven Legal ones.
+		$types = array_slice(array_column($listed['data']['leaveTypes'], null, 'id'), 0, 7);
+		self::assertSame(['annualLeave', 'administrativeDay', 'training', 'unpaidLeave', 'marriage', 'bereavement', 'birth'], array_keys($types));
+		self::assertSame([
+			'annualLeave' => ['habiles', null, true],
+			'administrativeDay' => ['habiles', null, true],
+			'training' => ['habiles', null, true],
+			'unpaidLeave' => ['corridos', null, false],
+			'marriage' => ['habiles', 5, false],
+			'bereavement' => [null, null, false],
+			'birth' => ['habiles', 5, false],
+		], array_map(static fn (array $type): array => [$type['unit'], $type['days'], $type['balance']], $types));
+		self::assertSame([
+			['id' => 'child', 'title' => 'Hijo o hija', 'unit' => 'corridos', 'days' => 10],
+			['id' => 'spouse', 'title' => 'Cónyuge o conviviente civil', 'unit' => 'corridos', 'days' => 7],
+			['id' => 'childInGestation', 'title' => 'Hijo o hija en gestación', 'unit' => 'habiles', 'days' => 7],
+			['id' => 'parentOrSibling', 'title' => 'Padre, madre, hermano o hermana', 'unit' => 'habiles', 'days' => 4],
+		], $types['bereavement']['relationships']);
+	}
+
+	/** @return array<string, array{string, ?string, string, int, array{int, int}, array{int, int}}> type, relationship, unit, days, first and last day as march() weeks and offsets */
+	public static function fixedLengths(): array {
+		return [
+			'marriage' => ['marriage', null, 'habiles', 5, [1, 0], [1, 4]],
+			'marriage from a Saturday' => ['marriage', null, 'habiles', 5, [1, 5], [2, 4]],
+			'birth' => ['birth', null, 'habiles', 5, [1, 0], [1, 4]],
+			'bereavement of a child' => ['bereavement', 'child', 'corridos', 10, [1, 0], [2, 2]],
+			'bereavement of a spouse' => ['bereavement', 'spouse', 'corridos', 7, [1, 0], [1, 6]],
+			'bereavement of a child in gestation' => ['bereavement', 'childInGestation', 'habiles', 7, [1, 0], [2, 1]],
+			'bereavement of a parent or sibling' => ['bereavement', 'parentOrSibling', 'habiles', 4, [1, 0], [1, 3]],
+		];
+	}
+
+	/**
+	 * @dataProvider fixedLengths
+	 * @param array{int, int} $first
+	 * @param array{int, int} $last
+	 */
+	public function testAFixedLengthLeaveEndsWhereItsDaysRunOutInItsUnit(string $type, ?string $relationship, string $unit, int $days, array $first, array $last): void {
+		$person = self::completed(self::$jefatura);
+		$from = self::march(...$first);
+		$asked = array_filter(['leaveType' => $type, 'from' => $from, 'relationship' => $relationship]);
+
+		$preview = self::previews($person, $asked);
+		$request = self::sends($person, $asked);
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		self::assertSame([self::march(...$last), $days, $unit, [], []],
+			[$preview['data']['to'], $preview['data']['days'], $preview['data']['unit'], $preview['data']['errors'], $preview['data']['available']]);
+		self::assertSame(201, $request['status'], json_encode($request['data']));
+		self::assertSame([$from, self::march(...$last), $days, $unit, $relationship, 'pending'],
+			[$request['data']['request']['from'], $request['data']['request']['to'], $request['data']['request']['days'], $request['data']['request']['unit'],
+				$request['data']['request']['relationship'], $request['data']['request']['state']]);
+	}
+
+	public function testAFixedLengthLeaveRefusesAnEndOtherThanItsOwnAndBereavementNeedsItsRelationship(): void {
+		$person = self::completed(self::$jefatura);
+		$from = self::march(1, 0);
+		$monday = (int)substr($from, 8);
+		$refused = static fn (string $message): array => [[422, ['message' => $message]], [422, ['message' => $message]]];
+		// The send and the live count refuse alike.
+		$both = static fn (array $asked): array => [self::answer(self::sends($person, $asked + ['from' => $from])), self::answer(self::previews($person, $asked + ['from' => $from]))];
+
+		self::assertSame($refused(sprintf('Matrimonio o unión civil: son 5 días hábiles desde el %d de marzo de %d, hasta el %d de marzo de %d.', $monday, self::$year, $monday + 4, self::$year)),
+			$both(['leaveType' => 'marriage', 'to' => self::march(1, 3)]));
+		self::assertSame($refused('Elige el parentesco con la persona fallecida.'), $both(['leaveType' => 'bereavement']));
+		self::assertSame($refused('Elige el parentesco con la persona fallecida.'), $both(['leaveType' => 'bereavement', 'relationship' => 'cousin']));
+		self::assertSame($refused('Solo el permiso por fallecimiento lleva parentesco.'), $both(['leaveType' => 'birth', 'relationship' => 'child']));
+		self::assertSame($refused(sprintf('Todavía no está la lista de días feriados de %d.', self::$year + 3)),
+			$both(['leaveType' => 'birth', 'from' => (self::$year + 3) . '-03-01']));
+		self::assertSame($refused('Elige el tipo de permiso.'), $both(['leaveType' => 'overtime']));
+	}
+
+	public function testMarriageWarnsWithoutRefusingWhenItStartsWithinThirtyDays(): void {
+		$person = self::completed(self::$jefatura);
+		$soon = (new DateTimeImmutable(sprintf('first monday of january %d', self::$year), new DateTimeZone('UTC')))->format('Y-m-d');
+		$warning = sprintf('Matrimonio o unión civil: la ley pide avisar con 30 días de anticipación, y esta solicitud empieza el %d de enero de %d.', (int)substr($soon, 8), self::$year);
+		$preview = static fn (string $from): array => self::previews($person, ['leaveType' => 'marriage', 'from' => $from])['data'];
+
+		self::assertSame([[$warning], []], [$preview($soon)['warnings'], $preview($soon)['errors']], 'a first day within 30 days of today, or past, warns');
+		self::assertSame([[], []], [$preview(self::march(1, 0, self::$year + 1))['warnings'], $preview(self::march(1, 0, self::$year + 1))['errors']]);
+		self::assertSame(201, self::sends($person, ['leaveType' => 'marriage', 'from' => $soon])['status'], 'the warning never refuses');
+	}
+
+	public function testUnpaidLeaveAboveNinetyDiasCorridosInTheYearIsRefusedCountingRegisteredAndInFlightRequests(): void {
+		$person = self::completed(self::$jefatura);
+		$year = self::$year;
+		$registered = self::approved(self::$jefatura, $person, 'unpaidLeave', "$year-04-01", "$year-05-30");
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$registered/registration")['status']);
+		self::assertSame(201, self::asks($person, 'unpaidLeave', "$year-06-01", "$year-06-20")['status']);
+		$reason = sprintf('%d: con esta solicitud sumas 91 días corridos sin goce de remuneraciones, y el máximo del año es 90 días corridos.', $year);
+
+		$preview = self::previews($person, ['leaveType' => 'unpaidLeave', 'from' => "$year-07-01", 'to' => "$year-07-11"]);
+
+		self::assertSame([200, 11, 'corridos', [$reason]], [$preview['status'], $preview['data']['days'], $preview['data']['unit'], $preview['data']['errors']]);
+		self::assertSame([422, ['message' => $reason]], self::answer(self::asks($person, 'unpaidLeave', "$year-07-01", "$year-07-11")));
+		self::assertSame(201, self::asks($person, 'unpaidLeave', "$year-07-01", "$year-07-10")['status'], '60 + 20 + 10 is the most of the year');
+		self::assertSame([], self::movements($person, 'kind', 'use'), 'a Leave type without a Balance writes no Movement');
+	}
+
+	public function testTrainingIsAskedAgainstItsFiveDaysAYear(): void {
+		$person = self::completed(self::$jefatura);
+
+		self::assertSame([422, ['message' => sprintf('%d: pides 6 días hábiles y tu disponible es 5: saldo 5.', self::$year)]],
+			self::answer(self::asks($person, 'training', self::march(1, 0), self::march(2, 0))));
+		self::assertSame(201, self::asks($person, 'training', self::march(1, 0), self::march(1, 4))['status']);
+		self::assertSame(0, self::balance($person, 'training')['available']);
+	}
+
+	public function testHrAndTheJefaturaEnterARequestOnSomeonesBehalfWhichGoesThroughTheSameFlow(): void {
+		$rut = self::rut();
+		$person = self::completed(self::$jefatura, ['rut' => $rut]);
+		$colleague = self::completed(self::person());
+		$forPerson = static fn (string $who, string $from, ?string $as = null): array => self::sends($who,
+			['leaveType' => 'administrativeDay', 'from' => $from, 'to' => $from, 'rut' => $as ?? $rut]);
+
+		$preview = self::previews(self::$officer, ['leaveType' => 'annualLeave', 'from' => self::march(1, 0), 'to' => self::march(1, 0), 'rut' => $rut]);
+		$byHr = $forPerson(self::$officer, self::march(1, 0));
+		$byJefatura = $forPerson(self::$jefatura, self::march(1, 1));
+
+		self::assertSame([200, [], 15], [$preview['status'], $preview['data']['errors'], $preview['data']['available'][0]['balance']], 'the preview counts against the person\'s days');
+		foreach ([[$byHr, self::$officer], [$byJefatura, self::$jefatura]] as [$entered, $by]) {
+			self::assertSame(201, $entered['status'], json_encode($entered['data']));
+			self::assertSame([$person, $by, $by], [$entered['data']['request']['person']['uid'], $entered['data']['request']['enteredBy']['uid'],
+				self::trail($entered['data']['request'])[0]['actor']]);
+		}
+		$id = $byHr['data']['request']['id'];
+		self::assertSame([$byJefatura['data']['request']['id'], $id], array_column(self::mine($person), 'id'),
+			'the person reads them among their own');
+		self::assertNotNull(self::notification(self::$jefatura, $id), 'the decider hears of it');
+		$approved = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval");
+		self::assertSame([201, 'approved'], [$approved['status'], $approved['data']['request']['state'] ?? null]);
+		self::assertSame(4, self::balance($person, 'administrativeDay')['available']);
+
+		$own = $forPerson($person, self::march(1, 2));
+		self::assertSame([201, null], [$own['status'], $own['data']['request']['enteredBy']], 'the person\'s own RUT is their own Request');
+		$refusal = [404, ['message' => 'No encontramos a esa persona entre las que puedes ingresar solicitudes: Recursos Humanos ingresa por cualquiera, y cada jefatura, por las personas a su cargo.']];
+		self::assertSame($refusal, self::answer($forPerson($colleague, self::march(1, 3))), 'only HR and the person\'s Jefatura');
+		self::assertSame($refusal, self::answer($forPerson(self::$officer, self::march(1, 3), self::rut())), 'a RUT with no record');
+		self::assertSame($refusal[0], self::previews($colleague, ['leaveType' => 'annualLeave', 'from' => self::march(1, 3), 'to' => self::march(1, 3), 'rut' => $rut])['status']);
+	}
+
+	public function testEnNombreDeListsEveryoneForHrTheJefaturasPeopleForAJefaturaAndNobodyForTheRest(): void {
+		$person = self::completed(self::$jefatura);
+		$colleague = self::completed(self::person());
+		$listed = static fn (string $who): array => array_column(self::ocs($who, 'GET', self::API . '/requests/on-behalf')['data']['people'], 'rut', 'uid');
+
+		self::assertArrayHasKey($person, $listed(self::$officer));
+		self::assertArrayHasKey($colleague, $listed(self::$officer));
+		self::assertArrayHasKey($person, $listed(self::$jefatura));
+		self::assertArrayNotHasKey($colleague, $listed(self::$jefatura));
+		self::assertSame([], $listed($person));
+	}
+
+	public function testARequestForDaysAlreadyPastIsMarkedIngresadaDespues(): void {
+		$person = self::completed(self::$jefatura);
+		$asks = static fn (int $year): array => self::sends($person, ['leaveType' => 'bereavement', 'relationship' => 'child', 'from' => "$year-03-02"]);
+
+		$past = $asks(self::$year - 1);
+		$ahead = $asks(self::$year + 1);
+
+		self::assertSame([201, true], [$past['status'], $past['data']['request']['late'] ?? null], json_encode($past['data']));
+		self::assertSame([201, false], [$ahead['status'], $ahead['data']['request']['late'] ?? null]);
+		self::assertSame([false, true], array_column(self::mine($person), 'late'), '«Mis solicitudes» carries the mark');
+	}
+
+	public function testAPersonOnHonorariosOnlyInformsAnAbsenceWhichTheirJefaturaAcknowledgesWithoutABalance(): void {
+		$person = self::completed(self::$jefatura, ['regime' => 'honorarios']);
+		foreach (['annualLeave', 'administrativeDay'] as $type) {
+			self::assertSame([422, ['message' => 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.']],
+				self::answer(self::asks($person, $type, self::march(1, 0), self::march(1, 0))));
+		}
+
+		$types = array_column(self::ocs($person, 'GET', self::API . '/leave-types')['data']['leaveTypes'], 'id');
+		self::assertSame('absenceNotice', end($types), '«Nueva solicitud» lists the Absence notice last');
+		$informed = self::asks($person, 'absenceNotice', self::march(1, 4), self::march(2, 0));
+
+		self::assertSame(201, $informed['status'], json_encode($informed['data']));
+		$notice = $informed['data']['request'];
+		$id = $notice['id'];
+		self::assertSame(['informed', 'Aviso de ausencia', 'corridos', 4, []], [$notice['state'], $notice['leaveTypeTitle'], $notice['unit'], $notice['days'], $notice['available']]);
+		self::assertSame([['kind' => 'informed', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null]], self::trail($notice));
+		self::assertSame([], self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a notice writes no Movement');
+		self::assertSame($person . ' informa una ausencia', self::notification(self::$jefatura, $id)['subject'] ?? null);
+		self::assertContains($id, self::toDecide(self::$jefatura), '«Por decidir» lists the notice');
+
+		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/acknowledgement")['status']);
+		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.']],
+			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/acknowledgement")));
+		$acknowledged = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement");
+
+		self::assertSame(201, $acknowledged['status'], json_encode($acknowledged['data']));
+		self::assertSame('acknowledged', $acknowledged['data']['request']['state']);
+		self::assertSame(['kind' => 'acknowledged', 'actor' => self::$jefatura, 'capacity' => null, 'delegation' => null, 'note' => null],
+			self::trail($acknowledged['data']['request'])[1]);
+		self::assertNotContains($id, self::toDecide(self::$jefatura));
+		self::assertNull(self::notification(self::$jefatura, $id), 'the notice leaves the Jefatura\'s notifications');
+		self::assertSame([422, ['message' => 'Solo se toma conocimiento de un aviso de ausencia informado.']],
+			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement")));
+	}
+
+	public function testOnlyAPersonOnHonorariosInformsAnAbsenceAndAnAskedRequestIsNoNotice(): void {
+		$person = self::completed(self::$jefatura);
+		$asked = ['leaveType' => 'absenceNotice', 'from' => self::march(1, 0), 'to' => self::march(1, 0)];
+		$refusal = 'El aviso de ausencia es para quienes están a honorarios: pide el tipo de permiso que corresponde.';
+
+		self::assertSame([422, ['message' => $refusal]], self::answer(self::sends($person, $asked)));
+		self::assertSame([$refusal], self::previews($person, $asked)['data']['errors']);
+		$pending = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
+		self::assertSame([422, ['message' => 'Solo se toma conocimiento de un aviso de ausencia informado.']],
+			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$pending/acknowledgement")));
+	}
+
+	public function testHrRecordsASickLeaveByDatesOnlyRegisteredAtOnceWhichEveryoneButThePersonAndHrReadsAsAusente(): void {
+		$person = self::person();
+		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		// Saturday to Tuesday: a Sick leave counts in días corridos.
+		$from = self::march(1, 5);
+		$to = self::march(2, 1);
+		foreach ([$person, self::$jefatura] as $other) {
+			self::assertSame([403, ['message' => 'Solo Recursos Humanos registra las licencias médicas.']],
+				self::answer(self::recordsSickLeave($other, ['rut' => $rut, 'from' => $from, 'to' => $to])));
+		}
+
+		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $from, 'to' => $to, 'comment' => 'Diagnóstico']);
+
+		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
+		$sick = $recorded['data']['request'];
+		self::assertSame(['sickLeave', 'Licencia médica', 'registered', 'corridos', 4, null, null, self::$officer],
+			[$sick['leaveType'], $sick['leaveTypeTitle'], $sick['state'], $sick['unit'], $sick['days'], $sick['comment'], $sick['folio'], $sick['enteredBy']['uid'] ?? null]);
+		self::assertSame([['kind' => 'registered', 'actor' => self::$officer, 'capacity' => null, 'delegation' => null, 'note' => null]], self::trail($sick));
+		self::assertSame(['sickLeaveDays'], array_column($sick['ruleVersions'], 'rule'));
+		self::assertSame([], self::movements($person, 'leaveType', 'sickLeave'), 'a Sick leave writes no Movement');
+		self::assertSame(15, self::balance($person, 'annualLeave')['balance']);
+		self::assertNotContains($sick['id'], array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'), 'nothing waits to be registered');
+
+		$id = $sick['id'];
+		$reads = static fn (string $reader): array => array_intersect_key(self::ocs($reader, 'GET', self::API . "/requests/$id")['data']['request'],
+			['leaveType' => 0, 'leaveTypeTitle' => 0, 'from' => 0, 'to' => 0, 'comment' => 0, 'enteredBy' => 0, 'ruleVersions' => 0, 'trail' => 0]);
+		self::assertSame(['sickLeave', 'Licencia médica'], array_values(array_intersect_key($reads($person), ['leaveType' => 0, 'leaveTypeTitle' => 0])));
+		self::assertSame('sickLeave', $reads(self::$officer)['leaveType']);
+		self::assertSame(['leaveType' => 'absent', 'leaveTypeTitle' => 'Ausente', 'from' => $from, 'to' => $to, 'comment' => null, 'enteredBy' => null, 'ruleVersions' => [], 'trail' => []],
+			$reads(self::$jefatura), 'the Jefatura reads «Ausente» and the dates, nothing else');
+		self::assertSame('sickLeave', self::mine($person)[0]['leaveType']);
+	}
+
+	public function testNobodyAsksForASickLeaveOrItsCancellationAndHrRecordsOneOnlyWithRealDatesForSomeoneWithARecord(): void {
+		$person = self::person();
+		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		$next = self::$year + 1;
+
+		self::assertSame([422, ['message' => 'La licencia médica la registra Recursos Humanos, solo con sus fechas.']],
+			self::answer(self::asks($person, 'sickLeave', self::march(1, 0), self::march(1, 0))));
+		self::assertSame(404, self::recordsSickLeave(self::$officer, ['rut' => self::rut(), 'from' => self::march(1, 0), 'to' => self::march(1, 0)])['status']);
+		self::assertSame([422, ['message' => 'Elige la fecha de inicio.']],
+			self::answer(self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => 'mañana', 'to' => self::march(1, 0)])));
+		self::assertSame([422, ['message' => 'La fecha de término es anterior a la de inicio.']],
+			self::answer(self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 1), 'to' => self::march(1, 0)])));
+
+		$ahead = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 0, $next), 'to' => self::march(1, 0, $next)])['data']['request']['id'];
+		self::assertSame([422, ['message' => 'La licencia médica la corrige Recursos Humanos.']],
+			self::answer(self::ocs($person, 'POST', self::API . "/requests/$ahead/cancellation")));
+	}
+
+	public function testASickLeaveOverARegisteredAnnualLeaveReturnsNoDayAndSaysSoByTheEstablishmentRule(): void {
+		$person = self::person();
+		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		$leave = self::approved(self::$jefatura, $person, 'annualLeave', self::march(1, 0), self::march(1, 4));
+		$folio = self::ocs(self::$officer, 'POST', self::API . "/requests/$leave/registration")['data']['request']['folio'];
+
+		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 2), 'to' => self::march(2, 0)]);
+
+		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
+		$sick = $recorded['data']['request'];
+		$monday = (int)substr(self::march(1, 0), 8);
+		self::assertSame(sprintf('No devuelve días del feriado legal registrado (folio %d, del %d al %d de marzo de %d): regla del establecimiento «Una licencia médica no suspende el feriado legal».',
+			$folio, $monday, $monday + 4, self::$year), self::trail($sick)[0]['note']);
+		$rule = array_column($sick['ruleVersions'], null, 'rule')['sickLeaveAnnualLeave'] ?? null;
+		self::assertSame(['Una licencia médica no suspende el feriado legal', true], [$rule['title'] ?? null, $rule['establishmentRule'] ?? null]);
+		self::assertSame([[-5, $leave]], array_map(static fn (array $use): array => [$use['quantity'], $use['request']], self::movements($person, 'kind', 'use')));
+		self::assertSame([10, 10], array_values(array_intersect_key(self::balance($person, 'annualLeave'), ['balance' => 0, 'available' => 0])), 'no day comes back');
 	}
 
 	/**
@@ -519,46 +944,13 @@ class RequestsTest extends SeamTestCase {
 	 */
 	private static function completed(?string $jefatura, array $change = []): string {
 		$uid = self::person();
-		$answer = self::ocs(self::$officer, 'POST', self::API . '/people', self::record($uid, ['jefatura' => $jefatura] + $change));
-		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		self::completes(self::$officer, $uid, ['jefatura' => $jefatura] + $change);
 		return $uid;
 	}
 
-	/** @return array{status: int, data: mixed} */
-	private static function asks(string $person, string $leaveType, string $from, string $to, ?string $half = null): array {
-		return self::ocs($person, 'POST', self::API . '/requests', ['leaveType' => $leaveType, 'from' => $from, 'to' => $to] + ($half === null ? [] : ['half' => $half]));
-	}
-
-	/**
-	 * @param array<string, string> $query
-	 * @return array{status: int, data: mixed} the count «Nueva solicitud» shows the person
-	 */
-	private static function previews(string $person, array $query): array {
-		return self::ocs($person, 'GET', self::API . '/requests/preview?' . http_build_query($query));
-	}
-
-	/** A Request the person asks and self::$jefatura, their Jefatura, approves; its id. */
-	private static function approved(string $person, string $leaveType, string $from, string $to): int {
-		$id = self::asks($person, $leaveType, $from, $to)['data']['request']['id'];
-		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval")['status']);
-		return $id;
-	}
-
-	/** @return list<array<string, mixed>> the person's Movements of one kind, newest first, as «Mis días» reads them */
-	private static function movements(string $person, string $kind): array {
-		return array_values(array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'],
-			static fn (array $movement): bool => $movement['kind'] === $kind));
-	}
-
-	/** A day of March this year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
-	private static function march(int $week, int $offset): string {
-		return self::monday('march', $week, $offset);
-	}
-
-	/** A day of $month this year: $week from its first Monday, $offset days after that Monday. */
-	private static function monday(string $month, int $week, int $offset): string {
-		return (new DateTimeImmutable(sprintf('first monday of %s %d', $month, self::$year), new DateTimeZone('UTC')))
-			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
+	/** @return list<array<string, mixed>> «Mis solicitudes»: the person's own Requests, newest first */
+	private static function mine(string $person): array {
+		return self::ocs($person, 'GET', self::API . '/requests')['data']['requests'];
 	}
 
 	/** The days Monday to Friday from $from to $to, both counted, but 1 January, Año Nuevo in every year. */
@@ -571,49 +963,24 @@ class RequestsTest extends SeamTestCase {
 	}
 
 	/**
-	 * @return list<array{int, float, float}> the person's open periods of a Leave type, oldest
-	 *                                        first, each as [period, Balance, Available]
+	 * A Request whose dates have not started on any day this suite runs: the person gets next
+	 * year's grants, as `occ recursos_humanos:grants` writes them on 1 January, and asks for the
+	 * first week of next March, which self::$jefatura approves.
+	 *
+	 * @return array{int, string, string} its id, first and last day
 	 */
-	private static function periods(string $person, string $type): array {
-		$periods = array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['periods'],
-			static fn (array $balance): bool => $balance['leaveType'] === $type);
-		return array_values(array_map(static fn (array $balance): array => [$balance['period'], $balance['balance'], $balance['available']], $periods));
+	private static function approvedAhead(string $person, string $leaveType): array {
+		$next = self::$year + 1;
+		self::occ('recursos_humanos:grants', "--date=$next-01-01");
+		$from = self::march(1, 0, $next);
+		$to = self::march(1, 4, $next);
+		return [self::approved(self::$jefatura, $person, $leaveType, $from, $to), $from, $to];
 	}
 
-	/** @return array<string, mixed> this year's Balance of a Leave type, as the person's «Mis días» reads it */
-	private static function balance(string $person, string $type): array {
-		return array_column(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['balances'], null, 'leaveType')[$type];
-	}
-
-	/**
-	 * @param array<string, mixed> $request
-	 * @return list<array<string, mixed>> its trail, each step without its time and the actor as a uid
-	 */
-	private static function trail(array $request): array {
-		return array_map(static fn (array $step): array => [
-			'kind' => $step['kind'],
-			'actor' => $step['actor']['uid'],
-			'capacity' => $step['capacity'],
-			'delegation' => $step['delegation'] === null ? null : array_intersect_key($step['delegation'], ['number' => 0, 'date' => 0]),
-			'note' => $step['note'],
-		], $request['trail']);
-	}
-
-	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
-	private static function notification(string $person, int $request): ?array {
-		foreach (self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [] as $notification) {
-			if ($notification['app'] === 'recursos_humanos' && $notification['object_type'] === 'request' && $notification['object_id'] === (string)$request) {
-				return $notification;
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * @param array{status: int, data: mixed} $answer
-	 * @return array{int, mixed}
-	 */
-	private static function answer(array $answer): array {
-		return [$answer['status'], $answer['data']];
+	/** @return array{balance: int|float, inFlight: int|float, available: int|float} the person's Balance and Available in the year of $from, as «Nueva solicitud» shows them */
+	private static function availableIn(string $person, string $leaveType, string $from, string $to): array {
+		$preview = self::previews($person, ['from' => $from, 'to' => $to, 'leaveType' => $leaveType]);
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		return array_intersect_key($preview['data']['available'][0], ['balance' => 0, 'inFlight' => 0, 'available' => 0]);
 	}
 }

@@ -44,7 +44,7 @@
 					</NcCheckboxRadioSwitch>
 					<NcSelect v-model="draft.jefatura"
 						input-label="Jefatura directa"
-						placeholder="Sin jefatura directa (decide el Director/a)"
+						:placeholder="noJefatura"
 						:options="jefaturas"
 						:reduce="(option) => option.uid"
 						label="name" />
@@ -95,6 +95,91 @@
 					</div>
 				</form>
 
+				<form v-else-if="form === 'jefatura'" class="rh-form" @submit.prevent="assignJefatura">
+					<NcSelect v-model="draft.jefatura"
+						input-label="Jefatura directa"
+						:placeholder="noJefatura"
+						:options="jefaturas"
+						:reduce="(option) => option.uid"
+						label="name" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						Sus solicitudes por decidir pasan de inmediato a quien decide ahora.
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Guardar
+						</NcButton>
+					</div>
+				</form>
+
+				<form v-else-if="form === 'standIn'" class="rh-form" @submit.prevent="nameStandIn">
+					<NcSelect v-model="draft.standIn"
+						input-label="Subrogante"
+						placeholder="Elige quién la subroga"
+						:options="jefaturas"
+						:reduce="(option) => option.uid"
+						label="name" />
+					<NcDateTimePickerNative id="rh-stand-in-from"
+						:model-value="asDate(draft.from)"
+						type="date"
+						label="Desde"
+						@update:model-value="draft.from = asDay($event)" />
+					<NcDateTimePickerNative id="rh-stand-in-to"
+						:model-value="asDate(draft.to)"
+						:min="asDate(draft.from)"
+						type="date"
+						label="Hasta"
+						@update:model-value="draft.to = asDay($event)" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						En esas fechas, las solicitudes de su equipo llegan a quien la subroga, que decide «como subrogante de» {{ entry.name }}. Le llega una notificación con las fechas.
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Nombrar
+						</NcButton>
+					</div>
+				</form>
+
+				<form v-else-if="form === 'sickLeave'" class="rh-form" @submit.prevent="recordSickLeave">
+					<NcDateTimePickerNative id="rh-sick-from"
+						:model-value="asDate(draft.from)"
+						type="date"
+						label="Desde"
+						@update:model-value="draft.from = asDay($event)" />
+					<NcDateTimePickerNative id="rh-sick-to"
+						:model-value="asDate(draft.to)"
+						:min="asDate(draft.from)"
+						type="date"
+						label="Hasta"
+						@update:model-value="draft.to = asDay($event)" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						Solo las fechas, sin diagnóstico ni documento. Queda registrada de inmediato y no descuenta de ningún saldo; fuera de la persona y de Recursos Humanos, todos ven «Ausente».
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Registrar
+						</NcButton>
+					</div>
+				</form>
+
 				<form v-else-if="form === 'administrativeDays'" class="rh-form" @submit.prevent="setAdministrativeDays">
 					<NcTextField v-model="draft.days"
 						type="number"
@@ -121,7 +206,7 @@
 					<NcNoteCard type="warning" heading="Falta completar">
 						Sin su ficha no puede pedir días: falta el RUT, el nombre y los apellidos, la fecha de ingreso, el servicio anterior, el régimen y la jefatura directa.
 					</NcNoteCard>
-					<div class="rh-buttons">
+					<div v-if="writes" class="rh-buttons">
 						<NcButton variant="primary" @click="open('complete')">
 							Completar ficha
 						</NcButton>
@@ -133,7 +218,7 @@
 						<NcNoteCard type="warning" heading="Falta completar">
 							Ingresó el {{ longDay(person.startDate) }}, a mitad de año: Recursos Humanos fija cuántos días administrativos tiene en {{ person.days.year }}.
 						</NcNoteCard>
-						<div class="rh-buttons">
+						<div v-if="writes" class="rh-buttons">
 							<NcButton variant="primary" @click="open('administrativeDays')">
 								Completar ficha
 							</NcButton>
@@ -160,13 +245,34 @@
 							<span v-if="person.priorMonths > 0" class="rh-hint">· más {{ person.priorMonths }} {{ person.priorMonths === 1 ? 'mes' : 'meses' }} de servicio público anterior</span>
 						</dd>
 						<dt>Jefatura directa</dt>
-						<dd>{{ person.jefatura ? person.jefatura.name : 'Sin jefatura: decide el Director/a' }}</dd>
+						<dd>{{ entry.director ? 'Decisión externa' : person.jefatura ? person.jefatura.name : 'Sin jefatura: decide el Director/a' }}</dd>
+						<template v-if="person.standIns.length > 0">
+							<dt>Subrogantes</dt>
+							<dd>
+								<div v-for="named in person.standIns" :key="named.id">
+									{{ named.standIn.name }} <span class="rh-hint">{{ rangeText(named) }}</span>
+								</div>
+							</dd>
+						</template>
 					</dl>
-					<div class="rh-buttons">
+					<div v-if="writes" class="rh-buttons">
 						<NcButton variant="secondary" @click="open('regime')">
 							Cambiar régimen
 						</NcButton>
+						<NcButton v-if="!entry.director" variant="secondary" @click="open('jefatura')">
+							Asignar jefatura
+						</NcButton>
+						<NcButton v-if="!entry.director" variant="secondary" @click="open('standIn')">
+							Nombrar subrogante
+						</NcButton>
+						<NcButton variant="secondary" @click="open('sickLeave')">
+							Registrar licencia médica
+						</NcButton>
 					</div>
+					<NcNoteCard v-if="sickLeave" type="success">
+						Licencia médica registrada: {{ rangeText(sickLeave) }}, {{ number(sickLeave.days) }} {{ daysWord(sickLeave.days, sickLeave.unit) }}.
+						{{ sickLeave.trail[0].note }}
+					</NcNoteCard>
 					<h3>Recorrido de la ficha</h3>
 					<ol class="rh-trail">
 						<li v-for="(step, index) in person.trail" :key="index">
@@ -189,19 +295,7 @@
 				<NcIconSvgWrapper :path="mdiHistory" />
 			</template>
 			<div class="rh-sidebar">
-				<ol v-if="person.movements.length > 0" class="rh-ledger">
-					<li v-for="movement in person.movements" :key="movement.id" class="rh-ledger__row">
-						<span class="rh-hint rh-number">{{ longDay(movement.date) }}</span>
-						<span><strong>{{ MOVEMENT_KINDS[movement.kind] }}</strong> · {{ LEAVE_TYPES[movement.leaveType].name }} {{ movement.period }}</span>
-						<span class="rh-ledger__quantity rh-number">{{ signed(movement.quantity) }}</span>
-						<span class="rh-ledger__why rh-hint">
-							{{ author(movement) }} · {{ movement.reason }}
-						</span>
-						<span v-if="movement.ruleVersion" class="rh-ledger__why rh-hint">
-							Norma: {{ movement.ruleVersion.title }}, versión {{ movement.ruleVersion.version }}
-						</span>
-					</li>
-				</ol>
+				<MovementList v-if="person.movements.length > 0" :movements="person.movements" />
 				<p v-else class="rh-hint">
 					Sin movimientos{{ person.regime === 'honorarios' ? ': a honorarios no hay saldos.' : '.' }}
 				</p>
@@ -231,42 +325,54 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { asDate, asDay, longDay, number } from './days.js'
+import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
-import { LEAVE_TYPES, MOVEMENT_KINDS, author } from './ledger.js'
+import MovementList from './MovementList.vue'
 import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
+import { rangeText } from './requests.js'
 
-const TITLES = { complete: 'Completar ficha', administrativeDays: 'Completar ficha', regime: 'Cambiar régimen' }
+const TITLES = {
+	complete: 'Completar ficha',
+	administrativeDays: 'Completar ficha',
+	regime: 'Cambiar régimen',
+	jefatura: 'Asignar jefatura',
+	standIn: 'Nombrar subrogante',
+	sickLeave: 'Registrar licencia médica',
+}
 
 /**
- * A person's sidebar in «Personal» (recursos-humanos#3, #5): «Resumen», their record with its
- * Regime lines and trail and HR's «Completar ficha» and «Cambiar régimen»; «Movimientos», their
- * Ledger with each Balance as the sum of its Movements.
+ * A person's sidebar in «Personal» (recursos-humanos#3, #5) and «Mi equipo» (#14): «Resumen»,
+ * their record with its Regime lines, Stand-ins and trail and, in «Personal», HR's «Completar
+ * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), and «Registrar
+ * licencia médica» (#12), by its dates alone; «Movimientos», their Ledger with each Balance as
+ * the sum of its Movements. A member of the Director's cargo group has no Jefatura: «Decisión
+ * externa».
  */
 export default {
 	name: 'PersonSidebar',
-	components: { NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
+	components: { MovementList, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
 		NcTextArea, NcTextField },
 	props: {
-		/** The person's entry in «Personal». */
+		/** The person's entry in «Personal» or «Mi equipo». */
 		entry: { type: Object, required: true },
 		/** Everyone in «Personal», for the Jefatura picker. */
 		people: { type: Array, required: true },
+		/** Whether the sidebar offers HR's actions, as «Personal» does. */
+		writes: { type: Boolean, default: false },
 	},
 	emits: ['close', 'saved'],
 	setup: () => ({
-		LEAVE_TYPES,
-		MOVEMENT_KINDS,
 		REGIMES,
 		regimes: Object.entries(REGIMES).map(([id, label]) => ({ id, label })),
 		asDate,
 		asDay,
-		author,
+		daysWord,
 		dottedRut,
 		longDay,
 		mdiCardAccountDetailsOutline,
 		mdiHistory,
 		number,
+		rangeText,
 		stamp,
 	}),
 	data() {
@@ -279,6 +385,8 @@ export default {
 			draft: {},
 			error: '',
 			saving: false,
+			/** The Sick leave just recorded, as the API answered it; null until one is. */
+			sickLeave: null,
 		}
 	},
 	computed: {
@@ -294,12 +402,16 @@ export default {
 		},
 		/** The Balance of every open period, as the API sums it, newest period first. */
 		totals() {
-			return [...this.person.days.periods].reverse().map((balance) => ({
+			return [...this.person.days.periods].sort((a, b) => b.period - a.period).map((balance) => ({
 				key: `${balance.period}/${balance.leaveType}`,
 				period: balance.period,
-				name: LEAVE_TYPES[balance.leaveType].name.toLowerCase(),
+				name: balance.leaveTypeTitle.toLowerCase(),
 				balance: balance.balance,
 			}))
+		},
+		/** The Jefatura picker's placeholder: the Director's Requests are decided outside the app. */
+		noJefatura() {
+			return this.entry.director ? 'Decisión externa' : 'Sin jefatura directa (decide el Director/a)'
 		},
 		jefaturas() {
 			return this.people.filter((person) => person.uid !== this.entry.uid).map(({ uid, name }) => ({ uid, name }))
@@ -325,16 +437,18 @@ export default {
 				complete: () => ({ givenNames: '', surnames: '', rut: '', startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
+				jefatura: () => ({ jefatura: this.person.jefatura?.uid ?? null }),
+				standIn: () => ({ standIn: null, from: '', to: '' }),
+				sickLeave: () => ({ from: '', to: '' }),
 			}[form]()
-		},
-		/** A Movement's quantity with its sign: +15, −0,5. */
-		signed(quantity) {
-			return quantity > 0 ? `+${number(quantity)}` : quantity < 0 ? `−${number(-quantity)}` : '0'
 		},
 		close() {
 			this.form = null
 		},
 		stepText(step) {
+			if (step.kind === 'jefatura') {
+				return `Asignó la jefatura: ${step.jefatura?.name ?? 'sin jefatura directa'}`
+			}
 			const regime = `${REGIMES[step.regime]} desde el ${longDay(step.from)}`
 			return step.kind === 'completed' ? `Completó la ficha: ${regime}` : `Cambió el régimen: ${regime}`
 		},
@@ -363,6 +477,24 @@ export default {
 				from: this.draft.regimeFrom,
 				reason: this.draft.reason,
 			}))
+		},
+		async assignJefatura() {
+			await this.save(() => ocsPost(`people/${this.person.rut}/jefatura`, { jefatura: this.draft.jefatura ?? '' }))
+		},
+		async nameStandIn() {
+			await this.save(() => ocsPost(`people/${this.person.rut}/stand-ins`, { standIn: this.draft.standIn ?? '', from: this.draft.from, to: this.draft.to }))
+		},
+		async recordSickLeave() {
+			this.saving = true
+			this.error = ''
+			try {
+				this.sickLeave = (await ocsPost('sick-leaves', { rut: this.person.rut, from: this.draft.from, to: this.draft.to })).request
+				this.form = null
+			} catch (error) {
+				this.error = refusal(error) ?? 'No se pudo registrar la licencia médica. Inténtalo de nuevo.'
+			} finally {
+				this.saving = false
+			}
 		},
 		async save(call) {
 			this.saving = true
@@ -394,29 +526,6 @@ export default {
 	justify-content: flex-end;
 	gap: calc(var(--default-grid-baseline) * 2);
 	margin-block: calc(var(--default-grid-baseline) * 3);
-}
-
-.rh-ledger {
-	margin: calc(var(--default-grid-baseline) * 3) 0;
-	padding: 0;
-	list-style: none;
-}
-
-.rh-ledger__row {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
-	gap: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 3);
-	padding-block: calc(var(--default-grid-baseline) * 2);
-	border-bottom: 1px solid var(--color-border);
-}
-
-.rh-ledger__quantity {
-	font-weight: bold;
-	text-align: end;
-}
-
-.rh-ledger__why {
-	grid-column: 2 / -1;
 }
 
 .rh-totals {

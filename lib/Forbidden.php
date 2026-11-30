@@ -8,6 +8,6 @@ namespace OCA\RecursosHumanos;
 
 use RuntimeException;
 
-/** The caller may not do this (only HR writes, recursos-humanos#1 Access), with the reason in Spanish. */
+/** The caller may not do this (recursos-humanos#1 Access: only HR writes, and only an administrator picks the Overview groups), with the reason in Spanish. */
 class Forbidden extends RuntimeException {
 }

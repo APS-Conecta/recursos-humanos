@@ -74,6 +74,23 @@ class SeedsTest extends TestCase {
 			'shiftStaffCount' => static fn (array $value): bool => is_bool($value['adjustable'] ?? null),
 			'trainingDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] >= 0
 				&& in_array($value['unit'] ?? null, self::UNITS, true),
+			'unpaidLeaveDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0
+				&& in_array($value['unit'] ?? null, self::UNITS, true),
+			'marriageDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0
+				&& in_array($value['unit'] ?? null, self::UNITS, true) && is_int($value['noticeDays'] ?? null) && $value['noticeDays'] >= 0,
+			// One line per relationship the app asks for, each a whole number of days in a unit.
+			'bereavementDays' => static fn (array $value): bool => is_array($value['relationships'] ?? null)
+				&& array_keys($value['relationships']) === ['child', 'spouse', 'childInGestation', 'parentOrSibling']
+				&& array_filter($value['relationships'], static fn (mixed $line): bool => !is_array($line) || !is_int($line['days'] ?? null) || $line['days'] <= 0
+					|| !in_array($line['unit'] ?? null, self::UNITS, true)) === [],
+			'birthDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0
+				&& in_array($value['unit'] ?? null, self::UNITS, true),
+			'absenceNotice' => static fn (array $value): bool => in_array($value['unit'] ?? null, self::UNITS, true),
+			'sickLeaveDays' => static fn (array $value): bool => in_array($value['unit'] ?? null, self::UNITS, true),
+			// The app reads only the establishment's reading, in which a Sick leave gives no day back.
+			'sickLeaveAnnualLeave' => static fn (array $value): bool => ($value['suspendsAnnualLeave'] ?? null) === false,
+			// The app reads only the establishment's chain: an absent Jefatura passes to the Director, an absent Director to the Subdirector.
+			'standInChain' => static fn (array $value): bool => $value === ['absentJefatura' => 'director', 'absentDirector' => 'subdirector'],
 		];
 		$versions = json_decode((string)file_get_contents(self::SEEDS . '/rule-versions.json'), true, flags: JSON_THROW_ON_ERROR);
 		self::assertIsList($versions, 'rule-versions.json is a list of Rule versions');

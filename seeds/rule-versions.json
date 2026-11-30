@@ -98,5 +98,85 @@
 		"basis": "Ley 19.378 art. 43",
 		"from": "1995-04-13",
 		"establishmentRule": false
+	},
+	{
+		"rule": "unpaidLeaveDays",
+		"version": 1,
+		"title": "Permiso sin goce de remuneraciones",
+		"summary": "Hasta 3 meses por año calendario, contados como 90 días corridos entre todas las solicitudes del año.",
+		"value": {"days": 90, "unit": "corridos"},
+		"basis": "Ley 19.378 art. 17 inc. 2",
+		"from": "1995-04-13",
+		"establishmentRule": false
+	},
+	{
+		"rule": "marriageDays",
+		"version": 1,
+		"title": "Matrimonio o unión civil",
+		"summary": "5 días hábiles continuos desde el día que elige la persona. Se avisa con 30 días de anticipación: sin ese aviso, la app lo advierte, sin rechazar la solicitud.",
+		"value": {"days": 5, "unit": "habiles", "noticeDays": 30},
+		"basis": "Código del Trabajo art. 207 bis; Ley 21.042",
+		"from": "2017-11-08",
+		"establishmentRule": false
+	},
+	{
+		"rule": "bereavementDays",
+		"version": 1,
+		"title": "Fallecimiento",
+		"summary": "Según el parentesco: hijo o hija, 10 días corridos; cónyuge o conviviente civil, 7 días corridos; hijo o hija en gestación, 7 días hábiles; padre, madre, hermano o hermana, 4 días hábiles. Desde el día del fallecimiento.",
+		"value": {"relationships": {"child": {"days": 10, "unit": "corridos"}, "spouse": {"days": 7, "unit": "corridos"}, "childInGestation": {"days": 7, "unit": "habiles"}, "parentOrSibling": {"days": 4, "unit": "habiles"}}},
+		"basis": "Código del Trabajo art. 66; Ley 18.883 art. 108 bis",
+		"from": "2022-05-09",
+		"establishmentRule": false
+	},
+	{
+		"rule": "birthDays",
+		"version": 1,
+		"title": "Nacimiento",
+		"summary": "5 días continuos desde el día que elige la persona, contados como días hábiles mientras la ley no lo aclare.",
+		"value": {"days": 5, "unit": "habiles"},
+		"basis": "Código del Trabajo art. 195 inc. 2",
+		"from": "2011-10-17",
+		"establishmentRule": false
+	},
+	{
+		"rule": "absenceNotice",
+		"version": 1,
+		"title": "Aviso de ausencia a honorarios",
+		"summary": "Quien está a honorarios no tiene feriado legal ni días administrativos: informa sus ausencias a su jefatura con un aviso, que no descuenta de ningún saldo y que la jefatura toma en conocimiento. Se cuenta en días corridos.",
+		"value": {"unit": "corridos"},
+		"basis": "Contrato a honorarios, fuera del Estatuto de Atención Primaria (Ley 19.378)",
+		"from": "2026-11-19",
+		"establishmentRule": false
+	},
+	{
+		"rule": "sickLeaveDays",
+		"version": 1,
+		"title": "Licencia médica",
+		"summary": "Recursos Humanos la registra solo con sus fechas, sin diagnóstico ni documento, y queda registrada de inmediato. Se cuenta en días corridos y no descuenta de ningún saldo.",
+		"value": {"unit": "corridos"},
+		"basis": "Ley 19.378 art. 19; DS 3 de 1984 del Ministerio de Salud",
+		"from": "1995-04-13",
+		"establishmentRule": false
+	},
+	{
+		"rule": "sickLeaveAnnualLeave",
+		"version": 1,
+		"title": "Una licencia médica no suspende el feriado legal",
+		"summary": "Una licencia médica que cae en un feriado legal registrado no lo suspende: no devuelve días.",
+		"value": {"suspendsAnnualLeave": false},
+		"basis": "Dictamen CGR E378921N23, que dice que el feriado legal se suspende",
+		"from": "2026-11-19",
+		"establishmentRule": true
+	},
+	{
+		"rule": "standInChain",
+		"version": 1,
+		"title": "Subrogancia de jefaturas y de la Dirección",
+		"summary": "Mientras corre el subrogante que Recursos Humanos nombró para una jefatura, él decide las solicitudes de su equipo. Si la jefatura está ausente sin subrogante, decide el Director/a; si el Director/a está ausente, decide el Subdirector/a, marcado «(S)». Ausente es tener una solicitud registrada que cubre el día, o la cuenta deshabilitada.",
+		"value": {"absentJefatura": "director", "absentDirector": "subdirector"},
+		"basis": "Ley 19.378 art. 4, por el que la Ley 18.883 rige la subrogancia en lo que la Ley 19.378 no regula",
+		"from": "2026-11-29",
+		"establishmentRule": true
 	}
 ]

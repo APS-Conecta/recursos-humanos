@@ -1,10 +1,6 @@
 // How the screens write a Request, its trail and its decider (CONTEXT.md, the mockup).
 
 import { longDay } from './days.js'
-import { LEAVE_TYPES } from './ledger.js'
-
-/** The Leave types a person may ask for so far (recursos-humanos#6), as the type picker lists them. */
-export const ASKED = ['annualLeave', 'administrativeDay']
 
 /** Each state's chip: its words and NcChip variant. */
 export const STATES = {
@@ -12,19 +8,67 @@ export const STATES = {
 	approved: { name: 'Aprobada', variant: 'primary' },
 	rejected: { name: 'Rechazada', variant: 'error' },
 	registered: { name: 'Registrada', variant: 'success' },
+	withdrawn: { name: 'Desistida', variant: 'tertiary' },
+	cancelled: { name: 'Anulada', variant: 'tertiary' },
+	informed: { name: 'Informada', variant: 'warning' },
+	acknowledged: { name: 'En conocimiento', variant: 'success' },
 }
+
+/** The chip of a Request whose first day had passed when it was asked (story 14). */
+export const LATE = { name: 'Ingresada después', variant: 'tertiary' }
+
+/** Who died, for a bereavement, by the API's relationship. */
+export const RELATIONSHIPS = {
+	child: 'Hijo o hija',
+	spouse: 'Cónyuge o conviviente civil',
+	childInGestation: 'Hijo o hija en gestación',
+	parentOrSibling: 'Padre, madre, hermano o hermana',
+}
+
+/** Each Cancellation's chip, beside the state's: its words and NcChip variant. */
+export const CANCELLATIONS = {
+	asked: { name: 'Anulación pedida', variant: 'warning' },
+	confirmed: { name: 'Anulación confirmada', variant: 'primary' },
+	notConfirmed: { name: 'Anulación no confirmada', variant: 'error' },
+}
+
+/** «Mis solicitudes»' filter: each option's words and the states it shows; null shows them all. */
+export const FILTERS = [
+	{ id: 'all', name: 'Todas', states: null },
+	{ id: 'inFlight', name: 'En curso', states: ['pending', 'approved', 'informed'] },
+	{ id: 'registered', name: 'Registradas', states: ['registered'] },
+	{ id: 'closed', name: 'Rechazadas, desistidas o anuladas', states: ['rejected', 'withdrawn', 'cancelled'] },
+]
 
 /** How a decision reads, by its capacity: «Aprobó por delegación del Director/a». */
 export const CAPACITIES = {
 	delegation: 'por delegación del Director/a',
+	standIn: 'como subrogante',
 	director: 'como Director/a',
+	subdirector: 'como Director/a (S)',
 	external: 'fuera de la app',
 }
 
-const STEPS = { asked: 'Pidió', approved: 'Aprobó', rejected: 'Rechazó', adjusted: 'Ajustó los días', registered: 'Registró' }
+/** In what capacity a decider decides, naming the Jefatura a Stand-in decides for: «como subrogante de Ana Rojas». */
+export const capacityText = (capacity, standsInFor) => (capacity === 'standIn' && standsInFor ? `como subrogante de ${standsInFor.name}` : CAPACITIES[capacity])
+
+const STEPS = {
+	asked: 'Pidió',
+	approved: 'Aprobó',
+	rejected: 'Rechazó',
+	adjusted: 'Ajustó los días',
+	registered: 'Registró',
+	withdrawn: 'Desistió',
+	cancellationAsked: 'Pidió la anulación',
+	cancellationConfirmed: 'Confirmó la anulación',
+	cancellationNotConfirmed: 'No confirmó la anulación',
+	cancellationRegistered: 'Registró la anulación',
+	informed: 'Informó la ausencia',
+	acknowledged: 'Tomó conocimiento',
+}
 
 /** A trail step's headline: «Aprobó por delegación del Director/a». */
-export const stepText = (step) => [STEPS[step.kind], CAPACITIES[step.capacity]].filter(Boolean).join(' ')
+export const stepText = (step) => [STEPS[step.kind], capacityText(step.capacity, step.standsInFor)].filter(Boolean).join(' ')
 
 /** The Delegation as approvals cite it: Resolución exenta N° 1234 del 5 ene 2026. */
 export const delegationText = (delegation) => `Resolución exenta N° ${delegation.number} del ${longDay(delegation.date)}`
@@ -45,10 +89,35 @@ export function rangeText(request) {
 }
 
 /** What a Request asks for, in a list: Feriado legal, or Acumulación del feriado legal 2026. */
-export const typeName = (request) => (request.kind === 'accumulation' ? `Acumulación del feriado legal ${accumulatedYear(request)}` : LEAVE_TYPES[request.leaveType].name)
+export const typeName = (request) => (request.kind === 'accumulation' ? `Acumulación del feriado legal ${accumulatedYear(request)}` : request.leaveTypeTitle)
+/**
+ * How the trail's first step reads its marks: who entered the Request for the person (story 36)
+ * and «Ingresada después» (story 14); '' when it has neither.
+ *
+ * @param {object} request the API's Request
+ */
+export const askedMarks = (request) => [request.enteredBy && `Ingresada por ${request.enteredBy.name} en nombre de ${request.person.name}`,
+	request.late && LATE.name].filter(Boolean).join(' · ')
+
+/** The latest trail step of a kind, such as the approval or the rejection; null when there is none. */
+export const latestStep = (request, kind) => [...request.trail].reverse().find((step) => step.kind === kind) ?? null
 
 /** The rejected step, with the reason the person reads; null for any other state. */
-export const rejection = (request) => (request.state === 'rejected' ? [...request.trail].reverse().find((step) => step.kind === 'rejected') ?? null : null)
+export const rejection = (request) => (request.state === 'rejected' ? latestStep(request, 'rejected') : null)
+
+/** The step that did not confirm the Cancellation, with its reason; null unless that is where the Cancellation is. */
+export const cancellationRefusal = (request) => (request.cancellation === 'notConfirmed' ? latestStep(request, 'cancellationNotConfirmed') : null)
+
+/**
+ * Whether the person may ask for the Request's Cancellation: approved or Registered, no
+ * Cancellation under way, its first day still ahead, and no Sick leave, which only HR corrects
+ * (the API refuses the rest).
+ *
+ * @param {object} request the API's Request
+ * @param {string} today YYYY-MM-DD
+ */
+export const cancellable = (request, today) => request.leaveType !== 'sickLeave' && ['approved', 'registered'].includes(request.state)
+	&& !['asked', 'confirmed'].includes(request.cancellation) && request.from > today
 
 /**
  * Who decides the viewer's Requests, as the form's foot and «Mis días» say it (story 15).
@@ -63,9 +132,17 @@ export function deciderText(decider) {
 	if (decider.accounts.length === 0) {
 		return 'Nadie puede decidir tus solicitudes: no tienes jefatura directa y el establecimiento no tiene Director/a en la app. Avísale a Recursos Humanos.'
 	}
-	return decider.capacity === 'delegation'
-		? `Tu jefatura directa, ${names}, decide tus solicitudes por delegación del Director/a. Después, Recursos Humanos las registra: recién ahí cambia el saldo.`
-		: `Decide tus solicitudes el Director/a, ${names}. Después, Recursos Humanos las registra: recién ahí cambia el saldo.`
+	const then = 'Después, Recursos Humanos las registra: recién ahí cambia el saldo.'
+	switch (decider.capacity) {
+	case 'delegation':
+		return `Tu jefatura directa, ${names}, decide tus solicitudes por delegación del Director/a. ${then}`
+	case 'standIn':
+		return `Mientras subroga a tu jefatura, ${decider.standsInFor?.name ?? ''}, decide tus solicitudes ${names}. ${then}`
+	case 'subdirector':
+		return `El Director/a está ausente: decide tus solicitudes el Subdirector/a, ${names}, como Director/a (S). ${then}`
+	default:
+		return `Decide tus solicitudes el Director/a, ${names}. ${then}`
+	}
 }
 
 /**
@@ -82,9 +159,8 @@ function taken(counted) {
 
 /**
  * Available in each year of a Request in flight, or of a preview, before it and after its days
- * come off (story 28), with the year's Balance, its accumulated part and the days asked: the
- * per-year Saldo / Disponible / Pides / Queda table. The API's Available leaves the Request
- * itself out.
+ * come off (story 28), with the year's Balance and the days asked: the per-year Saldo /
+ * Disponible / Pides / Queda table. The API's Available leaves the Request itself out.
  *
  * @param {object} counted a Request or a preview: its {years, adjustedDays, available}
  */
@@ -93,7 +169,6 @@ export function afterwards(counted) {
 	return counted.available.map((line) => ({
 		year: line.year,
 		balance: line.balance,
-		accumulated: line.accumulated,
 		asked: days[line.year] ?? 0,
 		before: line.available,
 		after: line.available - (days[line.year] ?? 0),
