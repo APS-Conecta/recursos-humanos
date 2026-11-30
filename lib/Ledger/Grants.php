@@ -64,7 +64,7 @@ class Grants {
 	 */
 	public function due(Person $person, array $lines, string $day): int {
 		$written = 0;
-		foreach ($this->dueBy($person, $lines, $day) as $grant) {
+		foreach ($this->unwritten($person, $lines, $day) as $grant) {
 			if ($this->ledger->writeOnce($grant, self::onceKey($grant))) {
 				$written++;
 			}
@@ -73,18 +73,31 @@ class Grants {
 	}
 
 	/**
-	 * What the grants of $day's year due by $day add up to, by Leave type, writing nothing: the
-	 * Balance a record not yet saved starts with (the Initial load).
+	 * The days of each Leave type the grants due by $day would add and the person lacks: for a
+	 * later year, what its Year close will grant.
 	 *
 	 * @param list<RegimeLine> $lines the person's, oldest first
-	 * @return array<string, float>
+	 * @return array<string, float> by Leave type
 	 */
-	public function dueTotals(Person $person, array $lines, string $day): array {
-		$totals = [];
-		foreach ($this->dueBy($person, $lines, $day) as $grant) {
-			$totals[$grant->getLeaveType()] = ($totals[$grant->getLeaveType()] ?? 0.0) + $grant->getQuantity();
+	public function ahead(Person $person, array $lines, string $day): array {
+		$days = [];
+		foreach ($this->unwritten($person, $lines, $day) as $grant) {
+			$days[$grant->getLeaveType()] = ($days[$grant->getLeaveType()] ?? 0.0) + $grant->getQuantity();
 		}
-		return $totals;
+		return $days;
+	}
+
+	/**
+	 * The grants of $day's year due by $day, under the Estatuto APS on their day, that the
+	 * person does not hold yet.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 * @return list<Movement>
+	 */
+	private function unwritten(Person $person, array $lines, string $day): array {
+		return array_values(array_filter($this->owed($person, $lines, Day::year($day)), fn (Movement $grant): bool => $grant->getEffectiveOn() <= $day
+			&& $grant->getQuantity() > 0 && Regime::inForce($lines, $grant->getEffectiveOn()) === Regime::EstatutoAps
+			&& !$this->ledger->holds($person->getUid(), self::onceKey($grant))));
 	}
 
 	/** @return int how many grants due by $day were written, for everyone with a record */
@@ -145,12 +158,12 @@ class Grants {
 	}
 
 	/**
-	 * «Mis días»: this year's Balances and Available days, Years of service, when Annual leave
-	 * starts and its next rise.
+	 * «Mis días»: this year's Balances and Available days, the Balance of every open period, Years
+	 * of service, when Annual leave starts and its next rise.
 	 *
 	 * @param list<RegimeLine> $lines oldest first
 	 * @param list<Movement> $movements the person's
-	 * @param array<string, float> $inFlight this year's days of the person's Requests in flight, by Leave type
+	 * @param array<int, array<string, float>> $inFlight the days of the person's Requests in flight, by year, then by Leave type
 	 * @return RecursosHumanosDays
 	 */
 	public function summary(Person $person, array $lines, array $movements, array $inFlight, string $today): array {
@@ -165,25 +178,17 @@ class Grants {
 				break;
 			}
 		}
+		$year = Day::year($today);
+		$periods = $this->ledger->open($movements, $year, $inFlight);
 		return [
-			'year' => Day::year($today),
+			'year' => $year,
 			'serviceMonths' => Service::months($start, $prior, $today),
 			'annualLeaveFrom' => $annualLeaveFrom > $today ? $annualLeaveFrom : null,
 			'nextRise' => $nextRise,
-			'balances' => $this->ledger->balances($movements, Day::year($today), $inFlight),
+			'balances' => array_values(array_filter($periods, static fn (array $balance): bool => $balance['period'] === $year)),
+			'periods' => $periods,
 			'missing' => $this->missing($person, $lines, $today),
 		];
-	}
-
-	/**
-	 * The grants of $day's year due by $day: on or before it, and under the Estatuto APS on their own day.
-	 *
-	 * @param list<RegimeLine> $lines oldest first
-	 * @return list<Movement>
-	 */
-	private function dueBy(Person $person, array $lines, string $day): array {
-		return array_values(array_filter($this->owed($person, $lines, Day::year($day)), static fn (Movement $grant): bool => $grant->getEffectiveOn() <= $day
-			&& $grant->getQuantity() > 0 && Regime::inForce($lines, $grant->getEffectiveOn()) === Regime::EstatutoAps));
 	}
 
 	/**

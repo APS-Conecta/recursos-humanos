@@ -286,7 +286,7 @@ class InitialLoad {
 				throw new Refused(self::SAME_RUT);
 			}
 
-			$granted = $this->grants->dueTotals($person, [$line], $today);
+			$granted = $this->grants->ahead($person, [$line], $today);
 			$movements = [];
 			foreach ($types as $header => $type) {
 				$typed = $values[$header][0] ?? '';

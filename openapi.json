@@ -35,6 +35,38 @@
                     }
                 }
             },
+            "AccumulationPreview": {
+                "type": "object",
+                "required": [
+                    "year",
+                    "days",
+                    "unit",
+                    "errors"
+                ],
+                "properties": {
+                    "year": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "days": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "enum": [
+                            "habiles",
+                            "corridos"
+                        ]
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "Available": {
                 "type": "object",
                 "required": [
@@ -68,7 +100,9 @@
                     "leaveType",
                     "leaveTypeTitle",
                     "measure",
+                    "period",
                     "unit",
+                    "halves",
                     "balance",
                     "granted",
                     "available"
@@ -87,12 +121,19 @@
                             "hours"
                         ]
                     },
+                    "period": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
                     "unit": {
                         "type": "string",
                         "enum": [
                             "habiles",
                             "corridos"
                         ]
+                    },
+                    "halves": {
+                        "type": "boolean"
                     },
                     "balance": {
                         "type": "number",
@@ -149,6 +190,7 @@
                     "annualLeaveFrom",
                     "nextRise",
                     "balances",
+                    "periods",
                     "missing"
                 ],
                 "properties": {
@@ -187,6 +229,12 @@
                         }
                     },
                     "balances": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Balance"
+                        }
+                    },
+                    "periods": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/Balance"
@@ -852,12 +900,14 @@
                 "required": [
                     "id",
                     "person",
+                    "kind",
                     "leaveType",
                     "leaveTypeTitle",
                     "relationship",
                     "from",
                     "to",
                     "unit",
+                    "half",
                     "measure",
                     "days",
                     "adjustedDays",
@@ -873,6 +923,7 @@
                     "late",
                     "decider",
                     "available",
+                    "warnings",
                     "ruleVersions",
                     "trail"
                 ],
@@ -911,6 +962,13 @@
                             }
                         }
                     },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "leave",
+                            "accumulation"
+                        ]
+                    },
                     "leaveType": {
                         "type": "string"
                     },
@@ -938,6 +996,14 @@
                         "enum": [
                             "habiles",
                             "corridos"
+                        ]
+                    },
+                    "half": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "morning",
+                            "afternoon"
                         ]
                     },
                     "measure": {
@@ -1044,6 +1110,12 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/Available"
+                        }
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
                         }
                     },
                     "ruleVersions": {
@@ -3917,7 +3989,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/requests/preview": {
             "get": {
                 "operationId": "api-preview-request",
-                "summary": "A Request's count before it is sent, as «Nueva solicitud» shows it while the dates change: the days counted, the days skipped with their reason and holiday name, and the days per year. With a Leave type it counts in that type's unit, up to the last day a fixed-length type reaches, and adds, for the caller or the person they enter it for, what a send would refuse on, its warnings and Available in each year of the range; it writes nothing",
+                "summary": "A Request's count before it is sent, as «Nueva solicitud» shows it while the dates change: the days counted, the days skipped with their reason and holiday name, and the days per year. With a Leave type it counts in that type's unit, up to the last day a fixed-length type reaches, a half day as 0,5, and adds, for the caller or the person they enter it for, what a send would refuse on, its warnings (the 10-day block of Annual leave among them) and Available in each year of the range, a later year with what its Year close will grant; it writes nothing",
                 "tags": [
                     "api"
                 ],
@@ -4010,6 +4082,20 @@
                         }
                     },
                     {
+                        "name": "half",
+                        "in": "query",
+                        "description": "A half day, the morning or the afternoon of the one day of a Leave type taken by halves (as its Balance's `halves` says); none: whole days",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null,
+                            "enum": [
+                                "morning",
+                                "afternoon"
+                            ]
+                        }
+                    },
+                    {
                         "name": "OCS-APIRequest",
                         "in": "header",
                         "description": "Required to be true for the API request to pass",
@@ -4090,7 +4176,7 @@
                         }
                     },
                     "422": {
-                        "description": "A date, the unit, the Leave type, the relationship or the hours is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own nor an hour-based type's first, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years",
+                        "description": "A date, the unit, the Leave type, the relationship, the hours or the half day is missing or wrong, the unit is not the Leave type's, a half day has no Leave type, one taken by halves or one day, the last day is not a fixed-length type's own nor an hour-based type's first, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4374,6 +4460,249 @@
                 }
             }
         },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/requests/accumulation/preview": {
+            "get": {
+                "operationId": "api-preview-accumulation",
+                "summary": "«Pedir acumulación del feriado legal» before it is sent: the days of this year's Annual leave left after the caller's Requests in flight, the unit they count in, and what a send would refuse on; it writes nothing",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The year, its days and their unit, with the reasons a send would be refused (none: it may be sent)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/AccumulationPreview"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/requests/accumulation": {
+            "post": {
+                "operationId": "api-ask-accumulation",
+                "summary": "«Pedir acumulación del feriado legal»: the caller asks to carry this year's unused Annual leave into the next year; the Request waits for its decider, who is notified, and is decided and registered like any other, taking no days. It is refused when the caller may not ask for Annual leave today, nobody can decide it, no day of this year's is left, or this year's Accumulation is already in flight or registered",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "comment"
+                                ],
+                                "properties": {
+                                    "comment": {
+                                        "type": "string",
+                                        "description": "For the decider, up to 1000 characters; empty for none"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The pending Accumulation",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "request"
+                                                    ],
+                                                    "properties": {
+                                                        "request": {
+                                                            "$ref": "#/components/schemas/Request"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The comment is too long, or a check refuses it, with every reason",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/recursos_humanos/api/v1/requests": {
             "get": {
                 "operationId": "api-my-requests",
@@ -4475,7 +4804,7 @@
             },
             "post": {
                 "operationId": "api-ask-request",
-                "summary": "«Nueva solicitud»: the caller asks for days of a Leave type, or enters them for a person as an HR officer or that person's Jefatura; the Request is the person's and waits for its decider, who is notified; a person on honorarios informs an Absence notice, which waits for that decider to acknowledge it. A first day already past is allowed and marked «Ingresada después». It is refused when the person's record is incomplete, it is a Sick leave, which HR records, an Absence notice under the Estatuto APS or any other Leave type on honorarios, Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps another Request in flight, it is above Available in one of its years, or unpaid leave goes above the year's days",
+                "summary": "«Nueva solicitud»: the caller asks for days of a Leave type, whole or a half day, or enters them for a person as an HR officer or that person's Jefatura; the Request is the person's and waits for its decider, who is notified; a person on honorarios informs an Absence notice, which waits for that decider to acknowledge it. A first day already past is allowed and marked «Ingresada después». It is refused when the person's record is incomplete, it is a Sick leave, which HR records, an Absence notice under the Estatuto APS or any other Leave type on honorarios, Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps another Request in flight, it is above Available in one of its years, or unpaid leave goes above the year's days; a warning, such as the 10-day block, never refuses it",
                 "tags": [
                     "api"
                 ],
@@ -4540,6 +4869,16 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type"
+                                    },
+                                    "half": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "enum": [
+                                            "morning",
+                                            "afternoon"
+                                        ],
+                                        "description": "A half day, the morning or the afternoon of the one day of a Leave type taken by halves (as its Balance's `halves` says); none: whole days"
                                     }
                                 }
                             }

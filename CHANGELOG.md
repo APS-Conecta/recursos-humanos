@@ -131,6 +131,18 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   and HR too when a Movement is written. API v1: `POST holidays` and `POST holidays/{id}/removal`; `GET
   holidays` adds `refresh`, and each holiday and skipped day adds `scope` and `source`, a holiday `id`; the Movement
   kind `holidayReturn`.
+- Half days, 31 December, the 10-day block and Accumulation (#9). An Administrative day, or a Local leave type that
+  allows half days, is asked whole or as a half day, morning or afternoon, which counts 0,5 and counts no day on a
+  weekend or a Public holiday (Rule version «Medio día»); the holiday Recount keeps a half day's half. A Request across
+  31 December takes each day from its own year: next year's Balance is what its Year close will grant, and registering
+  writes one «Uso» Movement per year, each in its own year's period. A split Annual leave that leaves no room for a part
+  of at least 10 días hábiles in its year shows a warning, in the form and to the Jefatura, and never refuses (Rule
+  version «Feriado legal: un bloque de al menos 10 días»). «Pedir acumulación del feriado legal» asks to carry this
+  year's unused Annual leave into the next year: once a year, decided and registered like any Request, taking no days
+  (Rule version «Feriado legal: acumulación»). The form shows a Saldo / Disponible / Pides / Queda table per year. API
+  v1: `GET requests/accumulation/preview` and `POST requests/accumulation`; `GET requests/preview` and `POST requests`
+  take `half`; a Request adds `kind`, `half` and `warnings`; a Balance adds `period` and `halves`, and `GET me` and
+  `GET people/{rut}` add `days.periods`, the Balance of every open period.
 - «Ajustes › Carga inicial» (#19): HR downloads an Excel template with a «Personas» row for each enabled account
   without a record and an «Instrucciones» sheet, its Régimen and Jefatura dropdowns refusing other values; fills each
   person's RUT, names, start date, prior service, Jefatura, Regime and this year's Balances; and uploads it. Every

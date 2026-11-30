@@ -65,6 +65,9 @@
 					<dd>«{{ request.comment }}»</dd>
 				</template>
 			</dl>
+			<NcNoteCard v-for="warning in request.warnings" :key="warning" type="warning">
+				{{ warning }}
+			</NcNoteCard>
 			<div v-if="withdrawable || canCancel" class="rh-actions">
 				<p class="rh-hint">
 					{{ withdrawable

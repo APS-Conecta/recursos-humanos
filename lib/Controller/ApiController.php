@@ -39,6 +39,7 @@ use OCP\IRequest;
  * who may see what is checked inside each action, through Access. A refusal answers
  * aps-common's client error shape, `{message}`, with the Spanish reason the screens show.
  *
+ * @psalm-import-type RecursosHumanosAccumulationPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosDelegation from ResponseDefinitions
  * @psalm-import-type RecursosHumanosGroup from ResponseDefinitions
  * @psalm-import-type RecursosHumanosHoliday from ResponseDefinitions
@@ -340,8 +341,9 @@ class ApiController extends OCSController {
 	 * A Request's count before it is sent, as «Nueva solicitud» shows it while the dates change: the
 	 * days counted, the days skipped with their reason and holiday name, and the days per year.
 	 * With a Leave type it counts in that type's unit, up to the last day a fixed-length type
-	 * reaches, and adds, for the caller or the person they enter it for, what a send would refuse
-	 * on, its warnings and Available in each year of the range; it writes nothing
+	 * reaches, a half day as 0,5, and adds, for the caller or the person they enter it for, what a
+	 * send would refuse on, its warnings (the 10-day block of Annual leave among them) and Available
+	 * in each year of the range, a later year with what its Year close will grant; it writes nothing
 	 *
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another
@@ -350,17 +352,18 @@ class ApiController extends OCSController {
 	 * @param 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null $relationship Who died, required for a bereavement and refused for any other type
 	 * @param string|null $rut The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller
 	 * @param float|null $hours The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type
+	 * @param 'morning'|'afternoon'|null $half A half day, the morning or the afternoon of the one day of a Leave type taken by halves (as its Balance's `halves` says); none: whole days
 	 * @return DataResponse<Http::STATUS_OK, RecursosHumanosPreview, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The count, its last day and its unit, with the reasons a send would be refused (none: it may be sent) and the warnings, which never refuse
 	 * 404: The RUT is nobody the caller may enter a Request for
-	 * 422: A date, the unit, the Leave type, the relationship or the hours is missing or wrong, the unit is not the Leave type's, the last day is not a fixed-length type's own nor an hour-based type's first, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
+	 * 422: A date, the unit, the Leave type, the relationship, the hours or the half day is missing or wrong, the unit is not the Leave type's, a half day has no Leave type, one taken by halves or one day, the last day is not a fixed-length type's own nor an hour-based type's first, the range ends before it starts, or, in días hábiles, the app has no Public holiday list for one of its years
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/preview')]
-	public function previewRequest(string $from, string $to = '', ?string $unit = null, ?string $leaveType = null, ?string $relationship = null, ?string $rut = null, ?float $hours = null): DataResponse {
-		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType, $relationship, $rut, $hours));
+	public function previewRequest(string $from, string $to = '', ?string $unit = null, ?string $leaveType = null, ?string $relationship = null, ?string $rut = null, ?float $hours = null, ?string $half = null): DataResponse {
+		return $this->answer(fn (): array => $this->requests->preview((string)$this->userId, $from, $to, $unit, $leaveType, $relationship, $rut, $hours, $half));
 	}
 
 	/**
@@ -395,6 +398,42 @@ class ApiController extends OCSController {
 	}
 
 	/**
+	 * «Pedir acumulación del feriado legal» before it is sent: the days of this year's Annual leave
+	 * left after the caller's Requests in flight, the unit they count in, and what a send would
+	 * refuse on; it writes nothing
+	 *
+	 * @return DataResponse<Http::STATUS_OK, RecursosHumanosAccumulationPreview, array{}>
+	 *
+	 * 200: The year, its days and their unit, with the reasons a send would be refused (none: it may be sent)
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/accumulation/preview')]
+	public function previewAccumulation(): DataResponse {
+		return new DataResponse($this->requests->previewAccumulation((string)$this->userId));
+	}
+
+	/**
+	 * «Pedir acumulación del feriado legal»: the caller asks to carry this year's unused Annual
+	 * leave into the next year; the Request waits for its decider, who is notified, and is decided
+	 * and registered like any other, taking no days. It is refused when the caller may not ask for
+	 * Annual leave today, nobody can decide it, no day of this year's is left, or this year's
+	 * Accumulation is already in flight or registered
+	 *
+	 * @param string $comment For the decider, up to 1000 characters; empty for none
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The pending Accumulation
+	 * 422: The comment is too long, or a check refuses it, with every reason
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/accumulation')]
+	public function askAccumulation(string $comment): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->askAccumulation((string)$this->userId, $comment)], Http::STATUS_CREATED);
+	}
+
+	/**
 	 * «Mis solicitudes»: the caller's own Requests, newest first, each with its trail and the Rule
 	 * versions it was counted with
 	 *
@@ -410,15 +449,15 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Nueva solicitud»: the caller asks for days of a Leave type, or enters them for a person as
-	 * an HR officer or that person's Jefatura; the Request is the person's and waits for its
-	 * decider, who is notified; a person on honorarios informs an Absence notice, which waits for
-	 * that decider to acknowledge it. A first day already past is allowed and marked «Ingresada
-	 * después». It is refused when the person's record is incomplete, it is a Sick leave, which
-	 * HR records, an Absence notice under the Estatuto APS or any other Leave type on honorarios,
-	 * Annual leave has not started for them, nobody can decide it, it counts no day, it overlaps
-	 * another Request in flight, it is above Available in one of its years, or unpaid leave goes
-	 * above the year's days
+	 * «Nueva solicitud»: the caller asks for days of a Leave type, whole or a half day, or enters
+	 * them for a person as an HR officer or that person's Jefatura; the Request is the person's and
+	 * waits for its decider, who is notified; a person on honorarios informs an Absence notice,
+	 * which waits for that decider to acknowledge it. A first day already past is allowed and
+	 * marked «Ingresada después». It is refused when the person's record is incomplete, it is a
+	 * Sick leave, which HR records, an Absence notice under the Estatuto APS or any other Leave type
+	 * on honorarios, Annual leave has not started for them, nobody can decide it, it counts no day,
+	 * it overlaps another Request in flight, it is above Available in one of its years, or unpaid
+	 * leave goes above the year's days; a warning, such as the 10-day block, never refuses it
 	 *
 	 * @param string $leaveType The Leave type: a Legal leave type's value, a Local leave type's `local-` id, or `absenceNotice`
 	 * @param string $from The first day, YYYY-MM-DD
@@ -427,6 +466,7 @@ class ApiController extends OCSController {
 	 * @param 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null $relationship Who died, required for a bereavement and refused for any other type
 	 * @param string|null $rut The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller
 	 * @param float|null $hours The hours an hour-based Leave type takes on its one day, from 0.5 to 24 in half hours; required for one and refused for any other type
+	 * @param 'morning'|'afternoon'|null $half A half day, the morning or the afternoon of the one day of a Leave type taken by halves (as its Balance's `halves` says); none: whole days
 	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 201: The pending Request, the approved one of a Leave type that needs no approval, or the informed Absence notice
@@ -436,8 +476,8 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests')]
-	public function askRequest(string $leaveType, string $from, string $to = '', string $comment = '', ?string $relationship = null, ?string $rut = null, ?float $hours = null): DataResponse {
-		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment, $relationship, $rut, $hours)],
+	public function askRequest(string $leaveType, string $from, string $to = '', string $comment = '', ?string $relationship = null, ?string $rut = null, ?float $hours = null, ?string $half = null): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment, $relationship, $rut, $hours, $half)],
 			Http::STATUS_CREATED);
 	}
 

@@ -44,6 +44,9 @@ class RuleBook {
 	public const BIRTH_DAYS = 'birthDays';
 	public const ANNUAL_LEAVE_REJECTION = 'annualLeaveRejection';
 	public const SHIFT_STAFF_COUNT = 'shiftStaffCount';
+	public const ANNUAL_LEAVE_BLOCK = 'annualLeaveBlock';
+	public const ANNUAL_LEAVE_ACCUMULATION = 'annualLeaveAccumulation';
+	public const HALF_DAYS = 'halfDays';
 	public const ABSENCE_NOTICE = 'absenceNotice';
 	public const SICK_LEAVE_DAYS = 'sickLeaveDays';
 	public const SICK_LEAVE_ANNUAL_LEAVE = 'sickLeaveAnnualLeave';

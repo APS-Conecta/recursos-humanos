@@ -13,7 +13,8 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * to the staff under the Estatuto APS by Movement, appears in «Mis días» and in «Nueva
  * solicitud», and goes straight to «Por registrar» when it needs no approval. Changing its days
  * per year adds a dated version, which Normativa lists; what was already granted and counted
- * keeps its version. The days asked are in the first two weeks of March, which hold no Public
+ * keeps its version. A type that allows half days takes them, and one that does not refuses them
+ * (recursos-humanos#9). The days asked are in the first two weeks of March, which hold no Public
  * holiday in any year, so the suite reads the same any day it runs.
  */
 class LocalLeaveTypesTest extends SeamTestCase {
@@ -47,7 +48,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 			array_intersect_key($type, array_flip(['name', 'measure', 'unit', 'perYear', 'halfDays', 'lapses', 'needsApproval'])));
 		self::assertContains($type, self::ocs($staff, 'GET', self::API . '/local-leave-types')['data']['localLeaveTypes']);
 
-		self::assertSame(['leaveType' => $id, 'leaveTypeTitle' => $name, 'measure' => 'days', 'unit' => 'habiles', 'balance' => 3, 'granted' => 3, 'available' => 3],
+		self::assertSame(['leaveType' => $id, 'leaveTypeTitle' => $name, 'measure' => 'days', 'period' => self::$year, 'unit' => 'habiles', 'halves' => true, 'balance' => 3, 'granted' => 3, 'available' => 3],
 			self::balance($staff, $id), '«Mis días» shows the year granted at once');
 		$grant = self::movements($staff, 'leaveType', $id)[0];
 		self::assertSame(['leaveTypeTitle' => $name, 'kind' => 'grant', 'quantity' => 3], array_intersect_key($grant, ['leaveTypeTitle' => 0, 'kind' => 0, 'quantity' => 0]));
@@ -117,7 +118,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		$day = self::march(1, 1);
 
 		self::assertSame(['measure' => 'hours', 'balance' => 16, 'granted' => 16], array_intersect_key(self::balance($staff, $id), ['measure' => 0, 'balance' => 0, 'granted' => 0]));
-		$preview = self::ocs($staff, 'GET', self::API . '/requests/preview?' . http_build_query(['leaveType' => $id, 'from' => $day, 'hours' => 2.5]));
+		$preview = self::previews($staff, ['leaveType' => $id, 'from' => $day, 'hours' => 2.5]);
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame([$day, 2.5, [['year' => self::$year, 'days' => 2.5]], [], 16], [$preview['data']['to'], $preview['data']['days'], $preview['data']['years'], $preview['data']['errors'],
 			$preview['data']['available'][0]['available']]);
@@ -154,6 +155,29 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		self::assertContains($request['id'], array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'));
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/{$request['id']}/registration")['status']);
 		self::assertSame(0, self::balance($staff, $id)['balance']);
+	}
+
+	public function testALocalTypeTakesHalfDaysOnlyWhenItAllowsThem(): void {
+		$staff = self::staff();
+		$halves = self::adds(['name' => self::unique('Trámite personal'), 'perYear' => 2, 'halfDays' => true])['data']['localLeaveType']['id'];
+		$wholeName = self::unique('Día de la familia');
+		$whole = self::adds(['name' => $wholeName, 'perYear' => 2, 'halfDays' => false])['data']['localLeaveType']['id'];
+		$day = self::march(2, 3);
+		$morning = static fn (string $type): array => ['leaveType' => $type, 'from' => $day, 'to' => $day, 'half' => 'morning'];
+
+		$preview = self::previews($staff, $morning($halves));
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		self::assertSame([0.5, []], [$preview['data']['days'], $preview['data']['errors']]);
+		$asked = self::sends($staff, $morning($halves));
+		self::assertSame(201, $asked['status'], json_encode($asked['data']));
+		$id = $asked['data']['request']['id'];
+		self::assertSame(201, self::ocs(self::$director, 'POST', self::API . "/requests/$id/approval")['status']);
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/registration")['status']);
+		self::assertSame(1.5, self::balance($staff, $halves)['balance'], 'registration takes 0,5 off its Balance');
+		$refused = [422, ['message' => "$wholeName: se pide por días enteros."]];
+		self::assertSame($refused, self::answer(self::previews($staff, $morning($whole))));
+		self::assertSame($refused, self::answer(self::sends($staff, $morning($whole))));
 	}
 
 	public function testAddingALocalTypeRefusesWhatItCannotHold(): void {

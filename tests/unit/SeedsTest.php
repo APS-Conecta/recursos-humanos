@@ -63,9 +63,14 @@ class SeedsTest extends TestCase {
 			},
 			'annualLeaveEligibility' => static fn (array $value): bool => is_int($value['months'] ?? null) && $value['months'] >= 0,
 			'annualLeaveRejection' => static fn (array $value): bool => is_bool($value['rejectable'] ?? null),
+			'annualLeaveBlock' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] > 0,
+			'annualLeaveAccumulation' => static fn (array $value): bool => is_int($value['periods'] ?? null) && $value['periods'] >= 1,
 			'administrativeDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] >= 0
 				&& in_array($value['unit'] ?? null, self::UNITS, true),
 			'administrativeDaysMidYear' => static fn (array $value): bool => array_key_exists('days', $value) && ($value['days'] === null || is_int($value['days'])),
+			// The Leave types a person may ask for by half days.
+			'halfDays' => static fn (array $value): bool => is_array($value['leaveTypes'] ?? null) && array_is_list($value['leaveTypes'])
+				&& array_diff($value['leaveTypes'], ['annualLeave', 'administrativeDay', 'training']) === [],
 			'shiftStaffCount' => static fn (array $value): bool => is_bool($value['adjustable'] ?? null),
 			'trainingDays' => static fn (array $value): bool => is_int($value['days'] ?? null) && $value['days'] >= 0
 				&& in_array($value['unit'] ?? null, self::UNITS, true),

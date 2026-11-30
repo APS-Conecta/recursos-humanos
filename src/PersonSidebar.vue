@@ -299,7 +299,7 @@
 				<p v-else class="rh-hint">
 					Sin movimientos{{ person.regime === 'honorarios' ? ': a honorarios no hay saldos.' : '.' }}
 				</p>
-				<ul class="rh-totals">
+				<ul v-if="person.movements.length > 0" class="rh-totals">
 					<li v-for="total in totals" :key="total.key">
 						Saldo de {{ total.name }} {{ total.period }} = suma de sus movimientos: <strong class="rh-number">{{ number(total.balance) }}</strong>
 					</li>
@@ -327,7 +327,6 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
-import { typeRank } from './ledger.js'
 import MovementList from './MovementList.vue'
 import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
 import { rangeText } from './requests.js'
@@ -401,15 +400,14 @@ export default {
 			const cargo = cargoLine(this.entry.cargos) || '—'
 			return this.person.shift ? `${cargo} · trabaja en turnos (el feriado legal se cuenta de lunes a viernes)` : cargo
 		},
-		/** Each Balance in the Ledger, newest period first: the sum of its Movements. */
+		/** The Balance of every open period, as the API sums it, newest period first. */
 		totals() {
-			const totals = {}
-			for (const movement of this.person.movements) {
-				const key = `${movement.period}/${movement.leaveType}`
-				totals[key] ??= { key, period: movement.period, leaveType: movement.leaveType, name: movement.leaveTypeTitle.toLowerCase(), balance: 0 }
-				totals[key].balance += movement.quantity
-			}
-			return Object.values(totals).sort((a, b) => b.period - a.period || typeRank(a.leaveType) - typeRank(b.leaveType))
+			return [...this.person.days.periods].sort((a, b) => b.period - a.period).map((balance) => ({
+				key: `${balance.period}/${balance.leaveType}`,
+				period: balance.period,
+				name: balance.leaveTypeTitle.toLowerCase(),
+				balance: balance.balance,
+			}))
 		},
 		/** The Jefatura picker's placeholder: the Director's Requests are decided outside the app. */
 		noJefatura() {

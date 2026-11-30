@@ -197,6 +197,16 @@ abstract class SeamTestCase extends TestCase {
 	}
 
 	/**
+	 * «Nueva solicitud»'s live count for these fields, as the person or whoever enters it for them.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function previews(string $person, array $asked): array {
+		return self::ocs($person, 'GET', self::APP . '/requests/preview?' . http_build_query($asked));
+	}
+
+	/**
 	 * «Enviar solicitud» with these fields, as the person or whoever enters it for them.
 	 *
 	 * @param array<string, mixed> $asked

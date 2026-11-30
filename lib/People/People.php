@@ -418,7 +418,7 @@ class People {
 	 * @return RecursosHumanosDays
 	 */
 	private function days(Person $person, array $lines, array $movements, string $today): array {
-		return $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($person->getUid(), Day::year($today)), $today);
+		return $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($person->getUid()), $today);
 	}
 
 	/**

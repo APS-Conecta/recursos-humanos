@@ -106,7 +106,7 @@ class OverviewTest extends SeamTestCase {
 		$refused = [404, ['message' => 'No encontramos a esa persona entre las que puedes ingresar solicitudes: Recursos Humanos ingresa por cualquiera, y cada jefatura, por las personas a su cargo.']];
 
 		self::assertSame($refused, self::answer(self::sends(self::$member, ['leaveType' => 'administrativeDay', 'from' => $day, 'to' => $day, 'rut' => $rut])));
-		self::assertSame($refused, self::answer(self::ocs(self::$member, 'GET', self::APP . "/requests/preview?from=$day&to=$day&leaveType=administrativeDay&rut=$rut")));
+		self::assertSame($refused, self::answer(self::previews(self::$member, ['from' => $day, 'to' => $day, 'leaveType' => 'administrativeDay', 'rut' => $rut])));
 		self::assertSame([], self::ocs(self::$member, 'GET', self::APP . '/requests/on-behalf')['data']['people']);
 	}
 
