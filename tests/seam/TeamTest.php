@@ -95,6 +95,10 @@ class TeamTest extends SeamTestCase {
 			self::completes(self::$officer, $uid, ['jefatura' => $jefatura]);
 		}
 		$sickRut = self::completes(self::$officer, $sick, ['jefatura' => $jefatura]);
+		[$informing, $acknowledged] = [self::person(), self::person()];
+		foreach ([$informing, $acknowledged] as $uid) {
+			self::completes(self::$officer, $uid, ['jefatura' => $jefatura, 'regime' => 'honorarios']);
+		}
 		$other = self::person();
 		self::completes(self::$officer, $other);
 		$elsewhere = self::person();
@@ -102,6 +106,9 @@ class TeamTest extends SeamTestCase {
 		$day = self::march(1, 0);
 		self::approved($jefatura, $approved, 'administrativeDay', $day, $day);
 		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $sickRut, 'from' => $day, 'to' => self::march(1, 1)])['status']);
+		self::assertSame(201, self::asks($informing, 'absenceNotice', $day, $day)['status']);
+		$notice = self::asks($acknowledged, 'absenceNotice', $day, $day)['data']['request']['id'];
+		self::assertSame(201, self::ocs($jefatura, 'POST', self::API . "/requests/$notice/acknowledgement")['status']);
 		self::approved($jefatura, $later, 'administrativeDay', self::march(1, 2), self::march(1, 2));
 		self::approved($other, $elsewhere, 'administrativeDay', $day, $day);
 		self::assertSame(201, self::asks($waiting, 'administrativeDay', $day, $day)['status']);
@@ -110,9 +117,10 @@ class TeamTest extends SeamTestCase {
 		$decisions = self::ocs($jefatura, 'GET', self::API . '/decisions')['data'];
 
 		$note = array_values(array_filter($decisions['away'], static fn (array $line): bool => $line['request'] === $id));
-		self::assertSame([[$approved, 'administrativeDay', $day, $day], [$sick, 'absent', $day, self::march(1, 1)]],
+		self::assertSame([[$approved, 'administrativeDay', $day, $day], [$sick, 'absent', $day, self::march(1, 1)],
+			[$informing, 'absenceNotice', $day, $day], [$acknowledged, 'absenceNotice', $day, $day]],
 			array_map(static fn (array $line): array => [$line['absence']['person']['uid'], $line['absence']['leaveType'], $line['absence']['from'], $line['absence']['to']], $note),
-			'approved or Registered teammates on those dates, soonest first: not a pending one, a later one or another team');
+			'approved or Registered teammates and informed or acknowledged Absence notices on those dates, soonest first: not a pending one, a later one or another team');
 		self::assertSame('Ausente', $note[1]['absence']['leaveTypeTitle']);
 		self::assertStringNotContainsString('sickLeave', json_encode($decisions['away']));
 	}
