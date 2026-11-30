@@ -41,7 +41,8 @@
                     "year",
                     "days",
                     "unit",
-                    "errors"
+                    "errors",
+                    "warnings"
                 ],
                 "properties": {
                     "year": {
@@ -60,6 +61,12 @@
                         ]
                     },
                     "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "warnings": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -638,7 +645,8 @@
                             "serviceRise",
                             "use",
                             "cancellation",
-                            "initialLoad"
+                            "initialLoad",
+                            "yearClose"
                         ]
                     },
                     "quantity": {

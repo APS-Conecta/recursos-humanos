@@ -37,4 +37,17 @@ class MovementMapper extends QBMapper {
 		$result->closeCursor();
 		return $uids;
 	}
+
+	/** Whether any Movement is dated in $year. */
+	public function datedIn(int $year): bool {
+		$query = $this->db->getQueryBuilder();
+		$query->select('id')->from($this->getTableName())
+			->where($query->expr()->gte('effective_on', $query->createNamedParameter("$year-01-01")))
+			->andWhere($query->expr()->lte('effective_on', $query->createNamedParameter("$year-12-31")))
+			->setMaxResults(1);
+		$result = $query->executeQuery();
+		$found = $result->fetchOne() !== false;
+		$result->closeCursor();
+		return $found;
+	}
 }

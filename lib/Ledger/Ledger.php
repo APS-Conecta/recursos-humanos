@@ -11,9 +11,11 @@ use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\MovementMapper;
 use OCA\RecursosHumanos\Db\RuleVersion;
+use OCA\RecursosHumanos\Db\YearCloseRunMapper;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\WorkingDays\Unit;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 
 /**
@@ -23,6 +25,8 @@ use OCP\DB\Exception;
  * - **A Movement is only ever added**: none is edited or deleted.
  * - **A once-only Movement** (a year's grant, a service rise) carries its key, and the database
  *   refuses a second one for the person, so two runs at the same moment cannot both write it.
+ * - **A Closed year receives no Movements** (ADR 0001): a once-only Movement dated in one is not
+ *   written, and any other is written as a correction in the year after the last Closed year.
  *
  * @psalm-import-type RecursosHumanosBalance from ResponseDefinitions
  * @psalm-import-type RecursosHumanosMovement from ResponseDefinitions
@@ -35,13 +39,15 @@ class Ledger {
 		private MovementMapper $movements,
 		private RuleBook $rules,
 		private Accounts $accounts,
+		private YearCloseRunMapper $closes,
+		private ITimeFactory $time,
 	) {
 	}
 
-	/** Writes $movement unless its person already holds $onceKey; true when written. */
+	/** Writes $movement unless its person already holds $onceKey or it is dated in a Closed year; true when written. */
 	public function writeOnce(Movement $movement, string $onceKey): bool {
 		$uid = $movement->getUid();
-		if ($this->holds($uid, $onceKey)) {
+		if ($this->holds($uid, $onceKey) || $this->closed(Day::year($movement->getEffectiveOn()))) {
 			return false;
 		}
 		$movement->setOnceKey($onceKey);
@@ -57,9 +63,32 @@ class Ledger {
 		return true;
 	}
 
-	/** Writes a Movement that may repeat, such as a Registered Request's use. */
+	/**
+	 * Writes a Movement that may repeat, such as a Registered Request's use. One dated in a Closed
+	 * year is written as one Movement in the year after the last Closed year (ADR 0001): dated
+	 * today, or that year's 1 January while today is still in a Closed year, its reason headed
+	 * «Corrección de <año>»; in its own period while that period is open in that year, as a Year
+	 * close's carry-over line keeps it, otherwise in that year's period.
+	 */
 	public function write(Movement $movement): void {
+		$year = Day::year($movement->getEffectiveOn());
+		if ($this->closed($year)) {
+			$day = max(Day::today($this->time), ((int)$this->closes->lastClosed() + 1) . '-01-01');
+			$movement->setEffectiveOn($day);
+			$open = array_filter($this->open($this->of($movement->getUid()), Day::year($day), []),
+				static fn (array $balance): bool => $balance['leaveType'] === $movement->getLeaveType() && $balance['period'] === $movement->getPeriodYear());
+			if ($open === []) {
+				$movement->setPeriodYear(Day::year($day));
+			}
+			$movement->setReason(sprintf('Corrección de %d: %s', $year, $movement->getReason()));
+		}
 		$this->movements->insert($movement);
+	}
+
+	/** Whether $year is a Closed year: it or a later year had its Year close. */
+	public function closed(int $year): bool {
+		$closed = $this->closes->lastClosed();
+		return $closed !== null && $year <= $closed;
 	}
 
 	/** A new Movement of the person's, by the Rule version it applies (none for an Initial load's), not yet written. */
@@ -147,6 +176,32 @@ class Ledger {
 			}
 		}
 		return $open;
+	}
+
+	/**
+	 * The person's open periods of $type before $year that have days left, oldest first: what a
+	 * Year close carried over or an Initial load set, which $year's Requests take first.
+	 *
+	 * @param list<Movement> $movements the person's
+	 * @return list<RecursosHumanosBalance>
+	 */
+	public function carried(array $movements, LeaveType $type, int $year): array {
+		return array_values(array_filter($this->open($movements, $year, []),
+			static fn (array $balance): bool => $balance['leaveType'] === $type->id() && $balance['period'] < $year && $balance['balance'] > 0));
+	}
+
+	/**
+	 * Whether the close of $year keeps the Annual leave of $period when the person's Accumulation
+	 * of $year is Registered: no more periods than its Accumulation rule allows, the new year's
+	 * among them.
+	 */
+	public function accumulationKeeps(int $period, int $year): bool {
+		return $period > $year + 1 - $this->accumulationPeriods($year);
+	}
+
+	/** How many periods of Annual leave an Accumulation of $year keeps, as its Accumulation rule says. */
+	public function accumulationPeriods(int $year): int {
+		return (int)$this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, "$year-12-31")->value()['periods'];
 	}
 
 	/**

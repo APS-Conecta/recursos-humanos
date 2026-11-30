@@ -272,10 +272,9 @@ class HolidaysTest extends SeamTestCase {
 			self::occ('config:app:delete', 'recursos_humanos', $key);
 		}
 		self::assertRefreshShows(['checkedOn' => null, 'failedOn' => null], 'no refresh has run');
-		$jobs = json_decode(self::occ('background-job:list', '--class=' . self::JOB, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
-		self::assertCount(1, $jobs, 'the app registers the holiday refresh');
+		$job = self::job(self::JOB);
 
-		self::occ('background-job:execute', '--force-execute', (string)$jobs[0]['id']);
+		self::occ('background-job:execute', '--force-execute', $job);
 
 		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null]);
 	}
@@ -343,9 +342,7 @@ class HolidaysTest extends SeamTestCase {
 	private static function registered(string $from, string $to): array {
 		$person = self::person();
 		self::completes(self::$officer, $person);
-		$id = self::approved(self::$director, $person, 'annualLeave', $from, $to);
-		self::assertSame(201, self::ocs(self::$officer, 'POST', self::APP . "/requests/$id/registration")['status']);
-		return [$person, $id];
+		return [$person, self::approvedAndRegistered(self::$officer, self::$director, $person, 'annualLeave', $from, $to)];
 	}
 
 	/** @return array<string, mixed> the Request as its person reads it */

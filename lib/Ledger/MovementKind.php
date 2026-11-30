@@ -20,4 +20,6 @@ enum MovementKind: string {
 	case HolidayReturn = 'holidayReturn';
 	/** The Initial load's line that brings a Balance to the one HR typed for the day the record was loaded. */
 	case InitialLoad = 'initialLoad';
+	/** A Year close's line: the lapse of a period's unused days, or their carry-over into the new year. */
+	case YearClose = 'yearClose';
 }

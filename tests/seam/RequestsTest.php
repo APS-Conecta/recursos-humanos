@@ -402,9 +402,7 @@ class RequestsTest extends SeamTestCase {
 			['period' => $year, 'date' => $from, 'quantity' => -$inYear, 'request' => $id],
 		], array_map(static fn (array $movement): array => array_intersect_key($movement, ['period' => 0, 'date' => 0, 'quantity' => 0, 'request' => 0]),
 			self::movements($person, 'kind', 'use')), 'one «Uso» Movement per year, each in its own period');
-		$periods = array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['periods'],
-			static fn (array $balance): bool => $balance['leaveType'] === 'annualLeave');
-		self::assertSame([[$year, 15 - $inYear], [$next, -$inNext]], array_values(array_map(static fn (array $balance): array => [$balance['period'], $balance['balance']], $periods)),
+		self::assertSame([[$year, 15 - $inYear], [$next, -$inNext]], self::periods($person, 'annualLeave'),
 			'«Mis días» answers the Balance of every open period: this year\'s, and next year\'s, which a Movement already reached');
 	}
 
@@ -455,7 +453,7 @@ class RequestsTest extends SeamTestCase {
 		$preview = self::ocs($person, 'GET', self::API . '/requests/accumulation/preview');
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
-		self::assertSame(['year' => $year, 'days' => 13, 'unit' => 'habiles', 'errors' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight, in its unit');
+		self::assertSame(['year' => $year, 'days' => 13, 'unit' => 'habiles', 'errors' => [], 'warnings' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight, in its unit');
 		$asked = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => 'Quiero juntarlo con el del próximo año.']);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];

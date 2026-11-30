@@ -152,6 +152,18 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   year's grants and one «Carga inicial» Movement per typed Balance they do not already give, the previous year's in
   that period, which `days.periods` lists. API v1: `GET initial-load/template`, `POST initial-load/preview` and
   `POST initial-load`; a Movement's `kind` adds `initialLoad`.
+- The Year close (#16). On 1 January a background job closes the year before: the unused days of Administrative
+  days, Training and a Local leave type that lapses lapse; Annual leave lapses unless the person's Accumulation of
+  that year is Registered, and never more than two periods are kept, so an older one lapses; the days a person's
+  Requests in flight of that year hold are kept too; a kept period gets its carry-over line on 1 January; then the new
+  year's grants are written. A Closed year takes no Movement: a grant dated in it is not written, and any other
+  Movement dated in it, such as a use or a holiday return, is written as a «Corrección de <año>» Movement in the next
+  year, in its own period when the close kept that period. A holiday return goes to the periods the registration
+  took the days from. Next year's Available adds the carried days, and registering
+  takes them first. An Accumulation asked while an earlier period is open warns that the oldest lapses. On
+  2 November, 1 December and 21 December each person whose days would lapse gets a notification naming them.
+  `occ recursos_humanos:year-close` and `occ recursos_humanos:lapse-warnings` run either for a given `--date`, once.
+  API v1: `GET requests/accumulation/preview` adds `warnings`; a Movement's `kind` adds `yearClose`.
 
 ### Fixed
 

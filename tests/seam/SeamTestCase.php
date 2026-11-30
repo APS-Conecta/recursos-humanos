@@ -73,6 +73,13 @@ abstract class SeamTestCase extends TestCase {
 		return $record['rut'];
 	}
 
+	/** A fresh account under the Estatuto APS since 2019 whose record the HR officer completes, without a Jefatura, so the Director decides its Requests. */
+	protected static function staff(string $officer): string {
+		$staff = self::person();
+		self::completes($officer, $staff);
+		return $staff;
+	}
+
 	/** A RUT no other run has used, in its canonical form 12345678-5. */
 	protected static function rut(): string {
 		$body = (string)random_int(10_000_000, 29_999_999);
@@ -223,6 +230,13 @@ abstract class SeamTestCase extends TestCase {
 		return $id;
 	}
 
+	/** A Request the person asks, $decider approves and $officer registers; its id. */
+	protected static function approvedAndRegistered(string $officer, string $decider, string $person, string $leaveType, string $from, string $to): int {
+		$id = self::approved($decider, $person, $leaveType, $from, $to);
+		self::assertSame(201, self::ocs($officer, 'POST', self::APP . "/requests/$id/registration")['status']);
+		return $id;
+	}
+
 	/**
 	 * «Registrar licencia médica» with these fields, as $viewer.
 	 *
@@ -274,7 +288,7 @@ abstract class SeamTestCase extends TestCase {
 	}
 
 	/** @return list<array<string, mixed>> the person's notifications from this app about the object, a Request unless $type says otherwise, newest first */
-	protected static function notifications(string $person, int $request, string $type = 'request'): array {
+	protected static function notifications(string $person, int|string $request, string $type = 'request'): array {
 		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
 			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === $type
 				&& $notification['object_id'] === (string)$request));
@@ -310,6 +324,38 @@ abstract class SeamTestCase extends TestCase {
 	protected static function movements(string $person, string $field, string $value): array {
 		return array_values(array_filter(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['movements'],
 			static fn (array $movement): bool => $movement[$field] === $value));
+	}
+
+	/** The id of the one background job of $class the app registers. */
+	protected static function job(string $class): string {
+		$jobs = json_decode(self::occ('background-job:list', '--class=' . $class, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
+		self::assertCount(1, $jobs, "the app registers $class");
+		return (string)$jobs[0]['id'];
+	}
+
+	/** @return list<array{int, float|int}> each open period of a Leave type, oldest first, with its Balance: in the viewer's «Mis días», or with $rut in that person's record */
+	protected static function periods(string $viewer, string $type, ?string $rut = null): array {
+		$person = self::ocs($viewer, 'GET', self::APP . ($rut === null ? '/me' : "/people/$rut"))['data']['person'];
+		return array_map(static fn (array $balance): array => [$balance['period'], $balance['balance']],
+			array_values(array_filter($person['days']['periods'], static fn (array $balance): bool => $balance['leaveType'] === $type)));
+	}
+
+	/**
+	 * HR adds a Local leave type: in days, días hábiles, with approval, but for these fields.
+	 *
+	 * @param array<string, mixed> $change
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function adds(string $officer, array $change): array {
+		return self::ocs($officer, 'POST', self::APP . '/local-leave-types', self::type($change));
+	}
+
+	/**
+	 * @param array<string, mixed> $change
+	 * @return array<string, mixed> a Local leave type's fields, with these changed
+	 */
+	protected static function type(array $change): array {
+		return array_replace(['name' => '', 'measure' => 'days', 'unit' => 'habiles', 'perYear' => 1, 'halfDays' => false, 'lapses' => false, 'needsApproval' => true], $change);
 	}
 
 	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */

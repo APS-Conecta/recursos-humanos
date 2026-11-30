@@ -23,7 +23,8 @@ use OCP\Notification\INotification;
  * a Stand-in of being named; and the person of a holiday Recount, with the HR officers when it
  * wrote a Movement. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
  * clears the ask from every decider's list, a decided Cancellation clears its ask, and an
- * acknowledged Absence notice clears the notice.
+ * acknowledged Absence notice clears the notice. A lapse warning (#16) tells a person which of
+ * their days lapse at the Year close.
  */
 class Notices {
 	public const OBJECT = 'request';
@@ -41,6 +42,8 @@ class Notices {
 	public const RECOUNTED_FOR_HR = 'recountedForHr';
 	/** A Stand-in's naming, about the Stand-in rather than a Request. */
 	public const STAND_IN = 'standIn';
+	/** A lapse warning, about the day it went out rather than a Request. */
+	public const LAPSE = 'lapse';
 
 	public function __construct(
 		private IManager $notifications,
@@ -74,6 +77,21 @@ class Notices {
 			->setDateTime(new DateTime('@' . $this->time->getTime()))
 			->setObject(self::STAND_IN, (string)$standIn->getId())
 			->setSubject(self::STAND_IN, ['jefatura' => $jefatura, 'from' => $standIn->getStartsOn(), 'to' => $standIn->getEndsOn()]));
+	}
+
+	/**
+	 * The person hears, by the lapse warning of $day, which of their days lapse at the close of
+	 * $year unless used (story 5).
+	 *
+	 * @param list<array{leaveType: string, period: int, days: float, unit: string}> $lapsing
+	 */
+	public function lapses(string $uid, string $day, int $year, array $lapsing): void {
+		$this->notifications->notify($this->notifications->createNotification()
+			->setApp(Application::APP_ID)
+			->setUser($uid)
+			->setDateTime(new DateTime('@' . $this->time->getTime()))
+			->setObject(self::LAPSE, $day)
+			->setSubject(self::LAPSE, ['year' => $year, 'lapsing' => $lapsing]));
 	}
 
 	/** Each of the deciders hears that $name informs an absence. */

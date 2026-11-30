@@ -67,6 +67,11 @@ final class LocalLeaveType implements LeaveType {
 		return $this->latest()->value()['needsApproval'] === true;
 	}
 
+	/** Whether its unused days lapse at Year close; otherwise the Year close carries them over. */
+	public function lapses(): bool {
+		return $this->latest()->value()['lapses'] === true;
+	}
+
 	/** The day its first version takes effect, before which it grants nothing. */
 	public function since(): string {
 		return $this->versions[0]->getStartsOn();
@@ -90,7 +95,7 @@ final class LocalLeaveType implements LeaveType {
 			'unit' => $terms['unit'],
 			'perYear' => (float)$inForce->value()['perYear'],
 			'halfDays' => $terms['halfDays'] === true,
-			'lapses' => $terms['lapses'] === true,
+			'lapses' => $this->lapses(),
 			'needsApproval' => $terms['needsApproval'] === true,
 			'versions' => array_map(static fn (RuleVersion $version): array => [
 				'version' => $version->getVersion(),

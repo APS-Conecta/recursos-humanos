@@ -12,6 +12,10 @@
     <testsuites>
         <testsuite name="seam">
             <directory>tests/seam</directory>
+            <!-- Last: its Year close closes the current year in the instance, which then takes no
+                 Movement dated in it. -->
+            <exclude>tests/seam/YearCloseTest.php</exclude>
+            <file>tests/seam/YearCloseTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>
