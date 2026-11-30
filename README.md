@@ -59,6 +59,13 @@ El período que se guarda sigue aparte en el año nuevo, su disponible lo suma y
 el año siguiente, en su propio período si el cierre lo guardó (`Ledger::write`). El 2 de noviembre, el 1 y el 21 de diciembre, cada persona con días que vencerían
 recibe un aviso con ellos (`YearClose::warn`). `occ recursos_humanos:year-close` y `occ recursos_humanos:lapse-warnings`
 los corren para una `--date` dada, una sola vez.
+Recursos Humanos corrige un saldo con un motivo obligatorio, como un movimiento de corrección nuevo
+(`People::correctBalance`). Al corregir la fecha de ingreso (`People::correctStartDate`) o cambiar el régimen
+(`People::changeRegime`), primero ve el recálculo de las concesiones año a año sin que nada se escriba
+(`People::startDateRecount`, `People::regimeRecount`, `Recount::differences`); al confirmar, cada diferencia queda como
+un movimiento con su motivo, sin notificar a nadie, y la de un año cerrado se escribe en el año en curso como
+«Corrección de <año>» (`Recount::apply`). Una solicitud que pide más de lo disponible después de una corrección no se
+aprueba, y «Por decidir» lo dice (`Requests::approve`).
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

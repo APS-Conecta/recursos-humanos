@@ -73,7 +73,7 @@ class Ledger {
 	public function write(Movement $movement): void {
 		$year = Day::year($movement->getEffectiveOn());
 		if ($this->closed($year)) {
-			$day = max(Day::today($this->time), ((int)$this->closes->lastClosed() + 1) . '-01-01');
+			$day = $this->openDay();
 			$movement->setEffectiveOn($day);
 			$open = array_filter($this->open($this->of($movement->getUid()), Day::year($day), []),
 				static fn (array $balance): bool => $balance['leaveType'] === $movement->getLeaveType() && $balance['period'] === $movement->getPeriodYear());
@@ -83,6 +83,11 @@ class Ledger {
 			$movement->setReason(sprintf('Corrección de %d: %s', $year, $movement->getReason()));
 		}
 		$this->movements->insert($movement);
+	}
+
+	/** The day a Movement is written on: today, or the 1 January after the last Closed year while today is still in one. */
+	public function openDay(): string {
+		return max(Day::today($this->time), ((int)$this->closes->lastClosed() + 1) . '-01-01');
 	}
 
 	/** Whether $year is a Closed year: it or a later year had its Year close. */

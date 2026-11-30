@@ -32,6 +32,7 @@ use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\Ledger\Relationship;
 use OCA\RecursosHumanos\People\Regime;
 use OCA\RecursosHumanos\People\Rut;
+use OCA\RecursosHumanos\Reason;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
@@ -86,7 +87,8 @@ use OCP\IUserManager;
  *   or a rejection the Stand-in chain moved cites that establishment rule.
  * - **Only the decider decides, and only once**; the trail records the capacity and, for a
  *   Jefatura or a Stand-in, the Delegation, which must be on record, and the Jefatura a Stand-in
- *   decided for.
+ *   decided for. An approval never goes above Available in a year the Request touches, which a
+ *   correction of the Balance after the ask can bring about (#18).
  * - **Only HR registers, and only an approved Request or the Director's pending one** (ADR 0001),
  *   which takes the outside document's number and date and whose ask HR hears of: registering
  *   gives it the next Receipt folio and writes one use Movement per year it touches; only then
@@ -174,9 +176,9 @@ class Requests {
 	private const NO_REQUEST = 'No encontramos esa solicitud.';
 	private const NOT_DECIDER = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.';
 	private const DECIDED = 'Esta solicitud ya está decidida.';
+	private const ABOVE_AVAILABLE = 'Pide más de lo disponible en %d.';
 	private const NO_DELEGATION = 'Recursos Humanos todavía no registra la delegación del Director/a: sin ella, la jefatura no puede decidir.';
 	private const REASON = 'Escribe el motivo del rechazo: la persona lo ve en su solicitud.';
-	private const LONG_REASON = 'El motivo va en a lo más 1000 caracteres.';
 	private const NOT_REJECTABLE = 'El feriado legal no puede rechazarse: solo el Director/a puede moverlo dentro del año.';
 	private const NOT_HR = 'Solo Recursos Humanos registra las solicitudes.';
 	private const NOT_APPROVED = 'Solo se registra una solicitud aprobada.';
@@ -434,7 +436,8 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws DoesNotExistException no such Request, or not the viewer's to read
 	 * @throws Forbidden the viewer does not decide it
-	 * @throws Refused already decided, or a Jefatura decides with no Delegation on record
+	 * @throws Refused already decided, a Jefatura decides with no Delegation on record, or above
+	 *                 Available in a year it touches
 	 */
 	public function approve(string $viewer, int $id): array {
 		return $this->decide($viewer, $id, StepKind::Approved, null);
@@ -672,13 +675,7 @@ class Requests {
 			if ($rule->value()['adjustable'] !== true) {
 				throw new Refused(self::NO_ADJUSTMENT);
 			}
-			$reason = trim($reason);
-			if ($reason === '') {
-				throw new Refused(self::ADJUSTMENT_REASON);
-			}
-			if (mb_strlen($reason) > self::TEXT_LENGTH) {
-				throw new Refused(self::LONG_REASON);
-			}
+			$reason = Reason::required($reason, self::ADJUSTMENT_REASON);
 			$most = $this->workingDays->count($request->getStartsOn(), $request->getEndsOn(), Unit::Corridos->value)['days'];
 			if ($days <= 0 || $days > $most || !Measure::inHalfSteps($days)) {
 				throw new Refused(sprintf(self::ADJUSTMENT_RANGE, Spanish::number($most)));
@@ -952,10 +949,15 @@ class Requests {
 	/** @return RecursosHumanosRequest */
 	private function decide(string $viewer, int $id, StepKind $kind, ?string $reason): array {
 		[$request, $decider] = $this->atomic(function () use ($viewer, $id, $kind, &$reason): array {
+			// A correction of the person's Balance waits for the approval's check of Available, as asks do.
+			$this->people->lock((string)$this->requests->byId($id)?->getUid());
 			$request = $this->lockedVisible($viewer, $id);
 			$decider = $this->decider($viewer, $request);
 			if ($request->getState() !== RequestState::Pending->value) {
 				throw new Refused(self::DECIDED);
+			}
+			if ($kind === StepKind::Approved) {
+				$this->mustFit($request);
 			}
 			$delegation = $this->delegation($decider);
 			$cited = $request->cited();
@@ -964,7 +966,7 @@ class Requests {
 				$cited[] = ['rule' => $chain->getRuleId(), 'version' => $chain->getVersion()];
 			}
 			if ($kind === StepKind::Rejected) {
-				$reason = self::reason($reason, self::REASON);
+				$reason = Reason::required($reason, self::REASON);
 				if ($request->getLeaveType() === LegalLeaveType::AnnualLeave->value) {
 					$rule = $this->rules->at(RuleBook::ANNUAL_LEAVE_REJECTION, Day::today($this->time));
 					if ($rule->value()['rejectable'] !== true) {
@@ -993,6 +995,25 @@ class Requests {
 	}
 
 	/**
+	 * Refuses to approve a Request above Available in any year it touches (CONTEXT.md), which a
+	 * correction of the Balance after the ask can bring about.
+	 *
+	 * @throws Refused above Available
+	 */
+	private function mustFit(Request $request): void {
+		$type = $this->typeOf($request);
+		if (!$type->keepsBalance()) {
+			return;
+		}
+		$years = $this->takes($request);
+		foreach ($this->available($request->getUid(), $type, $years, $this->requests->of($request->getUid()), $request->getId()) as $i => $line) {
+			if ($years[$i]['days'] > $line['available']) {
+				throw new Refused(sprintf(self::ABOVE_AVAILABLE, $line['year']));
+			}
+		}
+	}
+
+	/**
 	 * The decider confirms the asked Cancellation, or does not confirm it with a reason the person
 	 * hears; either way it leaves their «Por decidir».
 	 *
@@ -1007,7 +1028,7 @@ class Requests {
 			}
 			$delegation = $this->delegation($decider);
 			if ($kind === StepKind::CancellationNotConfirmed) {
-				$reason = self::reason($reason, self::CANCELLATION_REASON);
+				$reason = Reason::required($reason, self::CANCELLATION_REASON);
 			}
 			$request->setCancellation(($kind === StepKind::CancellationConfirmed ? CancellationState::Confirmed : CancellationState::NotConfirmed)->value);
 			$this->requests->update($request);
@@ -1068,21 +1089,6 @@ class Requests {
 		return $request;
 	}
 
-	/**
-	 * A written reason, trimmed.
-	 *
-	 * @throws Refused none ($missing), or longer than TEXT_LENGTH
-	 */
-	private static function reason(?string $reason, string $missing): string {
-		$reason = trim((string)$reason);
-		if ($reason === '') {
-			throw new Refused($missing);
-		}
-		if (mb_strlen($reason) > self::TEXT_LENGTH) {
-			throw new Refused(self::LONG_REASON);
-		}
-		return $reason;
-	}
 
 	/**
 	 * Writes a Movement of the Request's on $first, the first day of its range in one year, by the

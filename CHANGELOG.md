@@ -164,6 +164,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   2 November, 1 December and 21 December each person whose days would lapse gets a notification naming them.
   `occ recursos_humanos:year-close` and `occ recursos_humanos:lapse-warnings` run either for a given `--date`, once.
   API v1: `GET requests/accumulation/preview` adds `warnings`; a Movement's `kind` adds `yearClose`.
+- Corrections and the Recount (#18). In a person's sidebar, HR corrects a Balance with a required reason
+  («Corregir saldo»), as a correction Movement; one for a Closed year is written in the current year as
+  «Corrección de <año>». «Corregir fecha de ingreso» and «Cambiar régimen» first show the Recount of the person's
+  grants, year by year, and confirming writes each difference with HR's reason, without notifications, a Closed
+  year's in the current year as «Corrección de <año>»; the record's trail keeps the corrected start date and its
+  reason. Approving a Request above Available is refused, and «Por decidir» says «Pide más de lo disponible en
+  <año>.». API v1: `POST people/{rut}/corrections`, `GET people/{rut}/start-date/recount`,
+  `POST people/{rut}/start-date` and `GET people/{rut}/regimes/recount`; `POST people/{rut}/regimes` writes its
+  Recount; a Movement's `kind` adds `correction`, and a trail step adds `startDate`.
 
 ### Fixed
 

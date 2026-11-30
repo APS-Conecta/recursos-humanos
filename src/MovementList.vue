@@ -15,8 +15,8 @@
 </template>
 
 <script>
-import { longDay, number } from './days.js'
-import { MOVEMENT_KINDS, author } from './ledger.js'
+import { longDay } from './days.js'
+import { MOVEMENT_KINDS, author, signed } from './ledger.js'
 
 /**
  * A person's Movements, newest first, as the API lists them: each with its date, kind, Leave type
@@ -28,13 +28,7 @@ export default {
 	props: {
 		movements: { type: Array, required: true },
 	},
-	setup: () => ({ MOVEMENT_KINDS, author, longDay }),
-	methods: {
-		/** A Movement's quantity with its sign: +15, −0,5. */
-		signed(quantity) {
-			return quantity > 0 ? `+${number(quantity)}` : quantity < 0 ? `−${number(-quantity)}` : '0'
-		},
-	},
+	setup: () => ({ MOVEMENT_KINDS, author, longDay, signed }),
 }
 </script>
 

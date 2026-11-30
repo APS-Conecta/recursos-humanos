@@ -48,6 +48,7 @@ use OCP\IRequest;
  * @psalm-import-type RecursosHumanosLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosLocalLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosRecountLine from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequest from ResponseDefinitions
@@ -180,7 +181,8 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Cambiar régimen»: a new dated Regime line with its reason; the earlier lines stay
+	 * «Cambiar régimen»: a new dated Regime line with its reason; the earlier lines stay, and the
+	 * Recount writes what it changes in the grants, without notifications
 	 *
 	 * @param string $rut The person's RUT with its verifier digit, with or without dots
 	 * @param 'estatutoAps'|'honorarios' $regime The new Regime
@@ -188,16 +190,103 @@ class ApiController extends OCSController {
 	 * @param string $reason Why, for the record's trail
 	 * @return DataResponse<Http::STATUS_CREATED, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 201: The record with its new line
+	 * 201: The record with its new line and the Recount's Movements
 	 * 403: The caller is not an HR officer
 	 * 404: No record has that RUT
-	 * 422: A field is missing or wrong, the date is before the first line, the Regime is already the one in force then, or a line already starts on that date
+	 * 422: A field is missing or wrong, the date is before the first line, the Regime is already the one in force then, a line already starts on that date, or the reason is missing or above 1000 characters
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/people/{rut}/regimes')]
 	public function changeRegime(string $rut, string $regime, string $from, string $reason): DataResponse {
 		return $this->answer(fn (): array => ['person' => $this->people->changeRegime((string)$this->userId, $rut, $regime, $from, $reason)],
+			Http::STATUS_CREATED);
+	}
+
+	/**
+	 * The Recount a Regime change would write: each year's difference in the person's grants, by
+	 * Leave type; nothing is written
+	 *
+	 * @param string $rut The person's RUT with its verifier digit, with or without dots
+	 * @param 'estatutoAps'|'honorarios' $regime The new Regime
+	 * @param string $from The date it applies from, YYYY-MM-DD
+	 * @return DataResponse<Http::STATUS_OK, array{recount: list<RecursosHumanosRecountLine>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: Each year's differences, oldest year first; none when the change moves no grant
+	 * 403: The caller is not an HR officer
+	 * 404: No record has that RUT
+	 * 422: A field is missing or wrong, the date is before the first line, the Regime is already the one in force then, or a line already starts on that date
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/people/{rut}/regimes/recount')]
+	public function regimeRecount(string $rut, string $regime, string $from): DataResponse {
+		return $this->answer(fn (): array => ['recount' => $this->people->regimeRecount((string)$this->userId, $rut, $regime, $from)]);
+	}
+
+	/**
+	 * «Corregir fecha de ingreso»: HR corrects the start date with a reason the record's trail
+	 * keeps, and the Recount writes what it changes in the grants, without notifications
+	 *
+	 * @param string $rut The person's RUT with its verifier digit, with or without dots
+	 * @param string $startDate The corrected start date, YYYY-MM-DD
+	 * @param string $reason Why, for the record's trail and the Recount's Movements
+	 * @return DataResponse<Http::STATUS_OK, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The record with its start date and the Recount's Movements
+	 * 403: The caller is not an HR officer
+	 * 404: No record has that RUT
+	 * 422: The date is no day or the start date the record has, or the reason is missing or above 1000 characters
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/people/{rut}/start-date')]
+	public function correctStartDate(string $rut, string $startDate, string $reason): DataResponse {
+		return $this->answer(fn (): array => ['person' => $this->people->correctStartDate((string)$this->userId, $rut, $startDate, $reason)]);
+	}
+
+	/**
+	 * The Recount a start date correction would write: each year's difference in the person's
+	 * grants, by Leave type; nothing is written
+	 *
+	 * @param string $rut The person's RUT with its verifier digit, with or without dots
+	 * @param string $startDate The corrected start date, YYYY-MM-DD
+	 * @return DataResponse<Http::STATUS_OK, array{recount: list<RecursosHumanosRecountLine>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: Each year's differences, oldest year first; none when the correction moves no grant
+	 * 403: The caller is not an HR officer
+	 * 404: No record has that RUT
+	 * 422: The date is no day or the start date the record has
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/people/{rut}/start-date/recount')]
+	public function startDateRecount(string $rut, string $startDate): DataResponse {
+		return $this->answer(fn (): array => ['recount' => $this->people->startDateRecount((string)$this->userId, $rut, $startDate)]);
+	}
+
+	/**
+	 * «Corregir saldo»: HR adds or takes days or hours of one Leave type in one period with a
+	 * reason, as a correction Movement, without notifications; one for a Closed year is written in
+	 * the current year as «Corrección de <año>»
+	 *
+	 * @param string $rut The person's RUT with its verifier digit, with or without dots
+	 * @param string $leaveType The Leave type, one with a Balance
+	 * @param int $period The period's year, from the start date's to the current year
+	 * @param float $days The days, or hours, added (positive) or taken (negative), in whole or half steps, at most a year's
+	 * @param string $reason Why, for the person's Movements
+	 * @return DataResponse<Http::STATUS_CREATED, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The record with the correction among its Movements
+	 * 403: The caller is not an HR officer
+	 * 404: No record has that RUT
+	 * 422: No Leave type with a Balance, a period outside the person's years, days or hours out of range, or the reason is missing or above 1000 characters
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/people/{rut}/corrections')]
+	public function correctBalance(string $rut, string $leaveType, int $period, float $days, string $reason): DataResponse {
+		return $this->answer(fn (): array => ['person' => $this->people->correctBalance((string)$this->userId, $rut, $leaveType, $period, $days, $reason)],
 			Http::STATUS_CREATED);
 	}
 
@@ -527,7 +616,7 @@ class ApiController extends OCSController {
 	 * 201: The approved Request
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: It is already decided, or a Jefatura decides and HR has recorded no Delegation
+	 * 422: It is already decided, a Jefatura decides and HR has recorded no Delegation, or it asks more than Available in a year
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]

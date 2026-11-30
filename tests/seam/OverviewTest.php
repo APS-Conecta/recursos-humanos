@@ -120,6 +120,8 @@ class OverviewTest extends SeamTestCase {
 			'complete a record' => ['POST', '/people', ['uid' => '{uid}', 'rut' => '{rut}', 'givenNames' => 'Ana', 'surnames' => 'Rojas', 'startDate' => '2019-03-04',
 				'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $hr],
 			'change a Regime' => ['POST', '/people/{rut}/regimes', ['regime' => 'honorarios', 'from' => '2020-01-01', 'reason' => 'Cambio'], $hr],
+			'correct a start date' => ['POST', '/people/{rut}/start-date', ['startDate' => '2018-03-04', 'reason' => 'Corrección'], $hr],
+			'correct a Balance' => ['POST', '/people/{rut}/corrections', ['leaveType' => 'annualLeave', 'period' => 2020, 'days' => 1, 'reason' => 'Corrección'], $hr],
 			'set Administrative days' => ['POST', '/people/{rut}/administrative-days', ['days' => 3], $hr],
 			'assign a Jefatura' => ['POST', '/people/{rut}/jefatura', ['jefatura' => ''], $hr],
 			'name a Stand-in' => ['POST', '/people/{rut}/stand-ins', ['standIn' => '{uid}', 'from' => '2020-01-01', 'to' => '2020-01-02'], $hr],

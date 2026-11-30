@@ -6,7 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Ledger;
 
-/** What a Movement is (recursos-humanos#1, Schema); later tickets add corrections and the rest. */
+/** What a Movement is (recursos-humanos#1, Schema). */
 enum MovementKind: string {
 	/** The year's days of a Leave type. */
 	case Grant = 'grant';
@@ -22,4 +22,6 @@ enum MovementKind: string {
 	case InitialLoad = 'initialLoad';
 	/** A Year close's line: the lapse of a period's unused days, or their carry-over into the new year. */
 	case YearClose = 'yearClose';
+	/** HR's line that corrects a Balance, by hand or through a Recount, with the reason HR wrote. */
+	case Correction = 'correction';
 }

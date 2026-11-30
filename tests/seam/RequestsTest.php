@@ -92,6 +92,22 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([422, ['message' => $reason]], self::answer(self::asks($person, 'administrativeDay', self::march(2, 0), self::march(2, 1))));
 	}
 
+	public function testARequestAboveAvailableAfterABalanceCorrectionIsNotApproved(): void {
+		$person = self::completed(self::$jefatura);
+		$id = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 3))['data']['request']['id'];
+		$rut = self::entry(self::$officer, $person)['rut'];
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/people/$rut/corrections",
+			['leaveType' => 'administrativeDay', 'period' => self::$year, 'days' => -3, 'reason' => 'Tres días tomados antes de la app.'])['status']);
+
+		$approved = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval");
+
+		self::assertSame([422, ['message' => sprintf('Pide más de lo disponible en %d.', self::$year)]], self::answer($approved));
+		$card = array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], null, 'id')[$id];
+		self::assertSame(['pending', [['year' => self::$year, 'balance' => 3, 'inFlight' => 0, 'available' => 3]]], [$card['state'], $card['available']],
+			'«Por decidir» shows Available below the asked days');
+		self::assertSame(201, self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/rejection", ['reason' => 'Sin días disponibles.'])['status'], 'it can still be rejected');
+	}
+
 	public function testTheUnitComesFromTheLeaveTypeAndAContradictingOneIsRefused(): void {
 		$person = self::completed(self::$jefatura);
 		$range = ['from' => self::march(1, 0), 'to' => self::march(1, 6)];

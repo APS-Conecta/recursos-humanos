@@ -61,6 +61,9 @@ class YearCloseTest extends SeamTestCase {
 	/** @var list<array{int, float|int}> the loaded person's Annual leave periods after the close of last year and the background job */
 	private static array $loadedAfterLastYearClose;
 	private static string $closed;
+	/** Four years of service, completed before the closes: its start date is corrected after them. */
+	private static string $recounted;
+	private static string $recountedRut;
 
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
@@ -83,8 +86,7 @@ class YearCloseTest extends SeamTestCase {
 		self::$loadedRut = self::rut();
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
-		self::fill($path, [[self::$loaded, ['RUT' => self::$loadedRut, 'Nombres' => 'Carla', 'Apellidos' => 'Fuentes Lagos', 'Fecha de ingreso' => self::serial((self::$year - 4) . '-03-04'),
-			'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 15, sprintf(self::ACCUMULATED, self::$year - 1) => 6.5]]]);
+		self::fill($path, [self::fourYearsRow(self::$loaded, self::$loadedRut, self::$year)]);
 		$saved = self::upload(self::$officer, self::LOAD, $path);
 		self::assertSame([201, 1], [$saved['status'], $saved['data']['saved']], json_encode($saved['data']));
 		self::$lastYearClose = self::occ('recursos_humanos:year-close', '--date=' . self::$year . '-01-01');
@@ -106,6 +108,10 @@ class YearCloseTest extends SeamTestCase {
 		self::$holidayRequest = self::approvedAndRegistered(self::$officer, self::$director, self::$holiday, 'annualLeave', self::weekdayOf('august', 1, 0), self::weekdayOf('august', 1, 4));
 		self::$late = self::staff(self::$officer);
 		self::$lateRequest = self::approved(self::$director, self::$late, 'annualLeave', self::march(1, 0), self::march(1, 4));
+
+		self::$recounted = self::person();
+		self::$recountedRut = self::completes(self::$officer, self::$recounted,
+			['startDate' => (self::$year - 4) . '-03-04', 'regimeFrom' => (self::$year - 4) . '-03-04', 'priorMonths' => 0]);
 
 		self::occ('recursos_humanos:lapse-warnings', '--date=' . self::$year . '-11-02');
 		self::$closed = self::occ('recursos_humanos:year-close', '--date=' . self::$next . '-01-01');
@@ -213,6 +219,27 @@ class YearCloseTest extends SeamTestCase {
 		self::assertSame([[$year, 0], [self::$next, 15]], self::periods(self::$late, 'annualLeave'), 'the registration takes the held days, not next year\'s grant');
 		self::assertStringStartsWith(sprintf('Corrección de %d: Folio %d: Feriado legal, ', $year, $registered['data']['request']['folio']),
 			self::movements(self::$late, 'kind', 'use')[0]['reason']);
+	}
+
+	public function testARecountDifferenceInAClosedYearIsOneMovementInTheNextYear(): void {
+		$start = (self::$year - 19) . '-03-04';
+		$reason = 'Certificado de relación de servicios.';
+
+		$preview = self::ocs(self::$officer, 'GET', self::API . '/people/' . self::$recountedRut . "/start-date/recount?startDate=$start");
+		$answer = self::ocs(self::$officer, 'POST', self::API . '/people/' . self::$recountedRut . '/start-date', ['startDate' => $start, 'reason' => $reason]);
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		self::assertSame([[self::$year, 'annualLeave', 5, true], [self::$next, 'annualLeave', 5, false]],
+			array_map(static fn (array $line): array => [$line['year'], $line['leaveType'], $line['days'], $line['closed']], $preview['data']['recount']));
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		$lines = array_map(static fn (array $movement): array => [$movement['period'], $movement['date'], $movement['quantity'], $movement['reason']],
+			self::movements(self::$recounted, 'kind', 'correction'));
+		sort($lines);
+		$recount = 'Recálculo por la fecha de ingreso corregida: ' . $reason;
+		self::assertSame([
+			[self::$next, self::$next . '-01-01', 5, sprintf('Corrección de %d: %s', self::$year, $recount)],
+			[self::$next, self::$next . '-01-01', 5, $recount],
+		], $lines, 'the Closed year\'s difference is one Movement in the next year, none in it');
 	}
 
 	public function testAHolidayAddedInAClosedYearIsOneMovementInTheNextYear(): void {

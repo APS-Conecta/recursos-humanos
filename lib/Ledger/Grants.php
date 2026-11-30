@@ -60,16 +60,22 @@ class Grants {
 	 * Writes the grants of $day's year that are due by $day and the person lacks.
 	 *
 	 * @param list<RegimeLine> $lines the person's, oldest first
-	 * @return int how many were written
+	 * @return list<Movement> the grants written
 	 */
-	public function due(Person $person, array $lines, string $day): int {
-		$written = 0;
-		foreach ($this->unwritten($person, $lines, $day) as $grant) {
-			if ($this->ledger->writeOnce($grant, self::onceKey($grant))) {
-				$written++;
-			}
-		}
-		return $written;
+	public function due(Person $person, array $lines, string $day): array {
+		return array_values(array_filter($this->unwritten($person, $lines, $day),
+			fn (Movement $grant): bool => $this->ledger->writeOnce($grant, self::onceKey($grant))));
+	}
+
+	/**
+	 * The days of each Leave type the grants of $year due by $day add up to, whether written or
+	 * not: what a Recount compares before and after a change to the person's record.
+	 *
+	 * @param list<RegimeLine> $lines the person's, oldest first
+	 * @return array<string, float> by Leave type
+	 */
+	public function owedBy(Person $person, array $lines, int $year, string $day): array {
+		return self::byType($this->dueBy($person, $lines, $year, $day));
 	}
 
 	/**
@@ -80,8 +86,16 @@ class Grants {
 	 * @return array<string, float> by Leave type
 	 */
 	public function ahead(Person $person, array $lines, string $day): array {
+		return self::byType($this->unwritten($person, $lines, $day));
+	}
+
+	/**
+	 * @param list<Movement> $grants
+	 * @return array<string, float> their days by Leave type
+	 */
+	public static function byType(array $grants): array {
 		$days = [];
-		foreach ($this->unwritten($person, $lines, $day) as $grant) {
+		foreach ($grants as $grant) {
 			$days[$grant->getLeaveType()] = ($days[$grant->getLeaveType()] ?? 0.0) + $grant->getQuantity();
 		}
 		return $days;
@@ -95,9 +109,19 @@ class Grants {
 	 * @return list<Movement>
 	 */
 	private function unwritten(Person $person, array $lines, string $day): array {
-		return array_values(array_filter($this->owed($person, $lines, Day::year($day)), fn (Movement $grant): bool => $grant->getEffectiveOn() <= $day
-			&& $grant->getQuantity() > 0 && Regime::inForce($lines, $grant->getEffectiveOn()) === Regime::EstatutoAps
-			&& !$this->ledger->holds($person->getUid(), self::onceKey($grant))));
+		return array_values(array_filter($this->dueBy($person, $lines, Day::year($day), $day),
+			fn (Movement $grant): bool => !$this->ledger->holds($person->getUid(), self::onceKey($grant))));
+	}
+
+	/**
+	 * The grants of $year due by $day, under the Estatuto APS on their day.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 * @return list<Movement>
+	 */
+	private function dueBy(Person $person, array $lines, int $year, string $day): array {
+		return array_values(array_filter($this->owed($person, $lines, $year), static fn (Movement $grant): bool => $grant->getEffectiveOn() <= $day
+			&& $grant->getQuantity() > 0 && Regime::inForce($lines, $grant->getEffectiveOn()) === Regime::EstatutoAps));
 	}
 
 	/** @return int how many grants due by $day were written, for everyone with a record */
@@ -108,7 +132,7 @@ class Grants {
 		}
 		$written = 0;
 		foreach ($this->people->all() as $person) {
-			$written += $this->due($person, $lines[$person->getUid()] ?? [], $day);
+			$written += count($this->due($person, $lines[$person->getUid()] ?? [], $day));
 		}
 		return $written;
 	}
