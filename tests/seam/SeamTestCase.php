@@ -20,7 +20,7 @@ use RuntimeException;
 abstract class SeamTestCase extends TestCase {
 	private const BASE = 'http://localhost/ocs/v2.php';
 	private const OCC = '/var/www/html/occ';
-	private const APP = '/apps/recursos_humanos/api/v1';
+	protected const APP = '/apps/recursos_humanos/api/v1';
 	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	/** @var array<string, string> each account this class made, with its password */
