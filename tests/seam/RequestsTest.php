@@ -31,7 +31,6 @@ use DateTimeZone;
  */
 class RequestsTest extends SeamTestCase {
 	private const API = '/apps/recursos_humanos/api/v1';
-	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	private static string $officer;
 	private static string $director;
@@ -129,7 +128,7 @@ class RequestsTest extends SeamTestCase {
 		$person = self::completed(self::$jefatura);
 		$id = self::asks($person, 'annualLeave', self::march(2, 0), self::march(2, 4))['data']['request']['id'];
 
-		self::assertContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertContains($id, self::toDecide(self::$jefatura));
 		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/approval")['status'], 'a stranger does not even see it');
 		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/approval")['status'], 'HR registers, it does not decide');
 		self::assertSame(403, self::ocs($person, 'POST', self::API . "/requests/$id/approval")['status'], 'nobody decides their own Request');
@@ -172,12 +171,12 @@ class RequestsTest extends SeamTestCase {
 
 	public function testWithoutAJefaturaTheDirectorDecidesAsDirector(): void {
 		$person = self::completed(null);
-		$decider = self::ocs($person, 'GET', self::API . '/me')['data']['person']['decider'];
-		self::assertSame('director', $decider['capacity']);
-		self::assertContains(self::$director, array_column($decider['accounts'], 'uid'));
+		[$capacity, $accounts] = self::decider($person);
+		self::assertSame('director', $capacity);
+		self::assertContains(self::$director, $accounts);
 		$id = self::asks($person, 'administrativeDay', self::march(1, 3), self::march(1, 3))['data']['request']['id'];
 
-		self::assertContains($id, array_column(self::ocs(self::$director, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertContains($id, self::toDecide(self::$director));
 		$approved = self::ocs(self::$director, 'POST', self::API . "/requests/$id/approval");
 
 		self::assertSame(201, $approved['status'], json_encode($approved['data']));
@@ -354,7 +353,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(['kind' => 'withdrawn', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($withdrawn['data']['request'])[1]);
 		self::assertSame(['balance' => 6, 'available' => 6], array_intersect_key(self::balance($person, 'administrativeDay'), ['balance' => 0, 'available' => 0]));
 		self::assertSame($movements, self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a Withdraw writes no Movement');
-		self::assertNotContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertNotContains($id, self::toDecide(self::$jefatura));
 		self::assertSame(["$person desistió de su solicitud"], array_column(self::notifications(self::$jefatura, $id), 'subject'),
 			'the decider is told, and the ask leaves their notifications');
 		self::assertSame(201, self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 1))['status'], 'a withdrawn Request overlaps nothing');
@@ -376,7 +375,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(['registered', 'asked'], [$asked['data']['request']['state'], $asked['data']['request']['cancellation']]);
 		self::assertSame(['kind' => 'cancellationAsked', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null], self::trail($asked['data']['request'])[3]);
 		self::assertSame("$person pide anular su solicitud", self::notification(self::$jefatura, $id)['subject']);
-		self::assertContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'), '«Por decidir» lists the Cancellation');
+		self::assertContains($id, self::toDecide(self::$jefatura), '«Por decidir» lists the Cancellation');
 		self::assertSame(403, self::ocs(self::$officer, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status'], 'HR registers, it does not confirm');
 		self::assertSame(403, self::ocs($person, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
 		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
@@ -394,7 +393,7 @@ class RequestsTest extends SeamTestCase {
 			self::trail($confirmed['data']['request'])[4]);
 		self::assertSame([422, ['message' => 'No hay una anulación pedida por decidir en esta solicitud.']],
 			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/cancellation/confirmation")));
-		self::assertNotContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertNotContains($id, self::toDecide(self::$jefatura));
 		self::assertNull(self::notification(self::$jefatura, $id), 'the decided Cancellation leaves the decider\'s notifications');
 		self::assertSame(['balance' => 10, 'inFlight' => 0, 'available' => 10], self::availableIn($person, 'annualLeave', $from, $to), 'only HR\'s registration returns the days');
 		self::assertContains($id, array_column(self::ocs(self::$officer, 'GET', self::API . '/registrations')['data']['requests'], 'id'), '«Por registrar» lists the confirmed Cancellation');
@@ -671,10 +670,10 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame([['kind' => 'informed', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null]], self::trail($notice));
 		self::assertSame([], self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a notice writes no Movement');
 		self::assertSame($person . ' informa una ausencia', self::notification(self::$jefatura, $id)['subject'] ?? null);
-		self::assertContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'), '«Por decidir» lists the notice');
+		self::assertContains($id, self::toDecide(self::$jefatura), '«Por decidir» lists the notice');
 
 		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/acknowledgement")['status']);
-		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o, sin jefatura, el Director/a.']],
+		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.']],
 			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/acknowledgement")));
 		$acknowledged = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement");
 
@@ -682,7 +681,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame('acknowledged', $acknowledged['data']['request']['state']);
 		self::assertSame(['kind' => 'acknowledged', 'actor' => self::$jefatura, 'capacity' => null, 'delegation' => null, 'note' => null],
 			self::trail($acknowledged['data']['request'])[1]);
-		self::assertNotContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'));
+		self::assertNotContains($id, self::toDecide(self::$jefatura));
 		self::assertNull(self::notification(self::$jefatura, $id), 'the notice leaves the Jefatura\'s notifications');
 		self::assertSame([422, ['message' => 'Solo se toma conocimiento de un aviso de ausencia informado.']],
 			self::answer(self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement")));
@@ -782,34 +781,9 @@ class RequestsTest extends SeamTestCase {
 		return $uid;
 	}
 
-	/** @return array{status: int, data: mixed} */
-	private static function asks(string $person, string $leaveType, string $from, string $to): array {
-		return self::sends($person, ['leaveType' => $leaveType, 'from' => $from, 'to' => $to]);
-	}
-
-	/**
-	 * «Enviar solicitud» with these fields, as the person or whoever enters it for them.
-	 *
-	 * @param array<string, mixed> $asked
-	 * @return array{status: int, data: mixed}
-	 */
-	private static function sends(string $person, array $asked): array {
-		return self::ocs($person, 'POST', self::API . '/requests', $asked);
-	}
-
 	/** @return list<array<string, mixed>> «Mis solicitudes»: the person's own Requests, newest first */
 	private static function mine(string $person): array {
 		return self::ocs($person, 'GET', self::API . '/requests')['data']['requests'];
-	}
-
-	/**
-	 * «Registrar licencia médica» with these fields, as $viewer.
-	 *
-	 * @param array<string, mixed> $recorded
-	 * @return array{status: int, data: mixed}
-	 */
-	private static function recordsSickLeave(string $viewer, array $recorded): array {
-		return self::ocs($viewer, 'POST', self::API . '/sick-leaves', $recorded);
 	}
 
 	/**
@@ -849,33 +823,5 @@ class RequestsTest extends SeamTestCase {
 		$preview = self::previews($person, ['from' => $from, 'to' => $to, 'leaveType' => $leaveType]);
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		return array_intersect_key($preview['data']['available'][0], ['balance' => 0, 'inFlight' => 0, 'available' => 0]);
-	}
-
-
-
-	/**
-	 * @param array<string, mixed> $request
-	 * @return list<array<string, mixed>> its trail, each step without its time and the actor as a uid
-	 */
-	private static function trail(array $request): array {
-		return array_map(static fn (array $step): array => [
-			'kind' => $step['kind'],
-			'actor' => $step['actor']['uid'],
-			'capacity' => $step['capacity'],
-			'delegation' => $step['delegation'] === null ? null : array_intersect_key($step['delegation'], ['number' => 0, 'date' => 0]),
-			'note' => $step['note'],
-		], $request['trail']);
-	}
-
-	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
-	private static function notification(string $person, int $request): ?array {
-		return self::notifications($person, $request)[0] ?? null;
-	}
-
-	/** @return list<array<string, mixed>> the person's notifications from this app about the Request, newest first */
-	private static function notifications(string $person, int $request): array {
-		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
-			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === 'request'
-				&& $notification['object_id'] === (string)$request));
 	}
 }

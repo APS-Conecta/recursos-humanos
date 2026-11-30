@@ -20,6 +20,8 @@ use RuntimeException;
 abstract class SeamTestCase extends TestCase {
 	private const BASE = 'http://localhost/ocs/v2.php';
 	private const OCC = '/var/www/html/occ';
+	private const APP = '/apps/recursos_humanos/api/v1';
+	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	/** @var array<string, string> each account this class made, with its password */
 	private static array $people = [];
@@ -134,9 +136,76 @@ abstract class SeamTestCase extends TestCase {
 		];
 	}
 
+	/** @return array{status: int, data: mixed} */
+	protected static function asks(string $person, string $leaveType, string $from, string $to): array {
+		return self::sends($person, ['leaveType' => $leaveType, 'from' => $from, 'to' => $to]);
+	}
+
+	/**
+	 * «Enviar solicitud» with these fields, as the person or whoever enters it for them.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function sends(string $person, array $asked): array {
+		return self::ocs($person, 'POST', self::APP . '/requests', $asked);
+	}
+
+	/**
+	 * «Registrar licencia médica» with these fields, as $viewer.
+	 *
+	 * @param array<string, mixed> $recorded
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function recordsSickLeave(string $viewer, array $recorded): array {
+		return self::ocs($viewer, 'POST', self::APP . '/sick-leaves', $recorded);
+	}
+
+	/**
+	 * @param array<string, mixed> $request
+	 * @return list<array<string, mixed>> its trail, each step without its time and the actor as a uid
+	 */
+	protected static function trail(array $request): array {
+		return array_map(static fn (array $step): array => [
+			'kind' => $step['kind'],
+			'actor' => $step['actor']['uid'],
+			'capacity' => $step['capacity'],
+			'delegation' => $step['delegation'] === null ? null : array_intersect_key($step['delegation'], ['number' => 0, 'date' => 0]),
+			'note' => $step['note'],
+		], $request['trail']);
+	}
+
+	/** @return list<int> the ids in the viewer's «Por decidir» */
+	protected static function toDecide(string $viewer): array {
+		return array_column(self::ocs($viewer, 'GET', self::APP . '/decisions')['data']['requests'], 'id');
+	}
+
+	/** @return array{string, list<string>, ?string} who decides the person's Requests, as «Mis días» reads it: the capacity, the accounts and whom they stand in for */
+	protected static function decider(string $person): array {
+		$decider = self::ocs($person, 'GET', self::APP . '/me')['data']['person']['decider'];
+		return [$decider['capacity'], array_column($decider['accounts'], 'uid'), $decider['standsInFor']['uid'] ?? null];
+	}
+
+	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
+	protected static function notification(string $person, int $request): ?array {
+		return self::notifications($person, $request)[0] ?? null;
+	}
+
+	/** @return list<array<string, mixed>> the person's notifications from this app about the object, a Request unless $type says otherwise, newest first */
+	protected static function notifications(string $person, int $request, string $type = 'request'): array {
+		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
+			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === $type
+				&& $notification['object_id'] === (string)$request));
+	}
+
 	/** The establishment's current year, as the app reads its days. */
 	protected static function thisYear(): int {
-		return (int)(new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y');
+		return (int)substr(self::today(), 0, 4);
+	}
+
+	/** The establishment's today, as the app reads it: a registered absence that covers it makes a decider absent. */
+	protected static function today(): string {
+		return (new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y-m-d');
 	}
 
 	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */

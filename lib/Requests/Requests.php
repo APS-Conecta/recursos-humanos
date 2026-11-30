@@ -70,12 +70,15 @@ use OCP\IUserManager;
  * - **Available** is the Balance minus the days of the person's Requests in flight (CONTEXT.md),
  *   each day off its own year.
  * - **Each Request cites the Rule versions it was counted with** (ADR 0002); a rejected Annual
- *   leave also cites the establishment rule that allows the rejection (ADR 0005).
+ *   leave also cites the establishment rule that allows the rejection (ADR 0005), and an approval
+ *   or a rejection the Stand-in chain moved cites that establishment rule.
  * - **Only the decider decides, and only once**; the trail records the capacity and, for a
- *   Jefatura, the Delegation, which must be on record.
- * - **Only HR registers, and only an approved Request** (ADR 0001): registering gives it the next
- *   Receipt folio and writes one use Movement per year it touches; only then does the Balance
- *   change, and the person hears of it.
+ *   Jefatura or a Stand-in, the Delegation, which must be on record, and the Jefatura a Stand-in
+ *   decided for.
+ * - **Only HR registers, and only an approved Request or the Director's pending one** (ADR 0001),
+ *   which takes the outside document's number and date and whose ask HR hears of: registering
+ *   gives it the next Receipt folio and writes one use Movement per year it touches; only then
+ *   does the Balance change, and the person hears of it.
  * - **HR changes the days counted for shift staff** before registering, by the establishment
  *   rule in force (ADR 0005), which the Request then cites: always with a reason, recorded in the
  *   trail beside the app's count, and never above Available.
@@ -92,8 +95,8 @@ use OCP\IUserManager;
  * - **A Sick leave** (#12, story 53): only HR records it, by its dates alone, Registered at once
  *   with no Movement; over a Registered Annual leave it gives no day back, which its trail says
  *   by the establishment rule it cites (ADR 0005). Only HR corrects it.
- * - **Who reads a Request**: the person, its decider, whoever acted on it, and HR; a Sick leave
- *   reads «Ausente», with its dates alone, to everyone but its person and HR.
+ * - **Who reads a Request**: the person, their Jefatura, its decider, whoever acted on it, and HR;
+ *   a Sick leave reads «Ausente», with its dates alone, to everyone but its person and HR.
  *
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
@@ -142,7 +145,7 @@ class Requests {
 	private const ABOVE = '%d: pides %s y tu disponible es %s: saldo %s%s.';
 	private const ABOVE_IN_FLIGHT = ' menos %s en solicitudes en curso';
 	private const NO_REQUEST = 'No encontramos esa solicitud.';
-	private const NOT_DECIDER = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o, sin jefatura, el Director/a.';
+	private const NOT_DECIDER = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.';
 	private const DECIDED = 'Esta solicitud ya está decidida.';
 	private const NO_DELEGATION = 'Recursos Humanos todavía no registra la delegación del Director/a: sin ella, la jefatura no puede decidir.';
 	private const REASON = 'Escribe el motivo del rechazo: la persona lo ve en su solicitud.';
@@ -151,6 +154,8 @@ class Requests {
 	private const NOT_HR = 'Solo Recursos Humanos registra las solicitudes.';
 	private const NOT_APPROVED = 'Solo se registra una solicitud aprobada.';
 	private const REGISTERED = 'Esta solicitud ya está registrada.';
+	private const NOT_OUTSIDE = 'Solo la solicitud del Director/a por registrar lleva documento externo.';
+	private const OUTSIDE = 'La solicitud del Director/a se decide fuera de la app: regístrala con el número y la fecha del documento externo.';
 	private const USE = 'Folio %d: %s, %s.';
 	private const NOT_ADJUSTABLE = 'Solo se ajustan los días de una solicitud aprobada.';
 	private const NOT_SHIFT = 'Solo se ajustan los días del personal de turno: esta persona no lo es en su ficha.';
@@ -312,7 +317,12 @@ class Requests {
 		if ($person !== null && $type === Absence::Notice) {
 			$this->notices->informed($request, $this->accounts->name($uid), $this->deciders->of($person));
 		} elseif ($person !== null && $type->needsApproval()) {
-			$this->notices->asked($request, $unit, $this->accounts->name($uid), $this->deciders->of($person));
+			$decider = $this->deciders->of($person);
+			if ($decider->capacity === Capacity::External) {
+				$this->notices->askedOutside($request, $unit, $this->accounts->name($uid), $this->access->hrOfficers());
+			} else {
+				$this->notices->asked($request, $unit, $this->accounts->name($uid), $decider);
+			}
 		}
 		return $this->views($viewer, [$request])[0];
 	}
@@ -377,15 +387,16 @@ class Requests {
 	}
 
 	/**
-	 * «Por registrar»: the approved Requests and the confirmed Cancellations, oldest first, for HR
-	 * to register.
+	 * «Por registrar»: the approved Requests, the Director's pending ones, which wait for their
+	 * outside document, and the confirmed Cancellations, oldest first, for HR to register.
 	 *
 	 * @return list<RecursosHumanosRequest>
 	 * @throws Forbidden the viewer is not an HR officer
 	 */
 	public function toRegister(string $viewer): array {
 		$this->hr($viewer);
-		return $this->views($viewer, self::oldestFirst($this->requests->inStates([RequestState::Approved->value]),
+		$outside = array_values(array_filter($this->requests->inStates([RequestState::Pending->value]), fn (Request $request): bool => $this->outside($request)));
+		return $this->views($viewer, self::oldestFirst(self::oldestFirst($this->requests->inStates([RequestState::Approved->value]), $outside),
 			$this->requests->inStates([RequestState::Registered->value], CancellationState::Confirmed->value)));
 	}
 
@@ -396,22 +407,63 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws Forbidden the viewer is not an HR officer
 	 * @throws DoesNotExistException no such Request
-	 * @throws Refused not approved, already registered, or its Cancellation is confirmed
+	 * @throws Refused not approved, already registered, its Cancellation is confirmed, or the
+	 *                 Director's, which takes the outside document
 	 */
 	public function register(string $viewer, int $id): array {
+		return $this->registers($viewer, $id, null);
+	}
+
+	/**
+	 * HR registers the Director's pending Request, decided outside the app, with the outside
+	 * document's number and date, as register() does an approved one.
+	 *
+	 * @return RecursosHumanosRequest
+	 * @throws Forbidden the viewer is not an HR officer
+	 * @throws DoesNotExistException no such Request
+	 * @throws Refused not the Director's pending Request, already registered, or the number or
+	 *                 the date is missing or wrong
+	 */
+	public function registerOutside(string $viewer, int $id, string $documentNumber, string $documentDate): array {
+		return $this->registers($viewer, $id, [$documentNumber, $documentDate]);
+	}
+
+	/**
+	 * @param array{string, string}|null $document the outside document's number and date, for the Director's Request
+	 * @return RecursosHumanosRequest
+	 */
+	private function registers(string $viewer, int $id, ?array $document): array {
 		$this->hr($viewer);
-		$this->approved($id, self::NOT_APPROVED);
-		$request = $this->atomic(function () use ($id, $viewer): Request {
+		$request = $this->atomic(function () use ($id, $viewer, $document): Request {
 			// The row lock makes a registration wait for an adjustment being saved and then take its
 			// days; a second HR officer finds the Request Registered and is refused.
-			$request = $this->requests->lock($id);
-			if ($request?->getCancellation() === CancellationState::Confirmed->value) {
-				throw new Refused(self::CANCELLATION_CONFIRMED);
-			}
-			if ($request === null || $request->getState() !== RequestState::Approved->value
-				|| !$this->requests->move($id, RequestState::Approved->value, RequestState::Registered->value)) {
+			$request = $this->requests->lock($id) ?? throw new DoesNotExistException(self::NO_REQUEST);
+			$state = $request->getState();
+			if ($state === RequestState::Registered->value) {
 				throw new Refused(self::REGISTERED);
 			}
+			if ($request->getCancellation() === CancellationState::Confirmed->value) {
+				throw new Refused(self::CANCELLATION_CONFIRMED);
+			}
+			$outside = $state === RequestState::Pending->value && $this->outside($request);
+			if ($document === null && $outside) {
+				throw new Refused(self::OUTSIDE);
+			}
+			if ($document === null && $state !== RequestState::Approved->value) {
+				throw new Refused(self::NOT_APPROVED);
+			}
+			if ($document !== null) {
+				if (!$outside) {
+					throw new Refused(self::NOT_OUTSIDE);
+				}
+				[$number, $date] = $this->deciders->outsideDocument(...$document);
+				$request->setDocumentNumber($number);
+				$request->setDocumentDate($date);
+			}
+			if (!$this->requests->move($id, $state, RequestState::Registered->value)) {
+				throw new Refused(self::REGISTERED);
+			}
+			$request->setState(RequestState::Registered->value);
 			$request->setFolio($this->requests->nextFolio($request->getId()));
 			$this->requests->update($request);
 			foreach ($this->typeOf($request)->keepsBalance() ? $this->takes($request) : [] as $line) {
@@ -700,6 +752,10 @@ class Requests {
 			}
 			$delegation = $this->delegation($decider);
 			$cited = $request->cited();
+			if ($decider->chained) {
+				$chain = $this->deciders->chain();
+				$cited[] = ['rule' => $chain->getRuleId(), 'version' => $chain->getVersion()];
+			}
 			if ($kind === StepKind::Rejected) {
 				$reason = self::reason($reason, self::REASON);
 				if ($request->getLeaveType() === LegalLeaveType::AnnualLeave->value) {
@@ -720,11 +776,12 @@ class Requests {
 				$request->setRuleVersions(json_encode($cited, JSON_THROW_ON_ERROR));
 				$this->requests->update($request);
 			}
-			$this->steps->insert($this->step($request, $kind, $viewer, $decider->capacity, $delegation?->getId(), $reason));
+			$this->steps->insert($this->step($request, $kind, $viewer, $decider, $delegation?->getId(), $reason));
 			return [$request, $decider];
 		}, $this->db);
 
-		$this->notices->decided($request, $this->accounts->name($viewer), $kind, $decider->capacity, $reason);
+		$this->notices->decided($request, $this->accounts->name($viewer), $kind, $decider->capacity,
+			$decider->standsInFor === null ? null : $this->accounts->name($decider->standsInFor), $reason);
 		return $this->one($viewer, $id);
 	}
 
@@ -747,7 +804,7 @@ class Requests {
 			}
 			$request->setCancellation(($kind === StepKind::CancellationConfirmed ? CancellationState::Confirmed : CancellationState::NotConfirmed)->value);
 			$this->requests->update($request);
-			$this->steps->insert($this->step($request, $kind, $viewer, $decider->capacity, $delegation?->getId(), $reason));
+			$this->steps->insert($this->step($request, $kind, $viewer, $decider, $delegation?->getId(), $reason));
 			return $request;
 		}, $this->db);
 
@@ -770,12 +827,19 @@ class Requests {
 	}
 
 	/**
-	 * The Delegation a Jefatura decides by; null for any other decider.
+	 * The Delegation a Jefatura or their Stand-in decides by; null for any other decider.
 	 *
-	 * @throws Refused a Jefatura decides with no Delegation on record
+	 * @throws Refused a Jefatura or Stand-in decides with no Delegation on record
 	 */
 	private function delegation(Decider $decider): ?Delegation {
-		return $decider->capacity === Capacity::Delegation ? ($this->deciders->delegation() ?? throw new Refused(self::NO_DELEGATION)) : null;
+		return $decider->capacity === Capacity::Delegation || $decider->capacity === Capacity::StandIn
+			? ($this->deciders->delegation() ?? throw new Refused(self::NO_DELEGATION)) : null;
+	}
+
+	/** Whether the Request is the Director's own, decided outside the app. */
+	private function outside(Request $request): bool {
+		$person = $this->people->byUid($request->getUid());
+		return $person !== null && $this->deciders->of($person)->capacity === Capacity::External;
 	}
 
 	/** @throws DoesNotExistException the Request's person has no record */
@@ -1117,7 +1181,8 @@ class Requests {
 			return true;
 		}
 		$person = $this->people->byUid($request->getUid());
-		if ($person !== null && $this->deciders->of($person)->includes($viewer)) {
+		// The Jefatura reads their people's Requests also while someone else decides them.
+		if ($person !== null && ($person->getJefatura() === $viewer || $this->deciders->of($person)->includes($viewer))) {
 			return true;
 		}
 		foreach ($this->steps->of([$request->getId()])[$request->getId()] as $step) {
@@ -1198,6 +1263,7 @@ class Requests {
 			'enteredBy' => $request->getEnteredBy() === null ? null : $this->accounts->view((string)$request->getEnteredBy()),
 			'late' => $request->getLate() === true,
 			'cancellation' => $request->getCancellation(),
+			'outsideDocument' => $request->getDocumentNumber() === null ? null : ['number' => $request->getDocumentNumber(), 'date' => (string)$request->getDocumentDate()],
 			'decider' => ($state === RequestState::Pending || $state === RequestState::Informed || $request->getCancellation() === CancellationState::Asked->value) && $person !== null
 				? $this->deciders->view($this->deciders->of($person)) : null,
 			'available' => $state->inFlight() && $type->keepsBalance() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [],
@@ -1221,18 +1287,20 @@ class Requests {
 			'actor' => $this->accounts->view($step->getActor()),
 			'at' => $step->getAt(),
 			'capacity' => $step->getCapacity(),
+			'standsInFor' => $step->getStandsInFor() === null ? null : $this->accounts->view((string)$step->getStandsInFor()),
 			'delegation' => $delegation === null ? null : $this->deciders->delegationView($delegation),
 			'note' => $step->getNote(),
 			'days' => $step->getDays(),
 		];
 	}
 
-	private function step(Request $request, StepKind $kind, string $actor, ?Capacity $capacity, ?int $delegation, ?string $note): RequestStep {
+	private function step(Request $request, StepKind $kind, string $actor, ?Decider $decider, ?int $delegation, ?string $note): RequestStep {
 		$step = new RequestStep();
 		$step->setRequestId($request->getId());
 		$step->setKind($kind->value);
 		$step->setActor($actor);
-		$step->setCapacity($capacity?->value);
+		$step->setCapacity($decider?->capacity->value);
+		$step->setStandsInFor($decider?->standsInFor);
 		$step->setDelegationId($delegation);
 		$step->setAt($this->time->getTime());
 		$step->setNote($note);

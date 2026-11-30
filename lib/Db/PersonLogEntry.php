@@ -26,7 +26,7 @@ use OCP\AppFramework\Db\Entity;
  */
 class PersonLogEntry extends Entity {
 	protected ?string $uid = null;
-	/** 'completed' or 'regime' (People\People); later tickets add their own. */
+	/** 'completed', 'regime' or 'jefatura' (People\People); later tickets add their own. */
 	protected ?string $kind = null;
 	protected ?string $actor = null;
 	protected ?int $at = null;

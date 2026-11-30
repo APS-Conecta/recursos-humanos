@@ -14,4 +14,6 @@ Accepted, 2026-11-19 (owner's ruling, against the letter of the law).
 
 Both are named Rule versions marked «regla del establecimiento» with their own dates, so a Contraloría ruling or a new
 law switches the app back to the law's reading with a new Rule version and no code change (ADR-0002). Shift staff
-counting Monday to Friday is a third establishment rule of the same kind (CGR 11.162/2015 counts every rostered day).
+counting Monday to Friday is a third establishment rule of the same kind (CGR 11.162/2015 counts every rostered day). The
+Stand-in chain is another (`Deciders::of`, which cites it through `Deciders::chain`): an absent Jefatura without a
+Stand-in passes to the Director, and an absent Director to the Subdirector «(S)».

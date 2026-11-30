@@ -94,6 +94,18 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `absenceNotice`; `GET leave-types` lists it last; `GET decisions` adds the Absence notices to acknowledge; new
   states `informed` and `acknowledged`, two trail step kinds, and the Leave types `absenceNotice` and `sickLeave`, read
   as `absent` by anyone but the person and HR.
+- Deciders (#13). From the person sidebar, an HR officer assigns or changes a person's Jefatura («Asignar jefatura»),
+  and their pending Requests go to the new decider at once; and names a Stand-in for a Jefatura and a date range
+  («Nombrar subrogante»), who is notified with the dates. While it runs, the Jefatura's people's Requests reach the
+  Stand-in, who decides «como subrogante de» the Jefatura on the Director's Delegation. An absent Jefatura (a Registered
+  Request covers today, or the account is disabled) passes to the Director, and an absent Director to the Subdirector,
+  marked «(S)»; such a decision cites the new establishment Rule version «Subrogancia de jefaturas y de la Dirección».
+  The Director's own Request waits in «Por registrar», HR is notified, and registering it takes the outside document's
+  number and date. «Por decidir» shows for a Stand-in and the Subdirector. «Personal», the person sidebar and its
+  Jefatura picker show «Decisión externa» for the Director's cargo group. API v1: `POST people/{rut}/jefatura`, `POST
+  people/{rut}/stand-ins` and `POST requests/{id}/outside-registration`, with `documentNumber` and `documentDate`; `GET
+  me` adds the role `standIn`; a person adds `standIns` and `director`, a decider and a trail step add `standsInFor`, a
+  Request adds `outsideDocument`, the capacities `standIn` and `subdirector`, and the person trail kind `jefatura`.
 
 ### Fixed
 

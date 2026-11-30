@@ -28,7 +28,7 @@ class PeopleTest extends SeamTestCase {
 		$entry = self::entry(self::$officer, $newcomer);
 
 		self::assertSame(['uid' => $newcomer, 'name' => $newcomer, 'cargos' => [], 'complete' => false, 'rut' => null,
-			'givenNames' => null, 'surnames' => null, 'regime' => null, 'jefatura' => null], $entry);
+			'givenNames' => null, 'surnames' => null, 'regime' => null, 'jefatura' => null, 'director' => false], $entry);
 		self::assertSame([self::HR], self::entry(self::$officer, self::$officer)['cargos'], 'a cargo is what «Personal» searches by');
 	}
 
@@ -48,7 +48,7 @@ class PeopleTest extends SeamTestCase {
 		self::assertSame($expected, array_intersect_key($person, $expected));
 		self::assertSame([['regime' => 'estatutoAps', 'from' => '2019-03-04']], $person['regimes']);
 		self::assertSame([['kind' => 'completed', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'estatutoAps',
-			'from' => '2019-03-04', 'reason' => null]], array_map(static fn (array $step): array => array_diff_key($step, ['at' => 0]), $person['trail']));
+			'from' => '2019-03-04', 'reason' => null, 'jefatura' => null]], array_map(static fn (array $step): array => array_diff_key($step, ['at' => 0]), $person['trail']));
 		self::assertTrue(self::entry(self::$officer, $staff)['complete'], 'a complete record is no longer «Falta completar»');
 	}
 
@@ -148,7 +148,7 @@ class PeopleTest extends SeamTestCase {
 		self::assertSame([['regime' => 'honorarios', 'from' => '2024-01-02'], ['regime' => 'estatutoAps', 'from' => '2025-07-01']], $person['regimes']);
 		self::assertSame('estatutoAps', $person['regime'], 'the line in force today');
 		self::assertSame(['kind' => 'regime', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'estatutoAps',
-			'from' => '2025-07-01', 'reason' => 'Decreto de nombramiento N° 845.'], array_diff_key($person['trail'][0], ['at' => 0]), 'newest first');
+			'from' => '2025-07-01', 'reason' => 'Decreto de nombramiento N° 845.', 'jefatura' => null], array_diff_key($person['trail'][0], ['at' => 0]), 'newest first');
 		self::assertSame('completed', $person['trail'][1]['kind']);
 	}
 

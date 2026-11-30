@@ -40,6 +40,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setEnteredBy(?string $enteredBy)
  * @method bool|null getLate()
  * @method void setLate(bool $late)
+ * @method string|null getDocumentNumber()
+ * @method void setDocumentNumber(?string $documentNumber)
+ * @method string|null getDocumentDate()
+ * @method void setDocumentDate(?string $documentDate)
  */
 class Request extends Entity {
 	protected ?string $uid = null;
@@ -64,6 +68,9 @@ class Request extends Entity {
 	protected ?string $enteredBy = null;
 	/** «Ingresada después»: its first day had passed when it was asked. */
 	protected ?bool $late = null;
+	/** The outside document a Director's Request is registered with: its number and Y-m-d date; null for any other. */
+	protected ?string $documentNumber = null;
+	protected ?string $documentDate = null;
 
 	public function __construct() {
 		$this->addType('days', 'float');

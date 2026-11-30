@@ -138,5 +138,15 @@
 		"basis": "Dictamen CGR E378921N23, que dice que el feriado legal se suspende",
 		"from": "2026-11-19",
 		"establishmentRule": true
+	},
+	{
+		"rule": "standInChain",
+		"version": 1,
+		"title": "Subrogancia de jefaturas y de la Dirección",
+		"summary": "Mientras corre el subrogante que Recursos Humanos nombró para una jefatura, él decide las solicitudes de su equipo. Si la jefatura está ausente sin subrogante, decide el Director/a; si el Director/a está ausente, decide el Subdirector/a, marcado «(S)». Ausente es tener una solicitud registrada que cubre el día, o la cuenta deshabilitada.",
+		"value": {"absentJefatura": "director", "absentDirector": "subdirector"},
+		"basis": "Ley 19.378 art. 4, por el que la Ley 18.883 rige la subrogancia en lo que la Ley 19.378 no regula",
+		"from": "2026-11-29",
+		"establishmentRule": true
 	}
 ]

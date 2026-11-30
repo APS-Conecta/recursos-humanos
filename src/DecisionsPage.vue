@@ -80,7 +80,7 @@
 						{{ errors[request.id] }}
 					</p>
 					<div v-if="request.cancellation === 'asked'" class="rh-card__foot">
-						<span class="rh-hint">Pide anular una solicitud {{ STATES[request.state].name.toLowerCase() }}. Decides {{ CAPACITIES[request.decider?.capacity] ?? '' }}. Si la confirmas, Recursos Humanos registra la anulación: recién ahí vuelven sus días.</span>
+						<span class="rh-hint">Pide anular una solicitud {{ STATES[request.state].name.toLowerCase() }}. Decides {{ capacityText(request.decider?.capacity, request.decider?.standsInFor) ?? '' }}. Si la confirmas, Recursos Humanos registra la anulación: recién ahí vuelven sus días.</span>
 						<template v-if="rejecting === request.id">
 							<NcButton variant="tertiary" @click="rejecting = null">
 								Volver
@@ -105,7 +105,7 @@
 						</NcButton>
 					</div>
 					<div v-else class="rh-card__foot">
-						<span class="rh-hint">Decides {{ CAPACITIES[request.decider?.capacity] ?? '' }}. Si la apruebas, pasa a Recursos Humanos: el saldo cambia recién cuando la registra.</span>
+						<span class="rh-hint">Decides {{ capacityText(request.decider?.capacity, request.decider?.standsInFor) ?? '' }}. Si la apruebas, pasa a Recursos Humanos: el saldo cambia recién cuando la registra.</span>
 						<template v-if="rejecting === request.id">
 							<NcButton variant="tertiary" @click="rejecting = null">
 								Volver
@@ -141,7 +141,7 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { number, quantityWord, runs } from './days.js'
 import { mdiAccountCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, delegationText, rangeText, typeName } from './requests.js'
+import { CANCELLATIONS, LATE, STATES, afterwards, capacityText, delegationText, rangeText, typeName } from './requests.js'
 
 /**
  * «Por decidir» (recursos-humanos#6): the pending Requests the viewer decides, oldest first, each
@@ -154,7 +154,7 @@ export default {
 	name: 'DecisionsPage',
 	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea },
 	emits: ['decided'],
-	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, afterwards, cargoLine, mdiAccountCheckOutline, number, quantityWord, rangeText, runs, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, LATE, STATES, afterwards, capacityText, cargoLine, mdiAccountCheckOutline, number, quantityWord, rangeText, runs, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],
@@ -169,7 +169,7 @@ export default {
 	computed: {
 		/** Whether the viewer decides some Request by the Director's Delegation. */
 		delegates() {
-			return this.requests.some((request) => request.decider?.capacity === 'delegation')
+			return this.requests.some((request) => ['delegation', 'standIn'].includes(request.decider?.capacity))
 		},
 		subtitle() {
 			if (this.delegates) {
@@ -177,7 +177,7 @@ export default {
 					? `Decides por delegación del Director/a · ${delegationText(this.delegation)}`
 					: 'Decides por delegación del Director/a.'
 			}
-			return this.requests.length > 0 ? 'Solicitudes de las personas sin jefatura directa, o de las que eres jefatura. Decides como Director/a.' : ''
+			return this.requests.length > 0 ? 'Solicitudes de las personas sin jefatura directa, de las que eres jefatura o de las jefaturas ausentes.' : ''
 		},
 	},
 	mounted() {

@@ -17,6 +17,10 @@ use OCP\AppFramework\Utility\ITimeFactory;
 final class Day {
 	/** The establishment's day, as the Year close reads it (recursos-humanos#1, Limits). */
 	private const ZONE = 'America/Santiago';
+	/** A range's refusals. */
+	public const FROM = 'Elige la fecha de inicio.';
+	private const TO = 'Elige la fecha de término.';
+	private const BACKWARDS = 'La fecha de término es anterior a la de inicio.';
 
 	/** Today in the establishment, YYYY-MM-DD. */
 	public static function today(ITimeFactory $time): string {
@@ -44,5 +48,20 @@ final class Day {
 			throw new Refused($refusal);
 		}
 		return $day;
+	}
+
+	/**
+	 * The typed range's first and last day, both real YYYY-MM-DD days in order.
+	 *
+	 * @return array{DateTimeImmutable, DateTimeImmutable}
+	 * @throws Refused
+	 */
+	public static function range(string $from, string $to): array {
+		$first = self::of($from, self::FROM);
+		$last = self::of($to, self::TO);
+		if ($last < $first) {
+			throw new Refused(self::BACKWARDS);
+		}
+		return [$first, $last];
 	}
 }

@@ -10,7 +10,7 @@ use OCP\AppFramework\Db\Entity;
 
 /**
  * One step of a Request's trail (recursos-humanos#1, Schema): who did what, when, in what
- * capacity and, for a Jefatura, by which Delegation.
+ * capacity and, for a Jefatura or a Stand-in, by which Delegation.
  *
  * @method int getRequestId()
  * @method void setRequestId(int $requestId)
@@ -28,6 +28,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setNote(?string $note)
  * @method float|null getDays()
  * @method void setDays(?float $days)
+ * @method string|null getStandsInFor()
+ * @method void setStandsInFor(?string $standsInFor)
  */
 class RequestStep extends Entity {
 	protected ?int $requestId = null;
@@ -40,6 +42,8 @@ class RequestStep extends Entity {
 	protected ?string $note = null;
 	/** The days an adjustment set. */
 	protected ?float $days = null;
+	/** The Jefatura a Stand-in decided for. */
+	protected ?string $standsInFor = null;
 
 	public function __construct() {
 		$this->addType('requestId', 'integer');

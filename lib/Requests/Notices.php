@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\Requests;
 use DateTime;
 use OCA\RecursosHumanos\AppInfo\Application;
 use OCA\RecursosHumanos\Db\Request;
+use OCA\RecursosHumanos\Db\StandIn;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Notification\IManager;
@@ -17,8 +18,9 @@ use OCP\Notification\INotification;
 /**
  * The Nextcloud notifications a Request sends (recursos-humanos#1, Nextcloud integration; stories
  * 18, 39): its deciders hear of the ask, the Withdraw, the asked Cancellation and an Absence
- * notice; the person of the decision, the registration, a Cancellation not confirmed and a
- * Registered one. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
+ * notice; the HR officers of a Director's ask, which they register with its outside document; the
+ * person of the decision, the registration, a Cancellation not confirmed and a Registered one;
+ * and a Stand-in of being named. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
  * clears the ask from every decider's list, a decided Cancellation clears its ask, and an
  * acknowledged Absence notice clears the notice.
  */
@@ -33,6 +35,9 @@ class Notices {
 	public const CANCELLATION_NOT_CONFIRMED = 'cancellationNotConfirmed';
 	public const CANCELLED = 'cancelled';
 	public const INFORMED = 'informed';
+	public const EXTERNAL = 'external';
+	/** A Stand-in's naming, about the Stand-in rather than a Request. */
+	public const STAND_IN = 'standIn';
 
 	public function __construct(
 		private IManager $notifications,
@@ -45,6 +50,27 @@ class Notices {
 		foreach ($decider->uids as $uid) {
 			$this->notifications->notify($this->notification($request, $uid, self::ASKED, ['name' => $name, 'unit' => $unit->value]));
 		}
+	}
+
+	/**
+	 * Each HR officer hears that the Director, $name, asks, to register it with the outside document.
+	 *
+	 * @param list<string> $officers
+	 */
+	public function askedOutside(Request $request, Unit $unit, string $name, array $officers): void {
+		foreach ($officers as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, self::EXTERNAL, ['name' => $name, 'unit' => $unit->value]));
+		}
+	}
+
+	/** The Stand-in hears that they stand in for the Jefatura, $jefatura, and for which days. */
+	public function named(StandIn $standIn, string $jefatura): void {
+		$this->notifications->notify($this->notifications->createNotification()
+			->setApp(Application::APP_ID)
+			->setUser($standIn->getStandIn())
+			->setDateTime(new DateTime('@' . $this->time->getTime()))
+			->setObject(self::STAND_IN, (string)$standIn->getId())
+			->setSubject(self::STAND_IN, ['jefatura' => $jefatura, 'from' => $standIn->getStartsOn(), 'to' => $standIn->getEndsOn()]));
 	}
 
 	/** Each of the deciders hears that $name informs an absence. */
@@ -60,10 +86,10 @@ class Notices {
 	}
 
 	/** The ask leaves every decider's list, and the person hears the decision. */
-	public function decided(Request $request, string $name, StepKind $kind, Capacity $capacity, ?string $reason): void {
+	public function decided(Request $request, string $name, StepKind $kind, Capacity $capacity, ?string $standsInFor, ?string $reason): void {
 		$this->processed($request, self::ASKED);
 		$this->notifications->notify($this->notification($request, $request->getUid(), $kind === StepKind::Approved ? self::APPROVED : self::REJECTED,
-			['name' => $name, 'capacity' => $capacity->value, 'reason' => $reason]));
+			['name' => $name, 'capacity' => $capacity->value, 'standsInFor' => $standsInFor, 'reason' => $reason]));
 	}
 
 	/** The person hears that HR registered the Request, and its folio. */

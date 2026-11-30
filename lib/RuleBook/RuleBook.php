@@ -47,6 +47,7 @@ class RuleBook {
 	public const ABSENCE_NOTICE = 'absenceNotice';
 	public const SICK_LEAVE_DAYS = 'sickLeaveDays';
 	public const SICK_LEAVE_ANNUAL_LEAVE = 'sickLeaveAnnualLeave';
+	public const STAND_IN_CHAIN = 'standInChain';
 
 	private const SEED = __DIR__ . '/../../seeds/rule-versions.json';
 

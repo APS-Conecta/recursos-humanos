@@ -20,7 +20,10 @@ aprobada (`Requests::askCancellation`), que confirma quien la decide y registra 
 También se piden capacitación, sin goce de remuneraciones (hasta 90 días corridos en el año), matrimonio o unión
 civil, fallecimiento según el parentesco y nacimiento (`Requests::ask`); en los de días fijos, la app calcula el último
 día. Recursos Humanos, o la jefatura directa de la persona, ingresa la solicitud en su nombre, y la que empieza en días
-ya pasados queda «Ingresada después».
+ya pasados queda «Ingresada después». Recursos Humanos asigna la jefatura directa (`People::assignJefatura`) y nombra
+quien la subroga por un rango de fechas (`People::nameStandIn`); una jefatura ausente pasa al Director/a, y un
+Director/a ausente al Subdirector/a «(S)» (`Deciders::of`). Las solicitudes del Director/a se deciden fuera de la app,
+y Recursos Humanos las registra con el número y la fecha del documento externo (`Requests::registerOutside`).
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

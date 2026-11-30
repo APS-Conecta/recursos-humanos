@@ -73,7 +73,7 @@ class ApiController extends OCSController {
 	 * person records give, and their own record with this year's Balances and Available days, Years
 	 * of service and who decides their Requests («Mis días»)
 	 *
-	 * @return DataResponse<Http::STATUS_OK, array{uid: string, roles: array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool}, person: ?RecursosHumanosPerson}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{uid: string, roles: array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool, standIn: bool}, person: ?RecursosHumanosPerson}, array{}>
 	 *
 	 * 200: The caller, their roles and their record, null until HR completes it
 	 */
@@ -187,6 +187,48 @@ class ApiController extends OCSController {
 	public function setAdministrativeDays(string $rut, float $days): DataResponse {
 		return $this->answer(fn (): array => ['person' => $this->people->setAdministrativeDays((string)$this->userId, $rut, $days)],
 			Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Asignar jefatura»: an HR officer assigns or changes the person's Jefatura, or leaves them
+	 * without one; their pending Requests go to the new decider
+	 *
+	 * @param string $rut The person's RUT with its verifier digit, with or without dots
+	 * @param string $jefatura The Jefatura's account (uid); empty for none
+	 * @return DataResponse<Http::STATUS_CREATED, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The record with its Jefatura
+	 * 403: The caller is not an HR officer
+	 * 404: No record has that RUT
+	 * 422: The Jefatura is the person, or no account
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/people/{rut}/jefatura')]
+	public function assignJefatura(string $rut, string $jefatura): DataResponse {
+		return $this->answer(fn (): array => ['person' => $this->people->assignJefatura((string)$this->userId, $rut, $jefatura)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Nombrar subrogante»: an HR officer names who decides the Requests of a Jefatura's people in
+	 * their place from one day to another; the Stand-in is notified
+	 *
+	 * @param string $rut The Jefatura's RUT with its verifier digit, with or without dots
+	 * @param string $standIn The Stand-in's account (uid)
+	 * @param string $from The first day, YYYY-MM-DD
+	 * @param string $to The last day, YYYY-MM-DD
+	 * @return DataResponse<Http::STATUS_CREATED, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Jefatura's record with its Stand-ins
+	 * 403: The caller is not an HR officer
+	 * 404: No record has that RUT
+	 * 422: The person is the Director or nobody's Jefatura, the Stand-in is missing, no account or the Jefatura, or the range is not two days in order
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/people/{rut}/stand-ins')]
+	public function nameStandIn(string $rut, string $standIn, string $from, string $to): DataResponse {
+		return $this->answer(fn (): array => ['person' => $this->people->nameStandIn((string)$this->userId, $rut, $standIn, $from, $to)], Http::STATUS_CREATED);
 	}
 
 	/**
@@ -441,8 +483,9 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Por registrar»: the approved Requests and the confirmed Cancellations, oldest first, each
-	 * with the Balance and Available before it, for HR to register
+	 * «Por registrar»: the approved Requests, the Director's pending ones waiting for their outside
+	 * document and the confirmed Cancellations, oldest first, each with the Balance and Available
+	 * before it, for HR to register
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{requests: list<RecursosHumanosRequest>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
 	 *
@@ -467,13 +510,36 @@ class ApiController extends OCSController {
 	 * 201: The Registered Request
 	 * 403: The caller is not an HR officer
 	 * 404: No such Request
-	 * 422: It is not approved, it is already registered, or its Cancellation is confirmed
+	 * 422: It is not approved, it is already registered, its Cancellation is confirmed, or it is the Director's, which takes the outside document
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/registration', requirements: ['id' => '\d+'])]
 	public function registerRequest(int $id): DataResponse {
 		return $this->answer(fn (): array => ['request' => $this->requests->register((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Registrar» a Director's Request: an HR officer registers the Director's pending Request,
+	 * decided outside the app, with the outside document's number and date; it takes the next
+	 * Receipt folio, and one use Movement per year it touches takes its days off the Balance
+	 *
+	 * @param int $id The Request's id
+	 * @param string $documentNumber The outside document's number, up to 64 characters
+	 * @param string $documentDate The outside document's date, YYYY-MM-DD, up to today
+	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The Registered Request with its outside document
+	 * 403: The caller is not an HR officer
+	 * 404: No such Request
+	 * 422: It is not the Director's pending Request, it is already registered, or the number or the date is missing or wrong
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/outside-registration', requirements: ['id' => '\d+'])]
+	public function registerOutsideRequest(int $id, string $documentNumber, string $documentDate): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->registerOutside((string)$this->userId, $id, $documentNumber, $documentDate)],
+			Http::STATUS_CREATED);
 	}
 
 	/**

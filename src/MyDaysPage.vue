@@ -75,6 +75,9 @@
 			<p v-if="!honorarios" class="rh-hint rh-decider">
 				{{ deciderText(person.decider) }}
 			</p>
+			<p v-for="named in person.standIns" :key="named.id" class="rh-hint">
+				Te subroga {{ named.standIn.name }} ({{ rangeText(named) }}): en esas fechas, las solicitudes de tu equipo llegan a su «Por decidir».
+			</p>
 		</template>
 	</div>
 </template>
@@ -90,7 +93,7 @@ import { longDay, number, quantityWord } from './days.js'
 import { mdiCalendarAccountOutline, mdiHistory } from './icons.js'
 import { serviceText, typeIcon } from './ledger.js'
 import { REGIMES } from './people.js'
-import { deciderText } from './requests.js'
+import { deciderText, rangeText } from './requests.js'
 
 /**
  * «Mis días» (recursos-humanos#5, #6): this year's Balance and Available days of each Leave type,
@@ -100,7 +103,7 @@ import { deciderText } from './requests.js'
 export default {
 	name: 'MyDaysPage',
 	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
-	setup: () => ({ REGIMES, deciderText, longDay, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
+	setup: () => ({ REGIMES, deciderText, longDay, rangeText, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
 	data: () => ({
 		state: 'loading',
 		/** The caller's record, null until HR completes it. */
