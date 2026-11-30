@@ -175,6 +175,11 @@ abstract class SeamTestCase extends TestCase {
 		], $request['trail']);
 	}
 
+	/** @return list<int> the ids in the viewer's «Por decidir» */
+	protected static function toDecide(string $viewer): array {
+		return array_column(self::ocs($viewer, 'GET', self::APP . '/decisions')['data']['requests'], 'id');
+	}
+
 	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
 	protected static function notification(string $person, int $request): ?array {
 		return self::notifications($person, $request)[0] ?? null;

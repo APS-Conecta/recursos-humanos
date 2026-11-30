@@ -259,9 +259,4 @@ class DecidersTest extends SeamTestCase {
 		$decider = self::ocs($person, 'GET', self::API . '/me')['data']['person']['decider'];
 		return [$decider['capacity'], array_column($decider['accounts'], 'uid'), $decider['standsInFor']['uid'] ?? null];
 	}
-
-	/** @return list<int> the ids in the viewer's «Por decidir» */
-	private static function toDecide(string $viewer): array {
-		return array_column(self::ocs($viewer, 'GET', self::API . '/decisions')['data']['requests'], 'id');
-	}
 }
