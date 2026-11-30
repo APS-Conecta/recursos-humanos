@@ -1,7 +1,8 @@
 <template>
 	<div class="rh-page">
 		<h2>Ajustes</h2>
-		<section>
+		<OverviewGroupsSection v-if="roles.administrator" />
+		<section v-if="roles.hrOfficer">
 			<h3>Normativa</h3>
 			<p class="rh-hint">
 				Las reglas con que la app cuenta los días, con su versión, desde cuándo rigen y su base. Las de la ley llegan solo con las actualizaciones de la aplicación; las de cada permiso local, con los cambios de «Permisos locales».
@@ -27,7 +28,7 @@
 				</li>
 			</ul>
 		</section>
-		<section>
+		<section v-if="roles.hrOfficer">
 			<h3>Permisos locales</h3>
 			<p class="rh-hint">
 				Los permisos propios del establecimiento. Al agregar uno, el personal del Estatuto APS recibe de inmediato sus días u horas del año. Cambiar los días por año crea una versión con su fecha de vigencia: lo ya concedido y contado no cambia.
@@ -115,7 +116,7 @@
 				</form>
 			</template>
 		</section>
-		<section>
+		<section v-if="roles.hrOfficer">
 			<h3>Delegación</h3>
 			<p class="rh-hint">
 				El acto del Director/a que permite a las jefaturas directas decidir las solicitudes en su nombre. Aparece en cada aprobación y en el comprobante.
@@ -171,6 +172,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, longDay, number, quantityWord } from './days.js'
 import { mdiCalendarAccountOutline, mdiScaleBalance } from './icons.js'
+import OverviewGroupsSection from './OverviewGroupsSection.vue'
 import { stamp } from './people.js'
 import { delegationText } from './requests.js'
 
@@ -178,14 +180,19 @@ import { delegationText } from './requests.js'
 const NEW_TYPE = { name: '', measure: 'days', unit: 'habiles', perYear: '', halfDays: false, lapses: false, needsApproval: true }
 
 /**
- * «Ajustes» (recursos-humanos#5, #6, #11): «Normativa», the Rule versions the app applies,
- * read-only; «Permisos locales», where HR adds the establishment's own Leave types and changes
- * their days or hours per year by a dated version; and «Delegación», the Director's act HR
- * records so that the Jefaturas can decide. The other sections arrive with their tickets.
+ * «Ajustes» (recursos-humanos#5, #6, #11, #15): for HR, «Normativa», the Rule versions the app
+ * applies, read-only; «Permisos locales», where HR adds the establishment's own Leave types and
+ * changes their days or hours per year by a dated version; and «Delegación», the Director's act HR
+ * records so that the Jefaturas can decide. For a Nextcloud administrator, «Grupos con vista
+ * general». The other sections arrive with their tickets.
  */
 export default {
 	name: 'SettingsPage',
-	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField },
+	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, OverviewGroupsSection },
+	props: {
+		/** The viewer's roles (GET me): an HR officer sees HR's sections, an administrator «Grupos con vista general». */
+		roles: { type: Object, required: true },
+	},
 	setup: () => ({ asDate, asDay, delegationText, longDay, mdiCalendarAccountOutline, mdiScaleBalance, stamp }),
 	data: () => ({
 		state: 'loading',
@@ -211,9 +218,11 @@ export default {
 		changeError: '',
 	}),
 	mounted() {
-		this.loadRules()
-		this.loadLocalTypes()
-		this.loadDelegation()
+		if (this.roles.hrOfficer) {
+			this.loadRules()
+			this.loadLocalTypes()
+			this.loadDelegation()
+		}
 	},
 	methods: {
 		async loadRules() {

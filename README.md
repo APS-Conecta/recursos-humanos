@@ -28,6 +28,11 @@ En «Mi equipo», la jefatura, o quien la subroga mientras corre su rango, ve a 
 del año, sus solicitudes por decidir y sus próximas ausencias (`People::team`), y abre la ficha de cada una con sus
 movimientos (`People::one`); en «Por decidir», cada solicitud lista a quienes del equipo están ausentes en esas fechas
 (`Requests::toDecide`), con la licencia médica como «Ausente».
+Un administrador de Nextcloud elige los grupos con vista general en «Ajustes» (`Access::pickOverviewGroups`); sus
+integrantes leen, como Recursos Humanos, las fichas y las solicitudes de todas las personas sin cambiar nada
+(`Access::readsEveryone`). «Personal» muestra los años de servicio, el saldo y el disponible del año de cada persona
+(`People::listFor`) y los totales de días por tipo de permiso del mes o del año, por jefatura (`Requests::totals`).
+«Mis días» lista los movimientos de la persona (`People::mine`).
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 

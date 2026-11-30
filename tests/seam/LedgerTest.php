@@ -112,7 +112,7 @@ class LedgerTest extends SeamTestCase {
 		$person = self::read($rut);
 		self::assertFalse($person['complete']);
 		self::assertSame(['administrativeDays'], $person['days']['missing']);
-		self::assertFalse(self::entry($staff)['complete'], '«Personal» shows «Falta completar»');
+		self::assertFalse(self::entry(self::$officer, $staff)['complete'], '«Personal» shows «Falta completar»');
 
 		$answer = self::ocs(self::$officer, 'POST', self::PEOPLE . "/$rut/administrative-days", ['days' => 3.5]);
 
@@ -120,7 +120,7 @@ class LedgerTest extends SeamTestCase {
 		$person = $answer['data']['person'];
 		self::assertTrue($person['complete']);
 		self::assertSame([], $person['days']['missing']);
-		self::assertTrue(self::entry($staff)['complete']);
+		self::assertTrue(self::entry(self::$officer, $staff)['complete']);
 		$line = self::lines($person, 'administrativeDay', ['quantity', 'actor', 'reason', 'ruleVersion'])[0];
 		self::assertSame(['quantity' => 3.5, 'actor' => ['uid' => self::$officer, 'name' => self::$officer],
 			'reason' => "Días administrativos $year fijados por Recursos Humanos: ingresó a mitad de año.",
@@ -181,7 +181,7 @@ class LedgerTest extends SeamTestCase {
 		self::assertSame([15, 0, 5], self::legal(array_column($person['days']['balances'], 'balance')), 'Annual leave and Training from the day the Estatuto APS starts');
 		self::assertSame(["$year-06-01", "$year-06-01"], array_column(array_filter($person['movements'], static fn (array $line): bool => $line['period'] === $year), 'date'));
 		self::assertSame(['administrativeDays'], $person['days']['missing']);
-		self::assertFalse(self::entry($staff)['complete']);
+		self::assertFalse(self::entry(self::$officer, $staff)['complete']);
 
 		$answer = self::ocs(self::$officer, 'POST', self::PEOPLE . "/$rut/administrative-days", ['days' => 3]);
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
@@ -218,6 +218,20 @@ class LedgerTest extends SeamTestCase {
 			$days['balances'][0]);
 	}
 
+	public function testMisDiasListsTheCallersOwnMovementsAndOnlyTheirs(): void {
+		$staff = self::person();
+		$rut = self::completesWith([], $staff);
+		$colleague = self::person();
+		$theirs = self::completesWith([], $colleague);
+
+		$movements = self::ocs($staff, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['movements'];
+
+		self::assertSame(self::read($rut)['movements'], $movements, 'the Movements HR reads on the record, each with its date and quantity');
+		self::assertContains(['leaveType' => 'annualLeave', 'kind' => 'grant', 'quantity' => 15],
+			array_map(static fn (array $movement): array => array_intersect_key($movement, ['leaveType' => 0, 'kind' => 0, 'quantity' => 0]), $movements));
+		self::assertSame([], array_intersect(array_column($movements, 'id'), array_column(self::read($theirs)['movements'], 'id')), 'none of a colleague\'s');
+	}
+
 	/**
 	 * HR completes a record with these fields changed; its RUT.
 	 *
@@ -230,11 +244,6 @@ class LedgerTest extends SeamTestCase {
 	/** @return array<string, mixed> the record as HR reads it */
 	private static function read(string $rut): array {
 		return self::ocs(self::$officer, 'GET', self::PEOPLE . "/$rut")['data']['person'];
-	}
-
-	/** @return array<string, mixed> the person's entry in «Personal» */
-	private static function entry(string $uid): array {
-		return array_column(self::ocs(self::$officer, 'GET', self::PEOPLE)['data']['people'], null, 'uid')[$uid];
 	}
 
 	/**

@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Requests;
 
 use APS\Common\Text;
+use DateTimeImmutable;
 use LogicException;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
@@ -95,12 +96,15 @@ use OCP\IUserManager;
  * - **A Sick leave** (#12, story 53): only HR records it, by its dates alone, Registered at once
  *   with no Movement; over a Registered Annual leave it gives no day back, which its trail says
  *   by the establishment rule it cites (ADR 0005). Only HR corrects it.
- * - **Who reads a Request**: the person, their Jefatura, its decider, whoever acted on it, and HR;
- *   a Sick leave reads «Ausente», with its dates alone, to everyone but its person and HR.
+ * - **Who reads a Request**: the person, their Jefatura, its decider, whoever acted on it, HR and
+ *   the Overview groups; a Sick leave reads «Ausente», with its dates alone, to everyone but its
+ *   person and HR.
  * - **Away** (#14, stories 29, 34): a person is away on the days of an approved or Registered
  *   Request or an informed or acknowledged Absence notice. «Mi equipo» lists each teammate's next
  *   absences, those whose last day is today or later, and a card in «Por decidir» lists the
  *   people who share its person's Jefatura and are away on overlapping dates.
+ * - **Totals** (#15, stories 70, 75): HR and the Overview groups read the days of each Leave type
+ *   in the current month or year, by each Request's dates.
  *
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
@@ -110,6 +114,7 @@ use OCP\IUserManager;
  * @psalm-import-type RecursosHumanosRequest from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequestLine from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequestStep from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosTotal from ResponseDefinitions
  * @psalm-import-type RecursosHumanosYearCount from ResponseDefinitions
  */
 class Requests {
@@ -180,6 +185,8 @@ class Requests {
 	private const CANCELLED = 'Esta anulación ya está registrada.';
 	private const CANCELLATION_CONFIRMED = 'Esta solicitud tiene una anulación confirmada: registra la anulación.';
 	private const CANCELLATION = 'Anulación del folio %d: %s, %s.';
+	private const NOT_READER = 'Solo Recursos Humanos y los grupos con vista general ven los totales.';
+	private const PERIOD = 'Elige el periodo: el mes o el año en curso.';
 
 	/** @var array<int, RecursosHumanosCount> each Request's count, as read so far */
 	private array $counts = [];
@@ -244,7 +251,7 @@ class Requests {
 			+ ['relationships' => $type !== LegalLeaveType::Bereavement ? [] : array_map(
 				fn (Relationship $kin): array => ['id' => $kin->value, 'title' => $kin->title()] + $this->length($type, $today, $kin), Relationship::cases())]
 			+ ['measure' => $type->measure()->value, 'needsApproval' => $type->needsApproval()],
-			[...$this->rules->leaveTypes(), Absence::Notice]);
+			$this->offered());
 	}
 
 	/**
@@ -761,6 +768,57 @@ class Requests {
 		return $this->one($viewer, $id);
 	}
 
+	/**
+	 * «Personal › Totales»: the days of each Leave type in the current month or year, in the order
+	 * «Nueva solicitud» lists them: asked (every Request but a withdrawn one), approved (approved
+	 * or Registered), Registered, and pending (waiting for a decision). Each Request counts the
+	 * days of its range inside the period; days HR adjusted count in the period of its first day.
+	 * A Sick leave is left out, and with $jefatura, so is everyone whose Jefatura is someone else.
+	 *
+	 * @return array{period: 'month'|'year', from: string, to: string, totals: list<RecursosHumanosTotal>}
+	 * @throws Forbidden the viewer is neither an HR officer nor an Overview group member
+	 * @throws Refused the period is neither 'month' nor 'year'
+	 */
+	public function totals(string $viewer, string $period, ?string $jefatura): array {
+		if (!$this->access->readsEveryone($viewer)) {
+			throw new Forbidden(self::NOT_READER);
+		}
+		$today = Day::today($this->time);
+		[$from, $to] = match ($period) {
+			'month' => [substr($today, 0, 8) . '01', (new DateTimeImmutable($today))->format('Y-m-t')],
+			'year' => [Day::year($today) . '-01-01', Day::year($today) . '-12-31'],
+			default => throw new Refused(self::PERIOD),
+		};
+		$totals = [];
+		foreach ($this->offered() as $type) {
+			$totals[$type->id()] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'measure' => $type->measure()->value,
+				'asked' => 0.0, 'approved' => 0.0, 'registered' => 0.0, 'pending' => 0.0];
+		}
+		$led = null;
+		if ($jefatura !== null && $jefatura !== '') {
+			$led = [];
+			foreach ($this->people->all() as $person) {
+				if ($person->getJefatura() === $jefatura) {
+					$led[$person->getUid()] = true;
+				}
+			}
+		}
+		foreach ($this->requests->during($from, $to) as $request) {
+			$state = RequestState::from($request->getState());
+			if ($state === RequestState::Withdrawn || $request->getLeaveType() === Absence::SickLeave->value
+				|| ($led !== null && !isset($led[$request->getUid()]))) {
+				continue;
+			}
+			$days = $this->daysWithin($request, $from, $to);
+			$columns = ['asked' => true, 'approved' => $state === RequestState::Approved || $state === RequestState::Registered,
+				'registered' => $state === RequestState::Registered, 'pending' => $state === RequestState::Pending];
+			foreach (array_keys(array_filter($columns)) as $column) {
+				$totals[$request->getLeaveType()][$column] += $days;
+			}
+		}
+		return ['period' => $period, 'from' => $from, 'to' => $to, 'totals' => array_values($totals)];
+	}
+
 	/** @return array<string, float> the days of the person's Requests in flight in $year, by Leave type */
 	public function inFlight(string $uid, int $year): array {
 		return $this->inFlightOf($this->requests->of($uid), null)[$year] ?? [];
@@ -1159,6 +1217,22 @@ class Requests {
 	private function countOf(string $from, string $to, Unit $unit, ?float $hours): array {
 		$count = $this->workingDays->count($from, $to, $unit->value);
 		return $hours === null || $count['days'] <= 0 ? $count : ['days' => $hours, 'years' => [['year' => Day::year($from), 'days' => $hours]]] + $count;
+	}
+
+	/** @return list<LeaveType> the Leave types «Nueva solicitud» offers, in its order: the Rule book's, then the Absence notice */
+	private function offered(): array {
+		return [...$this->rules->leaveTypes(), Absence::Notice];
+	}
+
+	/** The Request's days from $from to $to, both counted; days HR adjusted lie on its first day. */
+	private function daysWithin(Request $request, string $from, string $to): float {
+		$first = $request->getStartsOn();
+		$adjusted = $request->getAdjustedDays();
+		if ($adjusted !== null) {
+			return $first >= $from && $first <= $to ? $adjusted : 0.0;
+		}
+		return $this->countOf(max($first, $from), min($request->getEndsOn(), $to), $this->unitOf($request),
+			$this->typeOf($request)->measure() === Measure::Hours ? $request->getDays() : null)['days'];
 	}
 
 	/** The unit the Request's days count in: its Leave type's, a bereavement's by its relationship. */

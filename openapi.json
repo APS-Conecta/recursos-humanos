@@ -261,6 +261,21 @@
                     }
                 }
             },
+            "Group": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                }
+            },
             "Holiday": {
                 "type": "object",
                 "required": [
@@ -1149,6 +1164,29 @@
                     }
                 }
             },
+            "StaffEntry": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PersonItem"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "days"
+                        ],
+                        "properties": {
+                            "days": {
+                                "nullable": true,
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/Days"
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ]
+            },
             "StandIn": {
                 "type": "object",
                 "required": [
@@ -1213,6 +1251,49 @@
                         }
                     }
                 ]
+            },
+            "Total": {
+                "type": "object",
+                "required": [
+                    "leaveType",
+                    "leaveTypeTitle",
+                    "measure",
+                    "asked",
+                    "approved",
+                    "registered",
+                    "pending"
+                ],
+                "properties": {
+                    "leaveType": {
+                        "type": "string"
+                    },
+                    "leaveTypeTitle": {
+                        "type": "string"
+                    },
+                    "measure": {
+                        "type": "string",
+                        "enum": [
+                            "days",
+                            "hours"
+                        ]
+                    },
+                    "asked": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "approved": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "registered": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "pending": {
+                        "type": "number",
+                        "format": "double"
+                    }
+                }
             },
             "TrailStep": {
                 "type": "object",
@@ -1290,7 +1371,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/me": {
             "get": {
                 "operationId": "api-me",
-                "summary": "Who the caller is to «Recursos Humanos»: their account, the roles their cargo groups and the person records give, and their own record with this year's Balances and Available days, Years of service and who decides their Requests («Mis días»)",
+                "summary": "Who the caller is to «Recursos Humanos»: their account, the roles their cargo groups, the Overview groups, Nextcloud's administrators and the person records give, and their own record with this year's Balances and Available days, Years of service, Movements and who decides their Requests («Mis días»)",
                 "tags": [
                     "api"
                 ],
@@ -1353,7 +1434,9 @@
                                                                 "director",
                                                                 "subdirector",
                                                                 "jefatura",
-                                                                "standIn"
+                                                                "standIn",
+                                                                "overview",
+                                                                "administrator"
                                                             ],
                                                             "properties": {
                                                                 "hrOfficer": {
@@ -1369,6 +1452,12 @@
                                                                     "type": "boolean"
                                                                 },
                                                                 "standIn": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "overview": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "administrator": {
                                                                     "type": "boolean"
                                                                 }
                                                             }
@@ -1424,7 +1513,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/people": {
             "get": {
                 "operationId": "api-people",
-                "summary": "«Personal»: every account with its person record, sorted by name, those without one marked incomplete («Falta completar»); anyone but an HR officer gets only their own",
+                "summary": "«Personal»: every account with its person record and this year's Balances, Available days and Years of service, sorted by name, those without one marked incomplete («Falta completar»); anyone but an HR officer or an Overview group member gets only their own",
                 "tags": [
                     "api"
                 ],
@@ -1478,7 +1567,7 @@
                                                         "people": {
                                                             "type": "array",
                                                             "items": {
-                                                                "$ref": "#/components/schemas/PersonItem"
+                                                                "$ref": "#/components/schemas/StaffEntry"
                                                             }
                                                         }
                                                     }
@@ -8038,6 +8127,565 @@
                     },
                     "422": {
                         "description": "The day is not today or later, nor after the newest version's, or the days or hours are out of range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/totals": {
+            "get": {
+                "operationId": "api-totals",
+                "summary": "«Personal › Totales»: the days of each Leave type in the current month or year, asked, approved, registered and pending, counted by each Request's dates, without withdrawn Requests or Sick leave; for HR officers and the Overview groups",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "period",
+                        "in": "query",
+                        "description": "'month' for the current month, 'year' for the current year",
+                        "schema": {
+                            "type": "string",
+                            "default": ""
+                        }
+                    },
+                    {
+                        "name": "jefatura",
+                        "in": "query",
+                        "description": "A Jefatura's uid: only the Requests of the people whose Jefatura it is; none for everyone",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The period's first and last day and each Leave type's days, in «Nueva solicitud»'s order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "period",
+                                                        "from",
+                                                        "to",
+                                                        "totals"
+                                                    ],
+                                                    "properties": {
+                                                        "period": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "month",
+                                                                "year"
+                                                            ]
+                                                        },
+                                                        "from": {
+                                                            "type": "string"
+                                                        },
+                                                        "to": {
+                                                            "type": "string"
+                                                        },
+                                                        "totals": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/Total"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is neither an HR officer nor an Overview group member",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The period is neither 'month' nor 'year'",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/settings/overview-groups": {
+            "get": {
+                "operationId": "api-overview-groups",
+                "summary": "«Ajustes › Grupos con vista general»: the Overview groups, whose members read everyone as HR does and write nothing, and every Nextcloud group; for Nextcloud's administrators",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The Overview groups and the groups to pick from, sorted by name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "groups",
+                                                        "choices"
+                                                    ],
+                                                    "properties": {
+                                                        "groups": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/Group"
+                                                            }
+                                                        },
+                                                        "choices": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/Group"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not a Nextcloud administrator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "api-pick-overview-groups",
+                "summary": "«Guardar grupos con vista general»: a Nextcloud administrator picks the Overview groups, replacing the earlier pick",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "groups"
+                                ],
+                                "properties": {
+                                    "groups": {
+                                        "type": "array",
+                                        "description": "The groups' ids; none leaves HR alone reading everyone",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The Overview groups now, and the groups to pick from",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "groups",
+                                                        "choices"
+                                                    ],
+                                                    "properties": {
+                                                        "groups": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/Group"
+                                                            }
+                                                        },
+                                                        "choices": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/Group"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not a Nextcloud administrator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A group Nextcloud does not have",
                         "content": {
                             "application/json": {
                                 "schema": {

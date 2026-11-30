@@ -20,7 +20,7 @@ use RuntimeException;
 abstract class SeamTestCase extends TestCase {
 	private const BASE = 'http://localhost/ocs/v2.php';
 	private const OCC = '/var/www/html/occ';
-	private const APP = '/apps/recursos_humanos/api/v1';
+	protected const APP = '/apps/recursos_humanos/api/v1';
 	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	/** @var array<string, string> each account this class made, with its password */
@@ -240,6 +240,16 @@ abstract class SeamTestCase extends TestCase {
 	protected static function movements(string $person, string $field, string $value): array {
 		return array_values(array_filter(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['movements'],
 			static fn (array $movement): bool => $movement[$field] === $value));
+	}
+
+	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */
+	protected static function entry(string $viewer, string $person): array {
+		foreach (self::ocs($viewer, 'GET', self::APP . '/people')['data']['people'] as $entry) {
+			if ($entry['uid'] === $person) {
+				return $entry;
+			}
+		}
+		self::fail("$person is not in «Personal»");
 	}
 
 	/**
