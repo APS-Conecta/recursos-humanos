@@ -14,6 +14,7 @@ use OCA\RecursosHumanos\Db\YearCloseRun;
 use OCA\RecursosHumanos\Db\YearCloseRunMapper;
 use OCA\RecursosHumanos\Requests\Notices;
 use OCA\RecursosHumanos\Requests\RequestKind;
+use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\Requests\RequestState;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\Spanish;
@@ -34,7 +35,9 @@ use OCP\IDBConnection;
  *   line and the carry-over line on the new year's 1 January, so its days stay in its own period
  *   and the new year's Movements hold them (ADR 0001). Annual leave keeps no more periods than
  *   its Accumulation rule allows, the new year's among them: an older period lapses. A Local leave
- *   type that does not lapse carries every period over. Then it writes the new year's grants
+ *   type that does not lapse carries every period over. The days the person's Requests in flight
+ *   of that year hold are carried over in their period too, so the registration of such a Request
+ *   after the close takes them from it. Then it writes the new year's grants
  *   (`Grants::dueForEveryone`), and the year is a Closed year.
  * - **Once per year**: a Closed year is not closed again, and of two closes at the same moment
  *   only one writes.
@@ -59,6 +62,7 @@ class YearClose {
 		private RuleBook $rules,
 		private PersonMapper $people,
 		private RequestMapper $requests,
+		private Requests $requestService,
 		private MovementMapper $movements,
 		private YearCloseRunMapper $runs,
 		private Notices $notices,
@@ -139,7 +143,7 @@ class YearClose {
 	private function lines(string $uid, int $year): array {
 		$accumulated = $this->accumulated($uid, $year);
 		$lines = [];
-		foreach ($this->ledger->open($this->ledger->of($uid), $year, []) as $balance) {
+		foreach ($this->ledger->open($this->ledger->of($uid), $year, $this->requestService->inFlight($uid)) as $balance) {
 			$type = $this->rules->leaveType($balance['leaveType']);
 			if ($type === null || $balance['period'] > $year || $balance['balance'] <= 0) {
 				continue;
@@ -149,7 +153,13 @@ class YearClose {
 				$type instanceof LocalLeaveType => !$type->lapses(),
 				default => false,
 			};
-			$lines[] = ['type' => $type, 'period' => $balance['period'], 'days' => $balance['balance'], 'unit' => $balance['unit'], 'carried' => $carried];
+			// The days the person's Requests in flight hold are kept, so a registration after the close takes them from this period.
+			$kept = $carried ? $balance['balance'] : min($balance['balance'], $balance['balance'] - $balance['available']);
+			foreach ([[$balance['balance'] - $kept, false], [$kept, true]] as [$days, $carries]) {
+				if ($days > 0) {
+					$lines[] = ['type' => $type, 'period' => $balance['period'], 'days' => $days, 'unit' => $balance['unit'], 'carried' => $carries];
+				}
+			}
 		}
 		return $lines;
 	}

@@ -402,9 +402,7 @@ class RequestsTest extends SeamTestCase {
 			['period' => $year, 'date' => $from, 'quantity' => -$inYear, 'request' => $id],
 		], array_map(static fn (array $movement): array => array_intersect_key($movement, ['period' => 0, 'date' => 0, 'quantity' => 0, 'request' => 0]),
 			self::movements($person, 'kind', 'use')), 'one «Uso» Movement per year, each in its own period');
-		$periods = array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['periods'],
-			static fn (array $balance): bool => $balance['leaveType'] === 'annualLeave');
-		self::assertSame([[$year, 15 - $inYear], [$next, -$inNext]], array_values(array_map(static fn (array $balance): array => [$balance['period'], $balance['balance']], $periods)),
+		self::assertSame([[$year, 15 - $inYear], [$next, -$inNext]], self::periods($person, 'annualLeave'),
 			'«Mis días» answers the Balance of every open period: this year\'s, and next year\'s, which a Movement already reached');
 	}
 

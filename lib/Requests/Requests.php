@@ -119,7 +119,8 @@ use OCP\IUserManager;
  *   in the current month or year, by each Request's dates.
  * - **The holiday Recount** (#17, stories 18, 64): a change to the Public holiday list counts
  *   again, at once, each Request that covers the day; its days follow, and a Registered one
- *   gets the difference back, or taken again, by a holiday return Movement.
+ *   gets the difference back, or taken again, by a holiday return Movement in the periods its
+ *   registration took the days from.
  *
  * @psalm-import-type RecursosHumanosAccumulationPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
@@ -880,8 +881,10 @@ class Requests {
 	 * Public holiday list and, in the same transaction, counts again each Request that covers
 	 * $day, unless it ended (rejected, withdrawn, Cancelled), is a Sick leave (ADR 0005), is in
 	 * hours or has days HR adjusted. Its days follow the new count, so they stay the sum of its
-	 * years; a Registered one that keeps a Balance gets each year's difference by a holiday return
-	 * Movement. The person hears of it, and every HR officer too when a Movement was written.
+	 * years; a Registered one that keeps a Balance gets each year's difference by holiday return
+	 * Movements, in the reverse of the order its registration took the days: this year's period,
+	 * then the carried periods, newest first, each up to what its use took. The person hears of
+	 * it, and every HR officer too when a Movement was written.
 	 *
 	 * @param callable(): void $change the change to the list on $day
 	 * @param string|null $actor the HR officer who changed the list; null for the holiday refresh
@@ -916,8 +919,20 @@ class Requests {
 					foreach (array_column($before['years'], 'days', 'year') as $year => $days) {
 						$back = $days - ($now[$year] ?? 0.0);
 						if ($back !== 0.0) {
-							$this->writeMovement($request, $actor, MovementKind::HolidayReturn, max($request->getStartsOn(), "$year-01-01"), $back,
-								$back > 0 ? self::HOLIDAY_RETURN : self::HOLIDAY_TAKEN);
+							$first = max($request->getStartsOn(), "$year-01-01");
+							$label = $back > 0 ? self::HOLIDAY_RETURN : self::HOLIDAY_TAKEN;
+							$left = abs($back);
+							// The reverse of the order registers took the days in: this year's use, then the carried uses, newest period first.
+							foreach ($this->usesOn($request, $first) as $use) {
+								$part = min($left, -$use->getQuantity());
+								if ($part > 0) {
+									$this->writeMovement($request, $actor, MovementKind::HolidayReturn, $first, $back > 0 ? $part : -$part, $label, $use->getPeriodYear());
+									$left -= $part;
+								}
+							}
+							if ($left > 0) {
+								$this->writeMovement($request, $actor, MovementKind::HolidayReturn, $first, $back > 0 ? $left : -$left, $label);
+							}
 							$returned = true;
 						}
 					}
@@ -1085,6 +1100,17 @@ class Requests {
 			$movement->setPeriodYear($period);
 		}
 		$this->ledger->write($movement);
+	}
+
+	/**
+	 * @return list<Movement> the Request's use Movements dated $first, the first day of its range in
+	 *                        one year, newest period first
+	 */
+	private function usesOn(Request $request, string $first): array {
+		$uses = array_values(array_filter($this->ledger->of($request->getUid()), static fn (Movement $use): bool => $use->getRequestId() === $request->getId()
+			&& $use->getKind() === MovementKind::Use->value && $use->getEffectiveOn() === $first));
+		usort($uses, static fn (Movement $a, Movement $b): int => $b->getPeriodYear() <=> $a->getPeriodYear());
+		return $uses;
 	}
 
 	/**
@@ -1265,8 +1291,7 @@ class Requests {
 		$warnings = [];
 		foreach ($this->ledger->carried($movements, LegalLeaveType::AnnualLeave, $year) as $carried) {
 			if (!$this->ledger->accumulationKeeps($carried['period'], $year)) {
-				$warnings[] = sprintf(self::OLDEST_LAPSES, $carried['period'], Spanish::day("$year-12-31"),
-					(int)$this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, "$year-12-31")->value()['periods']);
+				$warnings[] = sprintf(self::OLDEST_LAPSES, $carried['period'], Spanish::day("$year-12-31"), $this->ledger->accumulationPeriods($year));
 			}
 		}
 		return $warnings;

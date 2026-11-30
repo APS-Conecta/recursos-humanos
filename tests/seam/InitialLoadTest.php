@@ -133,9 +133,7 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame([['annualLeave', $year, 15.0], ['annualLeave', $year - 1, 6.5]],
 			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $saved['data']['rows'][0]['balances']));
 		$loaded = self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person'];
-		$periods = array_values(array_filter($loaded['days']['periods'], static fn (array $balance): bool => $balance['leaveType'] === 'annualLeave'));
-		self::assertSame([[$year - 1, 6.5], [$year, 15.0]], array_map(static fn (array $balance): array => [$balance['period'], (float)$balance['balance']], $periods),
-			'the accumulated Annual leave keeps its own period, oldest first');
+		self::assertSame([[$year - 1, 6.5], [$year, 15]], self::periods(self::$officer, 'annualLeave', $rut), 'the accumulated Annual leave keeps its own period, oldest first');
 		$accumulated = array_values(array_filter($loaded['movements'], static fn (array $movement): bool => $movement['kind'] === 'initialLoad'));
 		self::assertSame([['annualLeave', $year - 1, self::today(), 6.5]],
 			array_map(static fn (array $movement): array => [$movement['leaveType'], $movement['period'], $movement['date'], (float)$movement['quantity']], $accumulated),

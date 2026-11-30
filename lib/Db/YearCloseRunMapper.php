@@ -25,17 +25,4 @@ class YearCloseRunMapper extends QBMapper {
 		$result->closeCursor();
 		return is_string($day) ? (int)substr($day, 0, 4) : null;
 	}
-
-	/** Whether a run of $kind on $day is on record. */
-	public function ran(string $kind, string $day): bool {
-		$query = $this->db->getQueryBuilder();
-		$query->select('id')->from($this->getTableName())
-			->where($query->expr()->eq('kind', $query->createNamedParameter($kind)))
-			->andWhere($query->expr()->eq('run_on', $query->createNamedParameter($day)))
-			->setMaxResults(1);
-		$result = $query->executeQuery();
-		$found = $result->fetchOne() !== false;
-		$result->closeCursor();
-		return $found;
-	}
 }

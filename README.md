@@ -48,13 +48,15 @@ anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `Holi
 `occ recursos_humanos:holidays`). Cada cambio recalcula de inmediato las solicitudes que cubren el día
 (`Requests::recount`), salvo las licencias médicas, las de horas, las de días ajustados por Recursos Humanos y las ya
 terminadas (`Requests::recounts`). Si una de ellas ya estaba registrada y su tipo de permiso lleva saldo, el día vuelve
-al saldo con un movimiento, o se descuenta de nuevo cuando se quita un día feriado.
+con un movimiento al período del que lo descontó su registro, o se descuenta de nuevo cuando se quita un día feriado.
 El 1 de enero, el trabajo en segundo plano `YearClose` hace el cierre del año anterior (`YearClose::close`): vencen los
 días administrativos, la capacitación y los permisos locales que caducan sin usar, y el feriado legal, salvo que la
 persona tenga registrada la acumulación de ese año; nunca quedan más de dos períodos, así que uno más antiguo vence.
+Los días que retienen las solicitudes en curso de ese año pasan al año nuevo en su propio período, y su registro los
+descuenta de ahí (`YearClose::lines`, `Ledger::write`).
 El período que se guarda sigue aparte en el año nuevo, su disponible lo suma y cada registro lo descuenta primero
 (`Requests::register`). Un año cerrado no recibe movimientos: lo que cae en él se escribe como «Corrección de <año>» en
-el año siguiente (`Ledger::write`). El 2 de noviembre, el 1 y el 21 de diciembre, cada persona con días que vencerían
+el año siguiente, en su propio período si el cierre lo guardó (`Ledger::write`). El 2 de noviembre, el 1 y el 21 de diciembre, cada persona con días que vencerían
 recibe un aviso con ellos (`YearClose::warn`). `occ recursos_humanos:year-close` y `occ recursos_humanos:lapse-warnings`
 los corren para una `--date` dada, una sola vez.
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus

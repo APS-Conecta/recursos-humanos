@@ -326,6 +326,38 @@ abstract class SeamTestCase extends TestCase {
 			static fn (array $movement): bool => $movement[$field] === $value));
 	}
 
+	/** The id of the one background job of $class the app registers. */
+	protected static function job(string $class): string {
+		$jobs = json_decode(self::occ('background-job:list', '--class=' . $class, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
+		self::assertCount(1, $jobs, "the app registers $class");
+		return (string)$jobs[0]['id'];
+	}
+
+	/** @return list<array{int, float|int}> each open period of a Leave type, oldest first, with its Balance: in the viewer's «Mis días», or with $rut in that person's record */
+	protected static function periods(string $viewer, string $type, ?string $rut = null): array {
+		$person = self::ocs($viewer, 'GET', self::APP . ($rut === null ? '/me' : "/people/$rut"))['data']['person'];
+		return array_map(static fn (array $balance): array => [$balance['period'], $balance['balance']],
+			array_values(array_filter($person['days']['periods'], static fn (array $balance): bool => $balance['leaveType'] === $type)));
+	}
+
+	/**
+	 * HR adds a Local leave type: in days, días hábiles, with approval, but for these fields.
+	 *
+	 * @param array<string, mixed> $change
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function adds(string $officer, array $change): array {
+		return self::ocs($officer, 'POST', self::APP . '/local-leave-types', self::type($change));
+	}
+
+	/**
+	 * @param array<string, mixed> $change
+	 * @return array<string, mixed> a Local leave type's fields, with these changed
+	 */
+	protected static function type(array $change): array {
+		return array_replace(['name' => '', 'measure' => 'days', 'unit' => 'habiles', 'perYear' => 1, 'halfDays' => false, 'lapses' => false, 'needsApproval' => true], $change);
+	}
+
 	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */
 	protected static function entry(string $viewer, string $person): array {
 		foreach (self::ocs($viewer, 'GET', self::APP . '/people')['data']['people'] as $entry) {

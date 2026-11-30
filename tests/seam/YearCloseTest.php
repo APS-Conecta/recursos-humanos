@@ -33,6 +33,8 @@ class YearCloseTest extends SeamTestCase {
 	private static string $accumulating;
 	/** A Registered Accumulation of this year, whose carried days a Request of next year takes. */
 	private static string $carrying;
+	/** A Registered Accumulation of this year, whose carried days a Request of next year takes, and a holiday gives back. */
+	private static string $returning;
 	/** Last year's Annual leave from the Initial load, and a Registered Accumulation of this year. */
 	private static string $loaded;
 	private static string $loadedRut;
@@ -54,6 +56,10 @@ class YearCloseTest extends SeamTestCase {
 	private static array $threePeriodsSent;
 	/** @var array{status: int, data: mixed} the accumulating person's Accumulation preview, asked before the close */
 	private static array $twoPeriodsPreview;
+	/** What the close of last year printed, run after the Initial load. */
+	private static string $lastYearClose;
+	/** @var list<array{int, float|int}> the loaded person's Annual leave periods after the close of last year and the background job */
+	private static array $loadedAfterLastYearClose;
 	private static string $closed;
 
 	public static function setUpBeforeClass(): void {
@@ -70,6 +76,8 @@ class YearCloseTest extends SeamTestCase {
 		self::accumulates(self::$accumulating);
 		self::$carrying = self::staff(self::$officer);
 		self::accumulates(self::$carrying);
+		self::$returning = self::staff(self::$officer);
+		self::accumulates(self::$returning);
 
 		self::$loaded = self::person();
 		self::$loadedRut = self::rut();
@@ -79,6 +87,9 @@ class YearCloseTest extends SeamTestCase {
 			'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 15, sprintf(self::ACCUMULATED, self::$year - 1) => 6.5]]]);
 		$saved = self::upload(self::$officer, self::LOAD, $path);
 		self::assertSame([201, 1], [$saved['status'], $saved['data']['saved']], json_encode($saved['data']));
+		self::$lastYearClose = self::occ('recursos_humanos:year-close', '--date=' . self::$year . '-01-01');
+		self::occ('background-job:execute', '--force-execute', self::job('OCA\\RecursosHumanos\\BackgroundJob\\YearClose'));
+		self::$loadedAfterLastYearClose = self::periods(self::$officer, 'annualLeave', self::$loadedRut);
 		self::$threePeriodsPreview = self::ocs(self::$loaded, 'GET', self::API . '/requests/accumulation/preview');
 		self::$threePeriodsSent = self::accumulates(self::$loaded);
 
@@ -86,8 +97,8 @@ class YearCloseTest extends SeamTestCase {
 		self::completes(self::$officer, self::$honorarios, ['regime' => 'honorarios']);
 
 		self::$local = self::staff(self::$officer);
-		self::$lapsingType = self::addsLocalType('Día de cumpleaños', true);
-		self::$keptType = self::addsLocalType('Día de la salud', false);
+		self::$lapsingType = self::adds(self::$officer, ['name' => 'Día de cumpleaños ' . bin2hex(random_bytes(2)), 'perYear' => 3, 'lapses' => true])['data']['localLeaveType']['id'];
+		self::$keptType = self::adds(self::$officer, ['name' => 'Día de la salud ' . bin2hex(random_bytes(2)), 'perYear' => 3, 'lapses' => false])['data']['localLeaveType']['id'];
 		self::approvedAndRegistered(self::$officer, self::$director, self::$local, self::$lapsingType, self::march(2, 0), self::march(2, 0));
 		self::approvedAndRegistered(self::$officer, self::$director, self::$local, self::$keptType, self::march(2, 1), self::march(2, 1));
 
@@ -136,7 +147,7 @@ class YearCloseTest extends SeamTestCase {
 
 		$id = self::approvedAndRegistered(self::$officer, self::$director, self::$carrying, 'annualLeave', $from, $to);
 
-		self::assertEqualsCanonicalizing([[self::$year, $from, -15], [self::$next, $from, -5]], self::uses(self::$carrying), '20 days: the 15 carried first, then 5 of next year\'s');
+		self::assertEqualsCanonicalizing([[self::$year, $from, -15], [self::$next, $from, -5]], self::ofKind(self::$carrying, 'use'), '20 days: the 15 carried first, then 5 of next year\'s');
 		self::assertSame([[self::$year, 0], [self::$next, 10]], self::periods(self::$carrying, 'annualLeave'));
 		self::assertSame(201, self::ocs(self::$carrying, 'POST', self::API . "/requests/$id/cancellation")['status']);
 		self::assertSame(201, self::ocs(self::$director, 'POST', self::API . "/requests/$id/cancellation/confirmation")['status']);
@@ -148,14 +159,15 @@ class YearCloseTest extends SeamTestCase {
 		$year = self::$year;
 		$last = $year - 1;
 
-		$person = self::ocs(self::$officer, 'GET', self::API . '/people/' . self::$loadedRut)['data']['person'];
-
-		$lines = array_values(array_filter($person['movements'], static fn (array $movement): bool => $movement['kind'] === 'yearClose' && $movement['leaveType'] === 'annualLeave'));
 		self::assertEqualsCanonicalizing([[$last, "$year-12-31", -6.5], [$year, "$year-12-31", -15], [$year, ($year + 1) . '-01-01', 15]],
-			array_map(static fn (array $movement): array => [$movement['period'], $movement['date'], (float)$movement['quantity']], $lines),
-			'last year\'s loaded period lapses; this year\'s, accumulated, carries over');
-		self::assertSame([[$last, 0.0], [$year, 15.0], [$year + 1, 15.0]], array_map(static fn (array $balance): array => [$balance['period'], (float)$balance['balance']],
-			array_values(array_filter($person['days']['periods'], static fn (array $balance): bool => $balance['leaveType'] === 'annualLeave'))));
+			self::quantities(self::closeLines(self::$loaded, 'annualLeave')), 'last year\'s loaded period lapses; this year\'s, accumulated, carries over');
+		self::assertSame([[$last, 0], [$year, 15], [$year + 1, 15]], self::periods(self::$loaded, 'annualLeave'));
+	}
+
+	public function testTheCloseSkipsAYearWithNoMovementDatedInIt(): void {
+		self::assertSame(sprintf('%d is already closed, or no Movement is dated in it: nothing written.', self::$year - 1), trim(self::$lastYearClose));
+		self::assertSame([[self::$year - 1, 6.5], [self::$year, 15]], self::$loadedAfterLastYearClose,
+			'neither the close of last year nor the background job lapses the previous period the Initial load set');
 	}
 
 	public function testAnAccumulationThatWouldKeepThreePeriodsWarnsThatTheOldestLapses(): void {
@@ -181,6 +193,9 @@ class YearCloseTest extends SeamTestCase {
 		self::assertCount(1, $accumulated, 'their Administrative days still lapse');
 		self::assertStringNotContainsString('feriado legal', $accumulated[0]['message'], 'a Registered Accumulation keeps the Annual leave');
 		self::assertSame([], self::notifications(self::$honorarios, $day, 'lapse'), 'on honorarios no day lapses');
+		$held = self::notifications(self::$late, $day, 'lapse');
+		self::assertStringStartsWith(sprintf('10 días hábiles de feriado legal %1$d, 6 días hábiles de días administrativos %1$d, 5 días hábiles de capacitación %1$d', self::$year),
+			$held[0]['message'], 'the days an approved Request holds do not lapse');
 	}
 
 	public function testAClosedYearAcceptsNoNewMovements(): void {
@@ -194,7 +209,8 @@ class YearCloseTest extends SeamTestCase {
 		self::assertSame([], array_values(array_filter(self::ocs($joiner, 'GET', self::API . '/me')['data']['person']['movements'],
 			static fn (array $movement): bool => str_starts_with($movement['date'], "$year-"))), 'a record completed after the close gets no grant in the Closed year');
 		self::assertSame(201, $registered['status'], json_encode($registered['data']));
-		self::assertSame([[self::$next, self::$next . '-01-01', -5]], self::uses(self::$late), 'the use is one Movement in the year after the Closed year');
+		self::assertSame([[$year, self::$next . '-01-01', -5]], self::ofKind(self::$late, 'use'), 'the use is one Movement in the year after the Closed year, in the period the close kept');
+		self::assertSame([[$year, 0], [self::$next, 15]], self::periods(self::$late, 'annualLeave'), 'the registration takes the held days, not next year\'s grant');
 		self::assertStringStartsWith(sprintf('Corrección de %d: Folio %d: Feriado legal, ', $year, $registered['data']['request']['folio']),
 			self::movements(self::$late, 'kind', 'use')[0]['reason']);
 	}
@@ -206,10 +222,21 @@ class YearCloseTest extends SeamTestCase {
 
 		self::assertSame(201, $added['status'], json_encode($added['data']));
 		$returns = self::movements(self::$holiday, 'kind', 'holidayReturn');
-		self::assertSame([[self::$next, self::$next . '-01-01', 1]], array_map(static fn (array $return): array => [$return['period'], $return['date'], $return['quantity']], $returns),
-			'one Movement in the year after the Closed year, none in it');
+		self::assertSame([[self::$next, self::$next . '-01-01', 1]], self::ofKind(self::$holiday, 'holidayReturn'), 'one Movement in the year after the Closed year, none in it');
 		self::assertStringStartsWith(sprintf('Corrección de %d: Devolución por nuevo día feriado: folio ', self::$year), $returns[0]['reason']);
 		self::assertSame(self::$holidayRequest, $returns[0]['request']);
+		self::assertSame(200, self::ocs(self::$officer, 'POST', self::API . "/holidays/{$added['data']['holiday']['id']}/removal")['status']);
+	}
+
+	public function testAHolidayReturnGoesToThePeriodItsUseCameFrom(): void {
+		$from = self::weekdayOf('february', 1, 0, self::$next);
+		self::approvedAndRegistered(self::$officer, self::$director, self::$returning, 'annualLeave', $from, self::weekdayOf('february', 1, 4, self::$next));
+
+		$added = self::ocs(self::$officer, 'POST', self::API . '/holidays', ['date' => self::weekdayOf('february', 1, 2, self::$next), 'name' => 'Aniversario comunal ' . bin2hex(random_bytes(2)), 'scope' => 'local']);
+
+		self::assertSame(201, $added['status'], json_encode($added['data']));
+		self::assertSame([[self::$year, $from, 1]], self::ofKind(self::$returning, 'holidayReturn'), 'the 5 days came out of the carried period, so the day goes back to it');
+		self::assertSame([[self::$year, 11], [self::$next, 15]], self::periods(self::$returning, 'annualLeave'));
 		self::assertSame(200, self::ocs(self::$officer, 'POST', self::API . "/holidays/{$added['data']['holiday']['id']}/removal")['status']);
 	}
 
@@ -247,14 +274,6 @@ class YearCloseTest extends SeamTestCase {
 		return $sent;
 	}
 
-	/** HR adds a Local leave type of 3 días hábiles a year, with approval; its id. */
-	private static function addsLocalType(string $name, bool $lapses): string {
-		$added = self::ocs(self::$officer, 'POST', self::API . '/local-leave-types', ['name' => $name . ' ' . bin2hex(random_bytes(2)), 'measure' => 'days', 'unit' => 'habiles',
-			'perYear' => 3, 'halfDays' => false, 'lapses' => $lapses, 'needsApproval' => true]);
-		self::assertSame(201, $added['status'], json_encode($added['data']));
-		return $added['data']['localLeaveType']['id'];
-	}
-
 	/** @return list<array{int, string, float|int, string}> the person's Year close lines of a Leave type, as «Mis días» lists them, oldest first: period, date, quantity and reason */
 	private static function closeLines(string $person, string $type): array {
 		$lines = array_map(static fn (array $movement): array => [$movement['period'], $movement['date'], $movement['quantity'], $movement['reason']],
@@ -262,9 +281,9 @@ class YearCloseTest extends SeamTestCase {
 		return array_reverse($lines);
 	}
 
-	/** @return list<array{int, string, float|int}> the person's use Movements: period, date and quantity */
-	private static function uses(string $person): array {
-		return array_map(static fn (array $use): array => [$use['period'], $use['date'], $use['quantity']], self::movements($person, 'kind', 'use'));
+	/** @return list<array{int, string, float|int}> the person's Movements of a kind, newest first: period, date and quantity */
+	private static function ofKind(string $person, string $kind): array {
+		return array_map(static fn (array $movement): array => [$movement['period'], $movement['date'], $movement['quantity']], self::movements($person, 'kind', $kind));
 	}
 
 	/**
@@ -273,12 +292,6 @@ class YearCloseTest extends SeamTestCase {
 	 */
 	private static function quantities(array $lines): array {
 		return array_map(static fn (array $line): array => array_slice($line, 0, 3), $lines);
-	}
-
-	/** @return list<array{int, float|int}> each open period of a Leave type in «Mis días», oldest first, with its Balance */
-	private static function periods(string $person, string $type): array {
-		return array_map(static fn (array $balance): array => [$balance['period'], $balance['balance']],
-			array_values(array_filter(self::ocs($person, 'GET', self::API . '/me')['data']['person']['days']['periods'], static fn (array $balance): bool => $balance['leaveType'] === $type)));
 	}
 
 	/** @return list<array<string, mixed>> Available for 5 días hábiles of Annual leave in March of next year, as «Nueva solicitud» counts it */

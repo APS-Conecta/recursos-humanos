@@ -272,10 +272,9 @@ class HolidaysTest extends SeamTestCase {
 			self::occ('config:app:delete', 'recursos_humanos', $key);
 		}
 		self::assertRefreshShows(['checkedOn' => null, 'failedOn' => null], 'no refresh has run');
-		$jobs = json_decode(self::occ('background-job:list', '--class=' . self::JOB, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
-		self::assertCount(1, $jobs, 'the app registers the holiday refresh');
+		$job = self::job(self::JOB);
 
-		self::occ('background-job:execute', '--force-execute', (string)$jobs[0]['id']);
+		self::occ('background-job:execute', '--force-execute', $job);
 
 		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null]);
 	}

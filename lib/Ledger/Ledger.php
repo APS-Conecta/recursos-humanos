@@ -67,14 +67,19 @@ class Ledger {
 	 * Writes a Movement that may repeat, such as a Registered Request's use. One dated in a Closed
 	 * year is written as one Movement in the year after the last Closed year (ADR 0001): dated
 	 * today, or that year's 1 January while today is still in a Closed year, its reason headed
-	 * «Corrección de <año>».
+	 * «Corrección de <año>»; in its own period while that period is open in that year, as a Year
+	 * close's carry-over line keeps it, otherwise in that year's period.
 	 */
 	public function write(Movement $movement): void {
 		$year = Day::year($movement->getEffectiveOn());
 		if ($this->closed($year)) {
 			$day = max(Day::today($this->time), ((int)$this->closes->lastClosed() + 1) . '-01-01');
 			$movement->setEffectiveOn($day);
-			$movement->setPeriodYear(Day::year($day));
+			$open = array_filter($this->open($this->of($movement->getUid()), Day::year($day), []),
+				static fn (array $balance): bool => $balance['leaveType'] === $movement->getLeaveType() && $balance['period'] === $movement->getPeriodYear());
+			if ($open === []) {
+				$movement->setPeriodYear(Day::year($day));
+			}
 			$movement->setReason(sprintf('Corrección de %d: %s', $year, $movement->getReason()));
 		}
 		$this->movements->insert($movement);
@@ -191,7 +196,12 @@ class Ledger {
 	 * among them.
 	 */
 	public function accumulationKeeps(int $period, int $year): bool {
-		return $period > $year + 1 - (int)$this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, "$year-12-31")->value()['periods'];
+		return $period > $year + 1 - $this->accumulationPeriods($year);
+	}
+
+	/** How many periods of Annual leave an Accumulation of $year keeps, as its Accumulation rule says. */
+	public function accumulationPeriods(int $year): int {
+		return (int)$this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, "$year-12-31")->value()['periods'];
 	}
 
 	/**

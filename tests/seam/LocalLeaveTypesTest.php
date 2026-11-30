@@ -38,7 +38,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		self::completes(self::$officer, $honorarios, ['regime' => 'honorarios']);
 		$name = self::unique('Día de cumpleaños');
 
-		$added = self::adds(['name' => $name, 'perYear' => 3, 'halfDays' => true, 'lapses' => true]);
+		$added = self::adds(self::$officer, ['name' => $name, 'perYear' => 3, 'halfDays' => true, 'lapses' => true]);
 
 		self::assertSame(201, $added['status'], json_encode($added['data']));
 		$type = $added['data']['localLeaveType'];
@@ -74,7 +74,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	public function testChangingTheDaysPerYearAddsADatedVersionThatNormativaListsAndPastCountsKeepTheirs(): void {
 		$staff = self::staff(self::$officer);
 		$name = self::unique('Permiso por mudanza');
-		$id = self::adds(['name' => $name, 'unit' => 'corridos', 'perYear' => 2])['data']['localLeaveType']['id'];
+		$id = self::adds(self::$officer, ['name' => $name, 'unit' => 'corridos', 'perYear' => 2])['data']['localLeaveType']['id'];
 		$next = self::$year + 1;
 		$today = self::today();
 
@@ -114,7 +114,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 	public function testAnHourBasedTypeStoresItsQuantitiesInHours(): void {
 		$staff = self::staff(self::$officer);
 		$name = self::unique('Horas para trámites');
-		$id = self::adds(['name' => $name, 'measure' => 'hours', 'perYear' => 16, 'needsApproval' => false])['data']['localLeaveType']['id'];
+		$id = self::adds(self::$officer, ['name' => $name, 'measure' => 'hours', 'perYear' => 16, 'needsApproval' => false])['data']['localLeaveType']['id'];
 		$day = self::march(1, 1);
 
 		self::assertSame(['measure' => 'hours', 'balance' => 16, 'granted' => 16], array_intersect_key(self::balance($staff, $id), ['measure' => 0, 'balance' => 0, 'granted' => 0]));
@@ -144,7 +144,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 
 	public function testATypeWithoutApprovalGoesStraightToPorRegistrar(): void {
 		$staff = self::staff(self::$officer);
-		$id = self::adds(['name' => self::unique('Permiso por donación de sangre'), 'perYear' => 1, 'needsApproval' => false])['data']['localLeaveType']['id'];
+		$id = self::adds(self::$officer, ['name' => self::unique('Permiso por donación de sangre'), 'perYear' => 1, 'needsApproval' => false])['data']['localLeaveType']['id'];
 
 		$asked = self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(1, 2), 'to' => self::march(1, 2)]);
 
@@ -159,9 +159,9 @@ class LocalLeaveTypesTest extends SeamTestCase {
 
 	public function testALocalTypeTakesHalfDaysOnlyWhenItAllowsThem(): void {
 		$staff = self::staff(self::$officer);
-		$halves = self::adds(['name' => self::unique('Trámite personal'), 'perYear' => 2, 'halfDays' => true])['data']['localLeaveType']['id'];
+		$halves = self::adds(self::$officer, ['name' => self::unique('Trámite personal'), 'perYear' => 2, 'halfDays' => true])['data']['localLeaveType']['id'];
 		$wholeName = self::unique('Día de la familia');
-		$whole = self::adds(['name' => $wholeName, 'perYear' => 2, 'halfDays' => false])['data']['localLeaveType']['id'];
+		$whole = self::adds(self::$officer, ['name' => $wholeName, 'perYear' => 2, 'halfDays' => false])['data']['localLeaveType']['id'];
 		$day = self::march(2, 3);
 		$morning = static fn (string $type): array => ['leaveType' => $type, 'from' => $day, 'to' => $day, 'half' => 'morning'];
 
@@ -200,33 +200,15 @@ class LocalLeaveTypesTest extends SeamTestCase {
 				self::answer(self::ocs(self::$officer, 'POST', self::API . '/local-leave-types', self::type(['name' => $name, 'perYear' => $perYear]))));
 		}
 
-		self::assertSame(201, self::adds(['name' => str_repeat('b', 95) . substr($name, -5)])['status'], '100 characters fit');
-		self::assertSame(201, self::adds(['name' => $name])['status']);
+		self::assertSame(201, self::adds(self::$officer, ['name' => str_repeat('b', 95) . substr($name, -5)])['status'], '100 characters fit');
+		self::assertSame(201, self::adds(self::$officer, ['name' => $name])['status']);
 		self::assertSame([422, ['message' => 'Ya hay un tipo de permiso con ese nombre.']],
-			self::answer(self::adds(['name' => ' ' . mb_strtoupper($name) . ' '])));
+			self::answer(self::adds(self::$officer, ['name' => ' ' . mb_strtoupper($name) . ' '])));
 	}
 
 
 	/** A name no other run has used. */
 	private static function unique(string $name): string {
 		return $name . ' ' . bin2hex(random_bytes(2));
-	}
-
-	/**
-	 * HR adds a Local leave type: in days, días hábiles, with approval, but for these fields.
-	 *
-	 * @param array<string, mixed> $change
-	 * @return array{status: int, data: mixed}
-	 */
-	private static function adds(array $change): array {
-		return self::ocs(self::$officer, 'POST', self::API . '/local-leave-types', self::type($change));
-	}
-
-	/**
-	 * @param array<string, mixed> $change
-	 * @return array<string, mixed> a Local leave type's fields, with these changed
-	 */
-	private static function type(array $change): array {
-		return array_replace(['name' => '', 'measure' => 'days', 'unit' => 'habiles', 'perYear' => 1, 'halfDays' => false, 'lapses' => false, 'needsApproval' => true], $change);
 	}
 }
