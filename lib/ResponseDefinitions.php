@@ -61,7 +61,7 @@ namespace OCA\RecursosHumanos;
  *     leaveTypeTitle: string,
  *     period: int,
  *     date: string,
- *     kind: 'grant'|'serviceRise'|'use'|'cancellation'|'initialLoad',
+ *     kind: 'grant'|'serviceRise'|'use'|'cancellation'|'initialLoad'|'yearClose',
  *     quantity: float,
  *     actor: ?RecursosHumanosAccount,
  *     reason: string,
@@ -171,6 +171,7 @@ namespace OCA\RecursosHumanos;
  *     days: float,
  *     unit: 'habiles'|'corridos',
  *     errors: list<string>,
+ *     warnings: list<string>,
  * }
  *
  * @psalm-type RecursosHumanosLeaveType = array{

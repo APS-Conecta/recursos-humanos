@@ -43,6 +43,9 @@
 			<p v-for="reason in accumulation?.errors ?? []" :key="reason" class="rh-error">
 				{{ reason }}
 			</p>
+			<NcNoteCard v-for="warning in accumulation?.warnings ?? []" :key="warning" type="warning">
+				{{ warning }}
+			</NcNoteCard>
 			<p v-if="sendError" class="rh-error">
 				{{ sendError }}
 			</p>

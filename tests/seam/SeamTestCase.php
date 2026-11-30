@@ -223,6 +223,13 @@ abstract class SeamTestCase extends TestCase {
 		return $id;
 	}
 
+	/** A Request the person asks, $decider approves and $officer registers; its id. */
+	protected static function approvedAndRegistered(string $officer, string $decider, string $person, string $leaveType, string $from, string $to): int {
+		$id = self::approved($decider, $person, $leaveType, $from, $to);
+		self::assertSame(201, self::ocs($officer, 'POST', self::APP . "/requests/$id/registration")['status']);
+		return $id;
+	}
+
 	/**
 	 * «Registrar licencia médica» with these fields, as $viewer.
 	 *
@@ -274,7 +281,7 @@ abstract class SeamTestCase extends TestCase {
 	}
 
 	/** @return list<array<string, mixed>> the person's notifications from this app about the object, a Request unless $type says otherwise, newest first */
-	protected static function notifications(string $person, int $request, string $type = 'request'): array {
+	protected static function notifications(string $person, int|string $request, string $type = 'request'): array {
 		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
 			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === $type
 				&& $notification['object_id'] === (string)$request));

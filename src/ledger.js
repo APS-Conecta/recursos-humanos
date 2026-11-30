@@ -26,6 +26,7 @@ export const MOVEMENT_KINDS = {
 	use: 'Uso',
 	cancellation: 'Anulación',
 	initialLoad: 'Carga inicial',
+	yearClose: 'Cierre de año',
 }
 
 /** Who wrote a Movement: its account, or the app on its own. */

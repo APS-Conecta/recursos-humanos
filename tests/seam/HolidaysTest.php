@@ -343,9 +343,7 @@ class HolidaysTest extends SeamTestCase {
 	private static function registered(string $from, string $to): array {
 		$person = self::person();
 		self::completes(self::$officer, $person);
-		$id = self::approved(self::$director, $person, 'annualLeave', $from, $to);
-		self::assertSame(201, self::ocs(self::$officer, 'POST', self::APP . "/requests/$id/registration")['status']);
-		return [$person, $id];
+		return [$person, self::approvedAndRegistered(self::$officer, self::$director, $person, 'annualLeave', $from, $to)];
 	}
 
 	/** @return array<string, mixed> the Request as its person reads it */

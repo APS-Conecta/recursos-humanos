@@ -13,6 +13,7 @@ use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Delegation;
+use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\RegimeLineMapper;
@@ -71,11 +72,15 @@ use OCP\IUserManager;
  * - **«Ingresada después»** (story 14): a Request whose first day has passed is allowed, for
  *   everyone, and keeps the mark.
  * - **Available** is the Balance minus the days of the person's Requests in flight (CONTEXT.md),
- *   each day off its own year; a later year's Balance adds what its Year close will grant.
+ *   each day off its own year; a year's Balance adds the earlier periods still open in it (what
+ *   a Year close carried over, or an Initial load set), and a later year's adds what its Year
+ *   close will grant. Registering takes a year's days off those earlier periods first (#16).
  * - **A half day** is one day of a Leave type the Rule version allows halves for, morning or
  *   afternoon, and counts 0,5; on a weekend or a Public holiday it counts no day.
  * - **An Accumulation** carries this year's unused Annual leave into the next year: asked once a
- *   year, decided and registered like any Request; it takes no days and writes no Movement.
+ *   year, decided and registered like any Request; it takes no days and writes no Movement. While
+ *   an earlier period it would keep beyond the Accumulation rule's periods is open, its preview
+ *   and the Request in flight warn that that period lapses (#16).
  * - **Each Request cites the Rule versions it was counted with** (ADR 0002); a rejected Annual
  *   leave also cites the establishment rule that allows the rejection (ADR 0005), and an approval
  *   or a rejection the Stand-in chain moved cites that establishment rule.
@@ -207,6 +212,7 @@ class Requests {
 	private const ACCUMULATION_ASKED = 'Ya pediste acumular tu feriado legal %d.';
 	private const NOTHING_TO_ACCUMULATE = 'No te queda feriado legal %d sin usar para acumular.';
 	private const ACCUMULATION_DAYS = 'Una acumulación no cuenta días: sus días no se ajustan.';
+	private const OLDEST_LAPSES = 'Tu feriado legal %d vence el %s: no se guardan más de %d períodos.';
 
 	/** @var array<int, RecursosHumanosCount> each Request's count, as read so far */
 	private array $counts = [];
@@ -525,8 +531,22 @@ class Requests {
 			$request->setState(RequestState::Registered->value);
 			$request->setFolio($this->requests->nextFolio($request->getId()));
 			$this->requests->update($request);
-			foreach ($this->typeOf($request)->keepsBalance() ? $this->takes($request) : [] as $line) {
-				$this->writeMovement($request, $viewer, MovementKind::Use, max($request->getStartsOn(), $line['year'] . '-01-01'), -$line['days'], self::USE);
+			$type = $this->typeOf($request);
+			foreach ($type->keepsBalance() ? $this->takes($request) : [] as $line) {
+				$first = max($request->getStartsOn(), $line['year'] . '-01-01');
+				$left = $line['days'];
+				// The days a Year close carried over, or an Initial load set, are taken first, oldest first.
+				foreach ($this->ledger->carried($this->ledger->of($request->getUid()), $type, $line['year']) as $carried) {
+					if ($left <= 0) {
+						break;
+					}
+					$taken = min($left, $carried['balance']);
+					$this->writeMovement($request, $viewer, MovementKind::Use, $first, -$taken, self::USE, $carried['period']);
+					$left -= $taken;
+				}
+				if ($left > 0 || $left === $line['days']) {
+					$this->writeMovement($request, $viewer, MovementKind::Use, $first, -$left, self::USE);
+				}
 			}
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, null));
 			return $request;
@@ -788,7 +808,7 @@ class Requests {
 			$this->requests->update($request);
 			foreach ($registered ? $this->ledger->of($request->getUid()) : [] as $use) {
 				if ($use->getRequestId() === $id && $use->getKind() === MovementKind::Use->value) {
-					$this->writeMovement($request, $viewer, MovementKind::Cancellation, $use->getEffectiveOn(), -$use->getQuantity(), self::CANCELLATION);
+					$this->writeMovement($request, $viewer, MovementKind::Cancellation, $use->getEffectiveOn(), -$use->getQuantity(), self::CANCELLATION, $use->getPeriodYear());
 				}
 			}
 			$this->steps->insert($this->step($request, StepKind::CancellationRegistered, $viewer, null, null, null));
@@ -1051,15 +1071,19 @@ class Requests {
 
 	/**
 	 * Writes a Movement of the Request's on $first, the first day of its range in one year, by the
-	 * Rule version in force that day, labelled by its folio and that year's part of the range.
+	 * Rule version in force that day, labelled by its folio and that year's part of the range; in
+	 * $period when it is an earlier period's, otherwise in $first's year.
 	 */
-	private function writeMovement(Request $request, ?string $viewer, MovementKind $kind, string $first, float $quantity, string $label): void {
+	private function writeMovement(Request $request, ?string $viewer, MovementKind $kind, string $first, float $quantity, string $label, ?int $period = null): void {
 		$type = $this->typeOf($request);
 		$last = min($request->getEndsOn(), Day::year($first) . '-12-31');
 		$movement = $this->ledger->movement($request->getUid(), $type, $kind, $first, $quantity, $this->rules->at($type->rule(), $first),
 			sprintf($label, (int)$request->getFolio(), $type->title(), Spanish::range($first, $last)));
 		$movement->setActor($viewer);
 		$movement->setRequestId($request->getId());
+		if ($period !== null) {
+			$movement->setPeriodYear($period);
+		}
 		$this->ledger->write($movement);
 	}
 
@@ -1209,10 +1233,11 @@ class Requests {
 		$person = $this->people->byUid($uid);
 		$refusal = $this->standing($person, LegalLeaveType::AnnualLeave, $today, $today);
 		if ($person === null || $refusal !== null) {
-			return ['year' => $year, 'days' => 0.0, 'unit' => $unit, 'errors' => [$refusal ?? self::NO_RECORD]];
+			return ['year' => $year, 'days' => 0.0, 'unit' => $unit, 'errors' => [$refusal ?? self::NO_RECORD], 'warnings' => []];
 		}
 		$theirs = $this->requests->of($uid);
-		$days = $this->ledger->balance($this->ledger->of($uid), $year, LegalLeaveType::AnnualLeave, $this->inFlightOf($theirs, null)[$year] ?? [])['available'];
+		$movements = $this->ledger->of($uid);
+		$days = $this->ledger->balance($movements, $year, LegalLeaveType::AnnualLeave, $this->inFlightOf($theirs, null)[$year] ?? [])['available'];
 		$errors = $this->nobody($person) ? [self::NOBODY] : [];
 		foreach ($theirs as $other) {
 			$state = RequestState::from($other->getState());
@@ -1225,7 +1250,26 @@ class Requests {
 		if ($days <= 0) {
 			$errors[] = sprintf(self::NOTHING_TO_ACCUMULATE, $year);
 		}
-		return ['year' => $year, 'days' => max(0.0, $days), 'unit' => $unit, 'errors' => $errors];
+		return ['year' => $year, 'days' => max(0.0, $days), 'unit' => $unit, 'errors' => $errors, 'warnings' => $this->oldestLapses($movements, $year)];
+	}
+
+	/**
+	 * What an Accumulation of $year's Annual leave warns of: each earlier period still open in
+	 * $year that its close would not keep, since no more periods than the Accumulation rule allows
+	 * are kept (story 12).
+	 *
+	 * @param list<Movement> $movements the person's
+	 * @return list<string>
+	 */
+	private function oldestLapses(array $movements, int $year): array {
+		$warnings = [];
+		foreach ($this->ledger->carried($movements, LegalLeaveType::AnnualLeave, $year) as $carried) {
+			if (!$this->ledger->accumulationKeeps($carried['period'], $year)) {
+				$warnings[] = sprintf(self::OLDEST_LAPSES, $carried['period'], Spanish::day("$year-12-31"),
+					(int)$this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, "$year-12-31")->value()['periods']);
+			}
+		}
+		return $warnings;
 	}
 
 	/**
@@ -1320,9 +1364,9 @@ class Requests {
 	}
 
 	/**
-	 * Available in each of $years for days of $type: the Balance minus the days of the person's
-	 * Requests in flight, $except left out; a later year's Balance adds what its Year close will
-	 * grant on 1 January.
+	 * Available in each of $years for days of $type: the Balance, with the earlier periods still
+	 * open in that year, minus the days of the person's Requests in flight, $except left out; a
+	 * later year's Balance adds what its Year close will grant on 1 January.
 	 *
 	 * @param list<RecursosHumanosYearCount> $years
 	 * @param list<Request> $theirs the person's Requests
@@ -1337,7 +1381,8 @@ class Requests {
 		foreach ($years as $line) {
 			$year = $line['year'];
 			$ahead = $year > $thisYear && $person !== null ? $this->grants->ahead($person, $this->regimes->of($uid), "$year-01-01")[$type->id()] ?? 0.0 : 0.0;
-			$balance = $this->ledger->balance($movements, $year, $type)['balance'] + $ahead;
+			$balance = $this->ledger->balance($movements, $year, $type)['balance'] + $ahead
+				+ array_sum(array_column($this->ledger->carried($movements, $type, $year), 'balance'));
 			$days = $inFlight[$year][$type->id()] ?? 0.0;
 			$lines[] = ['year' => $year, 'balance' => $balance, 'inFlight' => $days, 'available' => $balance - $days];
 		}
@@ -1746,7 +1791,8 @@ class Requests {
 			'decider' => ($state === RequestState::Pending || $state === RequestState::Informed || $request->getCancellation() === CancellationState::Asked->value) && $person !== null
 				? $this->deciders->view($this->deciders->of($person)) : null,
 			'available' => $available,
-			'warnings' => $state->inFlight() && !$accumulation ? $this->blockWarnings($type, $count['years'], $available, $theirs, $request->getId()) : [],
+			'warnings' => !$state->inFlight() ? [] : ($accumulation ? $this->oldestLapses($this->ledger->of($uid), Day::year($request->getEndsOn()))
+				: $this->blockWarnings($type, $count['years'], $available, $theirs, $request->getId())),
 			'ruleVersions' => $cited,
 			'trail' => array_map(fn (RequestStep $step): array => $this->stepView($step, $delegations), $trail),
 		];

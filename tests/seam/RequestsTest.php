@@ -455,7 +455,7 @@ class RequestsTest extends SeamTestCase {
 		$preview = self::ocs($person, 'GET', self::API . '/requests/accumulation/preview');
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
-		self::assertSame(['year' => $year, 'days' => 13, 'unit' => 'habiles', 'errors' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight, in its unit');
+		self::assertSame(['year' => $year, 'days' => 13, 'unit' => 'habiles', 'errors' => [], 'warnings' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight, in its unit');
 		$asked = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => 'Quiero juntarlo con el del próximo año.']);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];
