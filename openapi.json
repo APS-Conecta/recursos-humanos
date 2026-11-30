@@ -948,6 +948,73 @@
                     }
                 }
             },
+            "RequestLine": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "person",
+                    "leaveType",
+                    "leaveTypeTitle",
+                    "from",
+                    "to",
+                    "unit",
+                    "measure",
+                    "days",
+                    "state"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "person": {
+                        "$ref": "#/components/schemas/Account"
+                    },
+                    "leaveType": {
+                        "type": "string"
+                    },
+                    "leaveTypeTitle": {
+                        "type": "string"
+                    },
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "unit": {
+                        "type": "string",
+                        "enum": [
+                            "habiles",
+                            "corridos"
+                        ]
+                    },
+                    "measure": {
+                        "type": "string",
+                        "enum": [
+                            "days",
+                            "hours"
+                        ]
+                    },
+                    "days": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected",
+                            "registered",
+                            "withdrawn",
+                            "cancelled",
+                            "informed",
+                            "acknowledged"
+                        ]
+                    }
+                }
+            },
             "RequestStep": {
                 "type": "object",
                 "required": [
@@ -1114,6 +1181,38 @@
                         "format": "int64"
                     }
                 }
+            },
+            "TeamMember": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PersonItem"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "days",
+                            "pending",
+                            "absences"
+                        ],
+                        "properties": {
+                            "days": {
+                                "$ref": "#/components/schemas/Days"
+                            },
+                            "pending": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RequestLine"
+                                }
+                            },
+                            "absences": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RequestLine"
+                                }
+                            }
+                        }
+                    }
+                ]
             },
             "TrailStep": {
                 "type": "object",
@@ -1701,10 +1800,110 @@
                 }
             }
         },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/team": {
+            "get": {
+                "operationId": "api-team",
+                "summary": "«Mi equipo»: the people whose Jefatura is the caller, or a Jefatura the caller stands in for today, the caller left out, sorted by name, each with this year's Balances and Available days, their Requests waiting for a decision, oldest first, and their next absences, soonest first; a Sick leave reads «Ausente»",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The caller's team, empty when they lead nobody",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "people"
+                                                    ],
+                                                    "properties": {
+                                                        "people": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/TeamMember"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}": {
             "get": {
                 "operationId": "api-person",
-                "summary": "One person's record, by RUT, with their Regime lines and the record's trail: the caller's own, or anyone's for an HR officer",
+                "summary": "One person's record, by RUT, with their Regime lines and the record's trail: the caller's own, their team's for a Jefatura or an active Stand-in («Mi equipo»), or anyone's for an HR officer",
                 "tags": [
                     "api"
                 ],
@@ -4012,7 +4211,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/decisions": {
             "get": {
                 "operationId": "api-decisions",
-                "summary": "«Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked Cancellations the caller decides, oldest first, each with Available before it, and the Delegation in force",
+                "summary": "«Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked Cancellations the caller decides, oldest first, each with Available before it, the Delegation in force, and each card's teammates away on overlapping dates, soonest first: the people who share its person's Jefatura with an approved or Registered Request or an informed or acknowledged Absence notice then, a Sick leave as «Ausente»",
                 "tags": [
                     "api"
                 ],
@@ -4061,7 +4260,8 @@
                                                     "type": "object",
                                                     "required": [
                                                         "requests",
-                                                        "delegation"
+                                                        "delegation",
+                                                        "away"
                                                     ],
                                                     "properties": {
                                                         "requests": {
@@ -4077,6 +4277,25 @@
                                                                     "$ref": "#/components/schemas/Delegation"
                                                                 }
                                                             ]
+                                                        },
+                                                        "away": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "request",
+                                                                    "absence"
+                                                                ],
+                                                                "properties": {
+                                                                    "request": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    },
+                                                                    "absence": {
+                                                                        "$ref": "#/components/schemas/RequestLine"
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }

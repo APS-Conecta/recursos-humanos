@@ -124,35 +124,4 @@ export default {
 	max-width: 340px;
 	margin-block: calc(var(--default-grid-baseline) * 2);
 }
-
-.rh-table-wrap {
-	overflow-x: auto;
-}
-
-.rh-table {
-	width: 100%;
-	border-collapse: collapse;
-}
-
-.rh-table th,
-.rh-table td {
-	padding: calc(var(--default-grid-baseline) * 2);
-	border-bottom: 1px solid var(--color-border);
-	text-align: start;
-	vertical-align: top;
-}
-
-.rh-table tbody tr {
-	cursor: pointer;
-}
-
-.rh-table tbody tr:hover,
-.rh-table tbody tr:focus-visible,
-.rh-table tbody tr.rh-selected {
-	background-color: var(--color-background-hover);
-}
-
-.rh-number {
-	white-space: nowrap;
-}
 </style>

@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\People;
 use APS\Common\Text;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
+use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonLogEntry;
 use OCA\RecursosHumanos\Db\PersonLogMapper;
@@ -46,10 +47,16 @@ use OCP\IUserManager;
  * - **The record keeps its own trail**: who completed it, who changed its Regime, when and why,
  *   and who assigned its Jefatura; a new Jefatura decides the pending Requests at once (Deciders).
  * - **A Jefatura's record lists their Stand-ins** with the date ranges HR named (Deciders).
- * - **Only HR writes**; everyone reads their own record and HR everyone's (Access).
+ * - **«Mi equipo»** (#14): a Jefatura, or a Stand-in while their range runs, reads their team's
+ *   records, each with this year's Balances and Available days, the Requests waiting for a
+ *   decision and the next absences (Deciders, Requests).
+ * - **Only HR writes**; everyone reads their own record, a Jefatura or an active Stand-in their
+ *   team's, and HR everyone's (Access).
  *
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosDays from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosTeamMember from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTrailStep from ResponseDefinitions
  */
 class People {
@@ -130,8 +137,26 @@ class People {
 		foreach ($accounts as $uid => $user) {
 			$items[] = $this->item((string)$uid, $user, $records[$uid] ?? null, $lines[$uid] ?? [], $today);
 		}
-		usort($items, static fn (array $a, array $b): int => strcmp(Text::fold($a['name']), Text::fold($b['name'])) ?: strcmp($a['uid'], $b['uid']));
-		return $items;
+		return self::byName($items);
+	}
+
+	/**
+	 * «Mi equipo»: the viewer's team (Deciders), sorted by name, each with this year's Balances
+	 * and Available days, the Requests waiting for a decision and the next absences.
+	 *
+	 * @return list<RecursosHumanosTeamMember>
+	 */
+	public function team(string $viewer): array {
+		$today = $this->today();
+		$members = [];
+		foreach ($this->deciders->team($viewer) as $person) {
+			$uid = $person->getUid();
+			$lines = $this->regimes->of($uid);
+			$members[] = $this->item($uid, $this->users->get($uid), $person, $lines, $today)
+				+ ['days' => $this->days($person, $lines, $this->ledger->of($uid), $today)]
+				+ $this->requests->ofTeamMember($viewer, $uid);
+		}
+		return self::byName($members);
 	}
 
 	/**
@@ -320,7 +345,7 @@ class People {
 		} catch (Refused) {
 			$person = null;
 		}
-		if ($person === null || ($person->getUid() !== $viewer && !$this->access->readsEveryone($viewer))) {
+		if ($person === null || ($person->getUid() !== $viewer && !$this->access->readsEveryone($viewer) && !$this->deciders->inTeam($viewer, $person))) {
 			throw new DoesNotExistException(self::NO_PERSON);
 		}
 		return $person;
@@ -338,11 +363,32 @@ class People {
 			'shift' => (bool)$person->getShift(),
 			'regimes' => array_map(static fn (RegimeLine $line): array => ['regime' => $line->getRegime(), 'from' => $line->getStartsOn()], $lines),
 			'trail' => array_map(fn (PersonLogEntry $entry): array => $this->trailStep($entry), $this->log->of($uid)),
-			'days' => $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($uid, Day::year($today)), $today),
+			'days' => $this->days($person, $lines, $movements, $today),
 			'decider' => $this->deciders->view($this->deciders->of($person)),
 			'standIns' => $this->deciders->standInsOf($uid),
 			'movements' => array_map($this->ledger->view(...), $movements),
 		];
+	}
+
+	/**
+	 * This year's Balances and Available days, as «Mis días» shows them.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 * @param list<Movement> $movements
+	 * @return RecursosHumanosDays
+	 */
+	private function days(Person $person, array $lines, array $movements, string $today): array {
+		return $this->grants->summary($person, $lines, $movements, $this->requests->inFlight($person->getUid(), Day::year($today)), $today);
+	}
+
+	/**
+	 * @template T of array{uid: string, name: string}
+	 * @param list<T> $items
+	 * @return list<T> sorted by name, then uid
+	 */
+	private static function byName(array $items): array {
+		usort($items, static fn (array $a, array $b): int => strcmp(Text::fold($a['name']), Text::fold($b['name'])) ?: strcmp($a['uid'], $b['uid']));
+		return $items;
 	}
 
 	/**

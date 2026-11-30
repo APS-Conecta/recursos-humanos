@@ -44,7 +44,9 @@ use OCP\IRequest;
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequest from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosRequestLine from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRuleVersion from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosTeamMember from ResponseDefinitions
  */
 #[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
 class ApiController extends OCSController {
@@ -101,8 +103,26 @@ class ApiController extends OCSController {
 	}
 
 	/**
+	 * «Mi equipo»: the people whose Jefatura is the caller, or a Jefatura the caller stands in for
+	 * today, the caller left out, sorted by name, each with this year's Balances and Available
+	 * days, their Requests waiting for a decision, oldest first, and their next absences, soonest
+	 * first; a Sick leave reads «Ausente»
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{people: list<RecursosHumanosTeamMember>}, array{}>
+	 *
+	 * 200: The caller's team, empty when they lead nobody
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/team')]
+	public function team(): DataResponse {
+		return new DataResponse(['people' => $this->people->team((string)$this->userId)]);
+	}
+
+	/**
 	 * One person's record, by RUT, with their Regime lines and the record's trail: the caller's
-	 * own, or anyone's for an HR officer
+	 * own, their team's for a Jefatura or an active Stand-in («Mi equipo»), or anyone's for an HR
+	 * officer
 	 *
 	 * @param string $rut The person's RUT with its verifier digit, with or without dots
 	 * @return DataResponse<Http::STATUS_OK, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{message: string}, array{}>
@@ -385,10 +405,12 @@ class ApiController extends OCSController {
 
 	/**
 	 * «Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked
-	 * Cancellations the caller decides, oldest first, each with Available before it, and the
-	 * Delegation in force
+	 * Cancellations the caller decides, oldest first, each with Available before it, the
+	 * Delegation in force, and each card's teammates away on overlapping dates, soonest first: the
+	 * people who share its person's Jefatura with an approved or Registered Request or an informed
+	 * or acknowledged Absence notice then, a Sick leave as «Ausente»
 	 *
-	 * @return DataResponse<Http::STATUS_OK, array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{requests: list<RecursosHumanosRequest>, delegation: ?RecursosHumanosDelegation, away: list<array{request: int, absence: RecursosHumanosRequestLine}>}, array{}>
 	 *
 	 * 200: The caller's queue, empty when they decide nobody's Requests
 	 */

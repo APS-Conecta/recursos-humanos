@@ -29,4 +29,9 @@ enum RequestState: string {
 	public function inFlight(): bool {
 		return $this === self::Pending || $this === self::Approved;
 	}
+
+	/** Whether the person is away on its days: approved, Registered, or an informed or acknowledged Absence notice. */
+	public function away(): bool {
+		return $this === self::Approved || $this === self::Registered || $this === self::Informed || $this === self::Acknowledged;
+	}
 }

@@ -220,6 +220,25 @@ namespace OCA\RecursosHumanos;
  *     ruleVersions: list<RecursosHumanosRuleVersion>,
  *     trail: list<RecursosHumanosRequestStep>,
  * }
+ *
+ * @psalm-type RecursosHumanosRequestLine = array{
+ *     id: int,
+ *     person: RecursosHumanosAccount,
+ *     leaveType: string,
+ *     leaveTypeTitle: string,
+ *     from: string,
+ *     to: string,
+ *     unit: 'habiles'|'corridos',
+ *     measure: 'days'|'hours',
+ *     days: float,
+ *     state: 'pending'|'approved'|'rejected'|'registered'|'withdrawn'|'cancelled'|'informed'|'acknowledged',
+ * }
+ *
+ * @psalm-type RecursosHumanosTeamMember = RecursosHumanosPersonItem&array{
+ *     days: RecursosHumanosDays,
+ *     pending: list<RecursosHumanosRequestLine>,
+ *     absences: list<RecursosHumanosRequestLine>,
+ * }
  */
 class ResponseDefinitions {
 }

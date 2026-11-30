@@ -64,6 +64,11 @@
 						<dt>{{ request.state === 'informed' ? 'Informada' : 'Pedida' }}</dt>
 						<dd>{{ stamp(request.trail[0].at) }}</dd>
 					</dl>
+					<NcNoteCard v-if="awayDuring(request).length > 0" type="info" heading="Del equipo, ausentes en esas fechas">
+						<div v-for="absence in awayDuring(request)" :key="absence.id">
+							{{ absence.person.name }} · {{ absence.leaveTypeTitle }}, {{ rangeText(absence) }}
+						</div>
+					</NcNoteCard>
 					<div v-if="rejecting === request.id && request.cancellation === 'asked'" class="rh-form">
 						<NcTextArea v-model="reason"
 							label="Motivo (obligatorio)"
@@ -148,7 +153,9 @@ import { CANCELLATIONS, LATE, STATES, afterwards, capacityText, delegationText, 
  * with the person's Available before and after it. Approving is one click; rejecting needs a
  * written reason the person reads. The asked Cancellations wait here too (recursos-humanos#8):
  * confirming is one click; not confirming needs a written reason. So do the Absence notices of
- * people on honorarios (recursos-humanos#12), which the viewer acknowledges in one click.
+ * people on honorarios (recursos-humanos#12), which the viewer acknowledges in one click. Each
+ * card lists the teammates away on overlapping dates (recursos-humanos#14), a Sick leave as
+ * «Ausente».
  */
 export default {
 	name: 'DecisionsPage',
@@ -159,6 +166,8 @@ export default {
 		state: 'loading',
 		requests: [],
 		delegation: null,
+		/** The teammates away on each card's dates: {request, absence}, as the API answers them. */
+		away: [],
 		/** The Request whose rejection or Cancellation not confirmed is being written, and its reason. */
 		rejecting: null,
 		reason: '',
@@ -189,10 +198,15 @@ export default {
 				const queue = await ocsGet('decisions')
 				this.requests = queue.requests
 				this.delegation = queue.delegation
+				this.away = queue.away
 				this.state = 'ready'
 			} catch {
 				this.state = 'failed'
 			}
+		},
+		/** The teammates away on the Request's dates, soonest first. */
+		awayDuring(request) {
+			return this.away.filter((line) => line.request === request.id).map((line) => line.absence)
 		},
 		startRejecting(request) {
 			this.rejecting = request.id
