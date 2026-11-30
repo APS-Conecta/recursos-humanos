@@ -94,7 +94,7 @@ const PAGES = [
 ]
 
 /** The pages a link may open by its #fragment, as the notifications do (Notifier). */
-const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations' }
+const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations', personal: 'staff' }
 
 export default {
 	name: 'App',

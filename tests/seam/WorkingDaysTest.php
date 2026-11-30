@@ -29,9 +29,9 @@ class WorkingDaysTest extends SeamTestCase {
 			'days' => 6,
 			'counted' => ['2026-05-18', '2026-05-19', '2026-05-20', '2026-05-22', '2026-05-25', '2026-05-26'],
 			'skipped' => [
-				['date' => '2026-05-21', 'reason' => 'holiday', 'name' => 'Día de las Glorias Navales'],
-				['date' => '2026-05-23', 'reason' => 'weekend', 'name' => null],
-				['date' => '2026-05-24', 'reason' => 'weekend', 'name' => null],
+				['date' => '2026-05-21', 'reason' => 'holiday', 'name' => 'Día de las Glorias Navales', 'scope' => 'national', 'source' => 'shipped'],
+				['date' => '2026-05-23', 'reason' => 'weekend', 'name' => null, 'scope' => null, 'source' => null],
+				['date' => '2026-05-24', 'reason' => 'weekend', 'name' => null, 'scope' => null, 'source' => null],
 			],
 			'years' => [['year' => 2026, 'days' => 6]],
 			'to' => '2026-05-26',
@@ -46,9 +46,9 @@ class WorkingDaysTest extends SeamTestCase {
 		$skipped = self::preview('2026-09-17', '2026-09-21', 'habiles')['data']['skipped'];
 
 		self::assertSame([
-			['date' => '2026-09-18', 'reason' => 'holiday', 'name' => 'Independencia Nacional'],
-			['date' => '2026-09-19', 'reason' => 'weekend', 'name' => 'Día de las Glorias del Ejército'],
-			['date' => '2026-09-20', 'reason' => 'weekend', 'name' => null],
+			['date' => '2026-09-18', 'reason' => 'holiday', 'name' => 'Independencia Nacional', 'scope' => 'national', 'source' => 'shipped'],
+			['date' => '2026-09-19', 'reason' => 'weekend', 'name' => 'Día de las Glorias del Ejército', 'scope' => 'national', 'source' => 'shipped'],
+			['date' => '2026-09-20', 'reason' => 'weekend', 'name' => null, 'scope' => null, 'source' => null],
 		], $skipped);
 	}
 
@@ -66,20 +66,21 @@ class WorkingDaysTest extends SeamTestCase {
 
 		self::assertSame(9, $habiles['days']);
 		self::assertSame([['year' => 2026, 'days' => 4], ['year' => 2027, 'days' => 5]], $habiles['years'], 'Año Nuevo and the first weekend are skipped');
-		self::assertSame(['date' => '2027-01-01', 'reason' => 'holiday', 'name' => 'Año Nuevo'], $habiles['skipped'][0]);
+		self::assertSame(['date' => '2027-01-01', 'reason' => 'holiday', 'name' => 'Año Nuevo', 'scope' => 'national', 'source' => 'shipped'], $habiles['skipped'][0]);
 		self::assertSame([['year' => 2026, 'days' => 4], ['year' => 2027, 'days' => 8]], $corridos['years']);
 	}
 
 	public function testTheNationalListShipsForEachYear(): void {
 		$holidays2026 = self::ocs(self::$staff, 'GET', self::HOLIDAYS . '?year=2026');
-		$holidays2027 = self::ocs(self::$staff, 'GET', self::HOLIDAYS . '?year=2027')['data']['holidays'];
+		$shipped2026 = self::shipped($holidays2026['data']['holidays']);
+		$shipped2027 = self::shipped(self::ocs(self::$staff, 'GET', self::HOLIDAYS . '?year=2027')['data']['holidays']);
 
 		self::assertSame(200, $holidays2026['status']);
-		self::assertCount(16, $holidays2026['data']['holidays']);
-		self::assertSame(['date' => '2026-01-01', 'name' => 'Año Nuevo'], $holidays2026['data']['holidays'][0]);
-		self::assertContains(['date' => '2026-09-18', 'name' => 'Independencia Nacional'], $holidays2026['data']['holidays']);
-		self::assertCount(17, $holidays2027);
-		self::assertContains(['date' => '2027-09-17', 'name' => 'Feriado adicional de Fiestas Patrias'], $holidays2027);
+		self::assertCount(16, $shipped2026);
+		self::assertSame(['date' => '2026-01-01', 'name' => 'Año Nuevo', 'scope' => 'national', 'source' => 'shipped', 'id' => null], $shipped2026[0]);
+		self::assertContains(['date' => '2026-09-18', 'name' => 'Independencia Nacional', 'scope' => 'national', 'source' => 'shipped', 'id' => null], $shipped2026);
+		self::assertCount(17, $shipped2027);
+		self::assertContains(['date' => '2027-09-17', 'name' => 'Feriado adicional de Fiestas Patrias', 'scope' => 'national', 'source' => 'shipped', 'id' => null], $shipped2027);
 	}
 
 	public function testAYearWithoutAListRefusesDiasHabilesOnly(): void {
@@ -112,6 +113,14 @@ class WorkingDaysTest extends SeamTestCase {
 		self::assertSame(200, self::preview('2026-03-02', '2026-03-06', 'habiles')['status'], 'a person with no record yet may count');
 		self::assertSame(401, self::ocs(null, 'GET', self::PREVIEW . '?from=2026-03-02&to=2026-03-06&unit=habiles')['status']);
 		self::assertSame(401, self::ocs(null, 'GET', self::HOLIDAYS . '?year=2026')['status']);
+	}
+
+	/**
+	 * @param list<array<string, mixed>> $holidays
+	 * @return list<array<string, mixed>> those the app ships, leaving out what the holiday refresh and HR added
+	 */
+	private static function shipped(array $holidays): array {
+		return array_values(array_filter($holidays, static fn (array $holiday): bool => $holiday['source'] === 'shipped'));
 	}
 
 	/** @return array{status: int, data: mixed} the staff member's preview of the range */

@@ -88,18 +88,35 @@ abstract class SeamTestCase extends TestCase {
 		return self::occWithEnv([], ...$args);
 	}
 
+	/**
+	 * occ as the web server's user, whatever its exit code.
+	 *
+	 * @return array{int, string} its exit code and its output
+	 */
+	protected static function occExit(string ...$args): array {
+		return self::occRun([], ...$args);
+	}
+
 	/** @param array<string, string> $env extra environment for occ */
 	private static function occWithEnv(array $env, string ...$args): string {
+		[$code, $out] = self::occRun($env, ...$args);
+		if ($code !== 0) {
+			throw new RuntimeException('occ ' . implode(' ', $args) . " exited $code: $out");
+		}
+		return $out;
+	}
+
+	/**
+	 * @param array<string, string> $env extra environment for occ
+	 * @return array{int, string} occ's exit code and its output
+	 */
+	private static function occRun(array $env, string ...$args): array {
 		$process = proc_open(['php', self::OCC, '--no-interaction', ...$args], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env + getenv());
 		if ($process === false) {
 			throw new RuntimeException('occ did not start');
 		}
 		$out = (string)stream_get_contents($pipes[1]) . (string)stream_get_contents($pipes[2]);
-		$code = proc_close($process);
-		if ($code !== 0) {
-			throw new RuntimeException('occ ' . implode(' ', $args) . " exited $code: $out");
-		}
-		return $out;
+		return [proc_close($process), $out];
 	}
 
 	/**
@@ -227,7 +244,12 @@ abstract class SeamTestCase extends TestCase {
 
 	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
 	protected static function march(int $week, int $offset, ?int $year = null): string {
-		return (new DateTimeImmutable(sprintf('first monday of march %d', $year ?? self::thisYear()), new DateTimeZone('UTC')))
+		return self::weekdayOf('march', $week, $offset, $year);
+	}
+
+	/** A day of $month this year, or of $year: $week counted from its first Monday, $offset days after that week's Monday. */
+	protected static function weekdayOf(string $month, int $week, int $offset, ?int $year = null): string {
+		return (new DateTimeImmutable(sprintf('first monday of %s %d', $month, $year ?? self::thisYear()), new DateTimeZone('UTC')))
 			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
 	}
 

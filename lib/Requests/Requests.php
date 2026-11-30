@@ -105,6 +105,9 @@ use OCP\IUserManager;
  *   people who share its person's Jefatura and are away on overlapping dates.
  * - **Totals** (#15, stories 70, 75): HR and the Overview groups read the days of each Leave type
  *   in the current month or year, by each Request's dates.
+ * - **The holiday Recount** (#17, stories 18, 64): a change to the Public holiday list counts
+ *   again, at once, each Request that covers the day; its days follow, and a Registered one
+ *   gets the difference back, or taken again, by a holiday return Movement.
  *
  * @psalm-import-type RecursosHumanosAvailable from ResponseDefinitions
  * @psalm-import-type RecursosHumanosCount from ResponseDefinitions
@@ -185,6 +188,8 @@ class Requests {
 	private const CANCELLED = 'Esta anulación ya está registrada.';
 	private const CANCELLATION_CONFIRMED = 'Esta solicitud tiene una anulación confirmada: registra la anulación.';
 	private const CANCELLATION = 'Anulación del folio %d: %s, %s.';
+	private const HOLIDAY_RETURN = 'Devolución por nuevo día feriado: folio %d, %s, %s.';
+	private const HOLIDAY_TAKEN = 'Día feriado quitado: folio %d, %s, %s.';
 	private const NOT_READER = 'Solo Recursos Humanos y los grupos con vista general ven los totales.';
 	private const PERIOD = 'Elige el periodo: el mes o el año en curso.';
 
@@ -824,6 +829,65 @@ class Requests {
 		return $this->inFlightOf($this->requests->of($uid), null)[$year] ?? [];
 	}
 
+	/**
+	 * The holiday Recount (recursos-humanos#1, Recount; stories 18, 64): applies $change to the
+	 * Public holiday list and, in the same transaction, counts again each Request that covers
+	 * $day, unless it ended (rejected, withdrawn, Cancelled), is a Sick leave (ADR 0005), is in
+	 * hours or has days HR adjusted. Its days follow the new count, so they stay the sum of its
+	 * years; a Registered one that keeps a Balance gets each year's difference by a holiday return
+	 * Movement. The person hears of it, and every HR officer too when a Movement was written.
+	 *
+	 * @param callable(): void $change the change to the list on $day
+	 * @param string|null $actor the HR officer who changed the list; null for the holiday refresh
+	 * @param string|null $holiday the new holiday's name; null when $change removed it
+	 * @return int how many Requests' days changed
+	 */
+	public function recount(string $day, callable $change, ?string $actor, ?string $holiday): int {
+		$recounted = $this->atomic(function () use ($day, $change, $actor): array {
+			$covering = [];
+			foreach ($this->requests->during($day, $day) as $found) {
+				// Each row is locked before it is read again and counted, so a registration or an
+				// adjustment waits for the Recount.
+				$request = $this->requests->lock($found->getId());
+				if ($request !== null && $this->recounts($request)) {
+					$covering[] = [$request, $this->count($request)];
+				}
+			}
+			$change();
+			$this->workingDays->forget();
+			$this->counts = [];
+			$recounted = [];
+			foreach ($covering as [$request, $before]) {
+				$after = $this->count($request);
+				if ($after['days'] === $before['days']) {
+					continue;
+				}
+				$request->setDays($request->getDays() + $after['days'] - $before['days']);
+				$this->requests->update($request);
+				$returned = false;
+				if ($request->getState() === RequestState::Registered->value && $this->typeOf($request)->keepsBalance()) {
+					$now = array_column($after['years'], 'days', 'year');
+					foreach (array_column($before['years'], 'days', 'year') as $year => $days) {
+						$back = $days - ($now[$year] ?? 0.0);
+						if ($back !== 0.0) {
+							$this->writeMovement($request, $actor, MovementKind::HolidayReturn, max($request->getStartsOn(), "$year-01-01"), $back,
+								$back > 0 ? self::HOLIDAY_RETURN : self::HOLIDAY_TAKEN);
+							$returned = true;
+						}
+					}
+				}
+				$recounted[] = [$request, $returned];
+			}
+			return $recounted;
+		}, $this->db);
+
+		$officers = $this->access->hrOfficers();
+		foreach ($recounted as [$request, $returned]) {
+			$this->notices->recounted($request, $this->accounts->name($request->getUid()), $day, $holiday, $this->unitOf($request), $returned, $returned ? $officers : []);
+		}
+		return count($recounted);
+	}
+
 	/** @return RecursosHumanosRequest */
 	private function decide(string $viewer, int $id, StepKind $kind, ?string $reason): array {
 		[$request, $decider] = $this->atomic(function () use ($viewer, $id, $kind, &$reason): array {
@@ -963,7 +1027,7 @@ class Requests {
 	 * Writes a Movement of the Request's on $first, the first day of its range in one year, by the
 	 * Rule version in force that day, labelled by its folio and that year's part of the range.
 	 */
-	private function writeMovement(Request $request, string $viewer, MovementKind $kind, string $first, float $quantity, string $label): void {
+	private function writeMovement(Request $request, ?string $viewer, MovementKind $kind, string $first, float $quantity, string $label): void {
 		$type = $this->typeOf($request);
 		$last = min($request->getEndsOn(), Day::year($first) . '-12-31');
 		$movement = $this->ledger->movement($request->getUid(), $type, $kind, $first, $quantity, $this->rules->at($type->rule(), $first),
@@ -1222,6 +1286,14 @@ class Requests {
 	/** @return list<LeaveType> the Leave types «Nueva solicitud» offers, in its order: the Rule book's, then the Absence notice */
 	private function offered(): array {
 		return [...$this->rules->leaveTypes(), Absence::Notice];
+	}
+
+	/** Whether a change to the Public holiday list counts the Request again: not ended, nor a Sick leave, nor in hours, nor with days HR adjusted. */
+	private function recounts(Request $request): bool {
+		return !in_array(RequestState::from($request->getState()), [RequestState::Rejected, RequestState::Withdrawn, RequestState::Cancelled], true)
+			&& $request->getLeaveType() !== Absence::SickLeave->value
+			&& $request->getAdjustedDays() === null
+			&& $this->typeOf($request)->measure() !== Measure::Hours;
 	}
 
 	/** The Request's days from $from to $to, both counted; days HR adjusted lie on its first day. */
