@@ -304,6 +304,11 @@ abstract class SeamTestCase extends TestCase {
 		return (int)substr(self::today(), 0, 4);
 	}
 
+	/** Fifteen years before the four years of service the loaded people have. */
+	protected static function fifteenYearsEarlier(): string {
+		return (self::thisYear() - 19) . '-03-04';
+	}
+
 	/** The establishment's today, as the app reads it: a registered absence that covers it makes a decider absent. */
 	protected static function today(): string {
 		return (new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y-m-d');

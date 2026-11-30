@@ -237,11 +237,6 @@ class RecountTest extends SeamTestCase {
 		return [$staff, self::entry(self::$officer, $staff)['rut']];
 	}
 
-	/** Fifteen years before the four years of service the loaded people have. */
-	private static function fifteenYearsEarlier(): string {
-		return (self::$year - 19) . '-03-04';
-	}
-
 	/**
 	 * @param list<array<string, mixed>> $movements
 	 * @return list<array{int, string, int|float}> each correction's period, date and quantity, oldest period first

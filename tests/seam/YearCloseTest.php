@@ -222,7 +222,7 @@ class YearCloseTest extends SeamTestCase {
 	}
 
 	public function testARecountDifferenceInAClosedYearIsOneMovementInTheNextYear(): void {
-		$start = (self::$year - 19) . '-03-04';
+		$start = self::fifteenYearsEarlier();
 		$reason = 'Certificado de relación de servicios.';
 
 		$preview = self::ocs(self::$officer, 'GET', self::API . '/people/' . self::$recountedRut . "/start-date/recount?startDate=$start");
