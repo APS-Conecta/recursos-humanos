@@ -44,7 +44,7 @@
 					</NcCheckboxRadioSwitch>
 					<NcSelect v-model="draft.jefatura"
 						input-label="Jefatura directa"
-						placeholder="Sin jefatura directa (decide el Director/a)"
+						:placeholder="noJefatura"
 						:options="jefaturas"
 						:reduce="(option) => option.uid"
 						label="name" />
@@ -91,6 +91,63 @@
 						</NcButton>
 						<NcButton variant="primary" type="submit" :disabled="saving">
 							Guardar
+						</NcButton>
+					</div>
+				</form>
+
+				<form v-else-if="form === 'jefatura'" class="rh-form" @submit.prevent="assignJefatura">
+					<NcSelect v-model="draft.jefatura"
+						input-label="Jefatura directa"
+						:placeholder="noJefatura"
+						:options="jefaturas"
+						:reduce="(option) => option.uid"
+						label="name" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						Sus solicitudes por decidir pasan de inmediato a quien decide ahora.
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Guardar
+						</NcButton>
+					</div>
+				</form>
+
+				<form v-else-if="form === 'standIn'" class="rh-form" @submit.prevent="nameStandIn">
+					<NcSelect v-model="draft.standIn"
+						input-label="Subrogante"
+						placeholder="Elige quién la subroga"
+						:options="jefaturas"
+						:reduce="(option) => option.uid"
+						label="name" />
+					<NcDateTimePickerNative id="rh-stand-in-from"
+						:model-value="asDate(draft.from)"
+						type="date"
+						label="Desde"
+						@update:model-value="draft.from = asDay($event)" />
+					<NcDateTimePickerNative id="rh-stand-in-to"
+						:model-value="asDate(draft.to)"
+						:min="asDate(draft.from)"
+						type="date"
+						label="Hasta"
+						@update:model-value="draft.to = asDay($event)" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						En esas fechas, las solicitudes de su equipo llegan a quien la subroga, que decide «como subrogante de» {{ entry.name }}. Le llega una notificación con las fechas.
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Nombrar
 						</NcButton>
 					</div>
 				</form>
@@ -188,11 +245,25 @@
 							<span v-if="person.priorMonths > 0" class="rh-hint">· más {{ person.priorMonths }} {{ person.priorMonths === 1 ? 'mes' : 'meses' }} de servicio público anterior</span>
 						</dd>
 						<dt>Jefatura directa</dt>
-						<dd>{{ person.jefatura ? person.jefatura.name : 'Sin jefatura: decide el Director/a' }}</dd>
+						<dd>{{ entry.director ? 'Decisión externa' : person.jefatura ? person.jefatura.name : 'Sin jefatura: decide el Director/a' }}</dd>
+						<template v-if="person.standIns.length > 0">
+							<dt>Subrogantes</dt>
+							<dd>
+								<div v-for="named in person.standIns" :key="named.id">
+									{{ named.standIn.name }} <span class="rh-hint">{{ rangeText(named) }}</span>
+								</div>
+							</dd>
+						</template>
 					</dl>
 					<div class="rh-buttons">
 						<NcButton variant="secondary" @click="open('regime')">
 							Cambiar régimen
+						</NcButton>
+						<NcButton v-if="!entry.director" variant="secondary" @click="open('jefatura')">
+							Asignar jefatura
+						</NcButton>
+						<NcButton v-if="!entry.director" variant="secondary" @click="open('standIn')">
+							Nombrar subrogante
 						</NcButton>
 						<NcButton variant="secondary" @click="open('sickLeave')">
 							Registrar licencia médica
@@ -272,13 +343,21 @@ import { MOVEMENT_KINDS, author, typeRank } from './ledger.js'
 import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
-const TITLES = { complete: 'Completar ficha', administrativeDays: 'Completar ficha', regime: 'Cambiar régimen', sickLeave: 'Registrar licencia médica' }
+const TITLES = {
+	complete: 'Completar ficha',
+	administrativeDays: 'Completar ficha',
+	regime: 'Cambiar régimen',
+	jefatura: 'Asignar jefatura',
+	standIn: 'Nombrar subrogante',
+	sickLeave: 'Registrar licencia médica',
+}
 
 /**
  * A person's sidebar in «Personal» (recursos-humanos#3, #5): «Resumen», their record with its
- * Regime lines and trail and HR's «Completar ficha», «Cambiar régimen» and «Registrar licencia
- * médica» (#12), by its dates alone; «Movimientos», their Ledger with each Balance as the sum of
- * its Movements.
+ * Regime lines, Stand-ins and trail and HR's «Completar ficha», «Cambiar régimen», «Asignar
+ * jefatura» and «Nombrar subrogante» (#13), and «Registrar licencia médica» (#12), by its dates
+ * alone; «Movimientos», their Ledger with each Balance as the sum of its Movements. A member of
+ * the Director's cargo group has no Jefatura: «Decisión externa».
  */
 export default {
 	name: 'PersonSidebar',
@@ -342,6 +421,10 @@ export default {
 			}
 			return Object.values(totals).sort((a, b) => b.period - a.period || typeRank(a.leaveType) - typeRank(b.leaveType))
 		},
+		/** The Jefatura picker's placeholder: the Director's Requests are decided outside the app. */
+		noJefatura() {
+			return this.entry.director ? 'Decisión externa' : 'Sin jefatura directa (decide el Director/a)'
+		},
 		jefaturas() {
 			return this.people.filter((person) => person.uid !== this.entry.uid).map(({ uid, name }) => ({ uid, name }))
 		},
@@ -366,6 +449,8 @@ export default {
 				complete: () => ({ givenNames: '', surnames: '', rut: '', startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
+				jefatura: () => ({ jefatura: this.person.jefatura?.uid ?? null }),
+				standIn: () => ({ standIn: null, from: '', to: '' }),
 				sickLeave: () => ({ from: '', to: '' }),
 			}[form]()
 		},
@@ -377,6 +462,9 @@ export default {
 			this.form = null
 		},
 		stepText(step) {
+			if (step.kind === 'jefatura') {
+				return `Asignó la jefatura: ${step.jefatura?.name ?? 'sin jefatura directa'}`
+			}
 			const regime = `${REGIMES[step.regime]} desde el ${longDay(step.from)}`
 			return step.kind === 'completed' ? `Completó la ficha: ${regime}` : `Cambió el régimen: ${regime}`
 		},
@@ -405,6 +493,12 @@ export default {
 				from: this.draft.regimeFrom,
 				reason: this.draft.reason,
 			}))
+		},
+		async assignJefatura() {
+			await this.save(() => ocsPost(`people/${this.person.rut}/jefatura`, { jefatura: this.draft.jefatura ?? '' }))
+		},
+		async nameStandIn() {
+			await this.save(() => ocsPost(`people/${this.person.rut}/stand-ins`, { standIn: this.draft.standIn ?? '', from: this.draft.from, to: this.draft.to }))
 		},
 		async recordSickLeave() {
 			this.saving = true

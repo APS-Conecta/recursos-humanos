@@ -43,9 +43,14 @@ export const FILTERS = [
 /** How a decision reads, by its capacity: «Aprobó por delegación del Director/a». */
 export const CAPACITIES = {
 	delegation: 'por delegación del Director/a',
+	standIn: 'como subrogante',
 	director: 'como Director/a',
+	subdirector: 'como Director/a (S)',
 	external: 'fuera de la app',
 }
+
+/** In what capacity a decider decides, naming the Jefatura a Stand-in decides for: «como subrogante de Ana Rojas». */
+export const capacityText = (capacity, standsInFor) => (capacity === 'standIn' && standsInFor ? `como subrogante de ${standsInFor.name}` : CAPACITIES[capacity])
 
 const STEPS = {
 	asked: 'Pidió',
@@ -63,7 +68,7 @@ const STEPS = {
 }
 
 /** A trail step's headline: «Aprobó por delegación del Director/a». */
-export const stepText = (step) => [STEPS[step.kind], CAPACITIES[step.capacity]].filter(Boolean).join(' ')
+export const stepText = (step) => [STEPS[step.kind], capacityText(step.capacity, step.standsInFor)].filter(Boolean).join(' ')
 
 /** The Delegation as approvals cite it: Resolución exenta N° 1234 del 5 ene 2026. */
 export const delegationText = (delegation) => `Resolución exenta N° ${delegation.number} del ${longDay(delegation.date)}`
@@ -116,9 +121,17 @@ export function deciderText(decider) {
 	if (decider.accounts.length === 0) {
 		return 'Nadie puede decidir tus solicitudes: no tienes jefatura directa y el establecimiento no tiene Director/a en la app. Avísale a Recursos Humanos.'
 	}
-	return decider.capacity === 'delegation'
-		? `Tu jefatura directa, ${names}, decide tus solicitudes por delegación del Director/a. Después, Recursos Humanos las registra: recién ahí cambia el saldo.`
-		: `Decide tus solicitudes el Director/a, ${names}. Después, Recursos Humanos las registra: recién ahí cambia el saldo.`
+	const then = 'Después, Recursos Humanos las registra: recién ahí cambia el saldo.'
+	switch (decider.capacity) {
+	case 'delegation':
+		return `Tu jefatura directa, ${names}, decide tus solicitudes por delegación del Director/a. ${then}`
+	case 'standIn':
+		return `Mientras subroga a tu jefatura, ${decider.standsInFor?.name ?? ''}, decide tus solicitudes ${names}. ${then}`
+	case 'subdirector':
+		return `El Director/a está ausente: decide tus solicitudes el Subdirector/a, ${names}, como Director/a (S). ${then}`
+	default:
+		return `Decide tus solicitudes el Director/a, ${names}. ${then}`
+	}
 }
 
 /**

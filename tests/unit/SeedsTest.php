@@ -84,6 +84,8 @@ class SeedsTest extends TestCase {
 			'sickLeaveDays' => static fn (array $value): bool => in_array($value['unit'] ?? null, self::UNITS, true),
 			// The app reads only the establishment's reading, in which a Sick leave gives no day back.
 			'sickLeaveAnnualLeave' => static fn (array $value): bool => ($value['suspendsAnnualLeave'] ?? null) === false,
+			// The app reads only the establishment's chain: an absent Jefatura passes to the Director, an absent Director to the Subdirector.
+			'standInChain' => static fn (array $value): bool => $value === ['absentJefatura' => 'director', 'absentDirector' => 'subdirector'],
 		];
 		$versions = json_decode((string)file_get_contents(self::SEEDS . '/rule-versions.json'), true, flags: JSON_THROW_ON_ERROR);
 		self::assertIsList($versions, 'rule-versions.json is a list of Rule versions');

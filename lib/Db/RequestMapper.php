@@ -56,6 +56,21 @@ class RequestMapper extends QBMapper {
 		return $this->findEntities($query);
 	}
 
+	/** Whether a Registered Request of the person covers $day: a registered absence. */
+	public function registeredOn(string $uid, string $day): bool {
+		$query = $this->db->getQueryBuilder();
+		$query->select('id')->from($this->getTableName())
+			->where($query->expr()->eq('uid', $query->createNamedParameter($uid)))
+			->andWhere($query->expr()->eq('state', $query->createNamedParameter('registered')))
+			->andWhere($query->expr()->lte('starts_on', $query->createNamedParameter($day)))
+			->andWhere($query->expr()->gte('ends_on', $query->createNamedParameter($day)))
+			->setMaxResults(1);
+		$result = $query->executeQuery();
+		$found = $result->fetchOne() !== false;
+		$result->closeCursor();
+		return $found;
+	}
+
 	/**
 	 * @param list<string> $states
 	 * @param string|null $cancellation only those whose Cancellation is there; null for any

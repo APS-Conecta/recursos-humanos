@@ -35,9 +35,6 @@ class WorkingDays {
 	private const WEEKEND = 'weekend';
 	private const HOLIDAY = 'holiday';
 
-	private const FROM = 'Elige la fecha de inicio.';
-	private const TO = 'Elige la fecha de término.';
-	private const BACKWARDS = 'La fecha de término es anterior a la de inicio.';
 	private const UNIT = 'Elige cómo se cuentan los días: hábiles o corridos.';
 	private const NO_LIST = 'Todavía no está la lista de días feriados de %d.';
 
@@ -62,12 +59,8 @@ class WorkingDays {
 	 * @throws Refused
 	 */
 	public function count(string $from, string $to, string $unit): array {
-		$first = Day::of($from, self::FROM);
-		$last = Day::of($to, self::TO);
+		[$first, $last] = Day::range($from, $to);
 		$unit = Unit::tryFrom($unit) ?? throw new Refused(self::UNIT);
-		if ($last < $first) {
-			throw new Refused(self::BACKWARDS);
-		}
 		$years = [];
 		for ($year = (int)$first->format('Y'); $year <= (int)$last->format('Y'); $year++) {
 			if ($unit === Unit::Habiles && $this->listOf($year) === null) {
@@ -102,7 +95,7 @@ class WorkingDays {
 	 * @throws Refused a malformed day or unit, or, in días hábiles, a year with no Public holiday list
 	 */
 	public function end(string $from, int $days, string $unit): string {
-		$day = Day::of($from, self::FROM);
+		$day = Day::of($from, Day::FROM);
 		$unit = Unit::tryFrom($unit) ?? throw new Refused(self::UNIT);
 		for ($left = $days; ; $day = $day->modify('+1 day')) {
 			if ($unit === Unit::Habiles && $this->listOf((int)$day->format('Y')) === null) {

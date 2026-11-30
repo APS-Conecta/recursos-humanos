@@ -41,6 +41,10 @@
 					<dt>Folio</dt>
 					<dd>{{ request.folio }}</dd>
 				</template>
+				<template v-if="request.outsideDocument">
+					<dt>Decisión externa</dt>
+					<dd>Documento N° {{ request.outsideDocument.number }} del {{ longDay(request.outsideDocument.date) }}</dd>
+				</template>
 				<dt>Se cuentan</dt>
 				<dd>{{ runs(request.counted) || 'ninguno' }}</dd>
 				<template v-if="request.skipped.length > 0">

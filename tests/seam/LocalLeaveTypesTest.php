@@ -6,8 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
-use DateTimeImmutable;
-use DateTimeZone;
 
 /**
  * Local leave types (recursos-humanos#11): an HR officer adds the establishment's own permisos,
@@ -77,7 +75,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		$name = self::unique('Permiso por mudanza');
 		$id = self::adds(['name' => $name, 'unit' => 'corridos', 'perYear' => 2])['data']['localLeaveType']['id'];
 		$next = self::$year + 1;
-		$today = (new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y-m-d');
+		$today = self::today();
 
 		$changed = self::ocs(self::$officer, 'POST', self::API . "/local-leave-types/$id/versions", ['perYear' => 4, 'from' => "$next-01-01"]);
 

@@ -39,6 +39,10 @@ class Notifier implements INotifier {
 
 	public function prepare(INotification $notification, string $languageCode): INotification {
 		$about = $notification->getSubjectParameters();
+		if ($notification->getApp() === Application::APP_ID && $notification->getSubject() === Notices::STAND_IN) {
+			return $this->parsed($notification, sprintf('Te nombraron subrogante de %s', $about['jefatura']),
+				sprintf('%s: las solicitudes de su equipo llegan a tu «Por decidir».', ucfirst(Spanish::range((string)$about['from'], (string)$about['to']))), 'por-decidir');
+		}
 		$type = $notification->getApp() === Application::APP_ID ? $this->rules->leaveType((string)($about['leaveType'] ?? '')) : null;
 		if ($type === null) {
 			throw new UnknownNotificationException();
@@ -53,7 +57,7 @@ class Notifier implements INotifier {
 			],
 			Notices::APPROVED => [
 				sprintf('%s aprobó tu solicitud', $about['name']),
-				sprintf('%s, %s. Falta que Recursos Humanos la registre.', $what, Capacity::from((string)$about['capacity'])->phrase()),
+				sprintf('%s, %s. Falta que Recursos Humanos la registre.', $what, Capacity::from((string)$about['capacity'])->phrase($about['standsInFor'] ?? null)),
 				'mis-solicitudes',
 			],
 			Notices::REJECTED => [
@@ -65,6 +69,11 @@ class Notifier implements INotifier {
 				sprintf('%s registró tu solicitud', $about['name']),
 				sprintf('%s, folio %s. Ya se descontó de tu saldo.', $what, $about['folio']),
 				'mis-solicitudes',
+			],
+			Notices::EXTERNAL => [
+				sprintf('%s pide %s', $about['name'], mb_strtolower($type->title())),
+				sprintf('%s · %s. Su decisión es externa: regístrala con el documento en «Por registrar».', ucfirst($range), Spanish::quantity((float)$about['days'], $type->measure(), Unit::from((string)$about['unit']))),
+				'por-registrar',
 			],
 			Notices::WITHDRAWN => [
 				sprintf('%s desistió de su solicitud', $about['name']),
@@ -93,6 +102,11 @@ class Notifier implements INotifier {
 			],
 			default => throw new UnknownNotificationException(),
 		};
+		return $this->parsed($notification, $subject, $message, $page);
+	}
+
+	/** The notification as a person reads it, opening $page of the app. */
+	private function parsed(INotification $notification, string $subject, string $message, string $page): INotification {
 		return $notification
 			->setParsedSubject($subject)
 			->setParsedMessage($message)

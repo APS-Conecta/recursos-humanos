@@ -46,7 +46,8 @@
 								<span v-else>—</span>
 							</td>
 							<td>
-								<span v-if="person.jefatura">{{ person.jefatura.name }}</span>
+								<span v-if="person.director" class="rh-hint">Decisión externa</span>
+								<span v-else-if="person.jefatura">{{ person.jefatura.name }}</span>
 								<span v-else-if="person.complete" class="rh-hint">Sin jefatura: decide el Director/a</span>
 								<span v-else>—</span>
 							</td>

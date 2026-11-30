@@ -27,6 +27,7 @@ namespace OCA\RecursosHumanos;
  *     surnames: ?string,
  *     regime: 'estatutoAps'|'honorarios'|null,
  *     jefatura: ?RecursosHumanosAccount,
+ *     director: bool,
  * }
  *
  * @psalm-type RecursosHumanosRegimeLine = array{
@@ -35,12 +36,13 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosTrailStep = array{
- *     kind: 'completed'|'regime',
+ *     kind: 'completed'|'regime'|'jefatura',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     regime: 'estatutoAps'|'honorarios'|null,
  *     from: ?string,
  *     reason: ?string,
+ *     jefatura: ?RecursosHumanosAccount,
  * }
  *
  * @psalm-type RecursosHumanosRuleVersion = array{
@@ -87,8 +89,18 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosDecider = array{
- *     capacity: 'delegation'|'director'|'external',
+ *     capacity: 'delegation'|'standIn'|'director'|'subdirector'|'external',
  *     accounts: list<RecursosHumanosAccount>,
+ *     standsInFor: ?RecursosHumanosAccount,
+ * }
+ *
+ * @psalm-type RecursosHumanosStandIn = array{
+ *     id: int,
+ *     standIn: RecursosHumanosAccount,
+ *     from: string,
+ *     to: string,
+ *     setBy: RecursosHumanosAccount,
+ *     setAt: int,
  * }
  *
  * @psalm-type RecursosHumanosPerson = RecursosHumanosPersonItem&array{
@@ -100,6 +112,7 @@ namespace OCA\RecursosHumanos;
  *     days: RecursosHumanosDays,
  *     movements: list<RecursosHumanosMovement>,
  *     decider: RecursosHumanosDecider,
+ *     standIns: list<RecursosHumanosStandIn>,
  * }
  *
  * @psalm-type RecursosHumanosHoliday = array{
@@ -173,7 +186,8 @@ namespace OCA\RecursosHumanos;
  *     kind: 'asked'|'approved'|'rejected'|'adjusted'|'registered'|'withdrawn'|'cancellationAsked'|'cancellationConfirmed'|'cancellationNotConfirmed'|'cancellationRegistered'|'informed'|'acknowledged',
  *     actor: RecursosHumanosAccount,
  *     at: int,
- *     capacity: 'delegation'|'director'|null,
+ *     capacity: 'delegation'|'standIn'|'director'|'subdirector'|null,
+ *     standsInFor: ?RecursosHumanosAccount,
  *     delegation: ?RecursosHumanosDelegation,
  *     note: ?string,
  *     days: ?float,
@@ -196,6 +210,7 @@ namespace OCA\RecursosHumanos;
  *     skipped: list<RecursosHumanosSkippedDay>,
  *     state: 'pending'|'approved'|'rejected'|'registered'|'withdrawn'|'cancelled'|'informed'|'acknowledged',
  *     cancellation: 'asked'|'confirmed'|'notConfirmed'|null,
+ *     outsideDocument: ?array{number: string, date: string},
  *     folio: ?int,
  *     comment: ?string,
  *     enteredBy: ?RecursosHumanosAccount,

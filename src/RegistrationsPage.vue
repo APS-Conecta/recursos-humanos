@@ -21,7 +21,7 @@
 			</NcEmptyContent>
 			<template v-else>
 				<p class="rh-hint">
-					{{ requests.length === 1 ? '1 solicitud aprobada o anulación confirmada' : `${requests.length} solicitudes aprobadas o anulaciones confirmadas` }}, la más antigua primero. El saldo cambia recién cuando la registras.
+					{{ requests.length === 1 ? '1 solicitud por registrar' : `${requests.length} solicitudes por registrar` }}: aprobadas, del Director/a con decisión externa o con anulación confirmada, la más antigua primero. El saldo cambia recién cuando la registras.
 				</p>
 				<article v-for="request in requests" :key="request.id" class="rh-card" :aria-label="`Solicitud de ${request.person.name}`">
 					<div class="rh-card__head">
@@ -57,7 +57,7 @@
 							<dt>Folio</dt>
 							<dd>{{ request.folio ?? 'sin folio: no se registró' }}</dd>
 							<dt>Anulación confirmada</dt>
-							<dd>{{ latestStep(request, 'cancellationConfirmed').actor.name }} {{ CAPACITIES[latestStep(request, 'cancellationConfirmed').capacity] ?? '' }} · {{ stamp(latestStep(request, 'cancellationConfirmed').at) }}</dd>
+							<dd>{{ latestStep(request, 'cancellationConfirmed').actor.name }} {{ capacityText(latestStep(request, 'cancellationConfirmed').capacity, latestStep(request, 'cancellationConfirmed').standsInFor) ?? '' }} · {{ stamp(latestStep(request, 'cancellationConfirmed').at) }}</dd>
 						</template>
 						<template v-else>
 							<dt>Saldo</dt>
@@ -69,10 +69,20 @@
 						</template>
 						<template v-if="latestStep(request, 'approved')">
 							<dt>Aprobada</dt>
-							<dd>{{ latestStep(request, 'approved').actor.name }} {{ CAPACITIES[latestStep(request, 'approved').capacity] ?? '' }} · {{ stamp(latestStep(request, 'approved').at) }}</dd>
+							<dd>{{ latestStep(request, 'approved').actor.name }} {{ capacityText(latestStep(request, 'approved').capacity, latestStep(request, 'approved').standsInFor) ?? '' }} · {{ stamp(latestStep(request, 'approved').at) }}</dd>
 						</template>
 					</dl>
-					<form v-if="adjusting === request.id" class="rh-form" @submit.prevent="adjust(request)">
+					<form v-if="request.state === 'pending'" class="rh-form" @submit.prevent="register(request, 'outside-registration')">
+						<NcTextField v-model="documentNumber"
+							label="N° del documento externo"
+							placeholder="Por ejemplo: decreto alcaldicio N° 456." />
+						<NcDateTimePickerNative :id="`rh-document-${request.id}`"
+							:model-value="asDate(documentDate)"
+							type="date"
+							label="Fecha del documento"
+							@update:model-value="documentDate = asDay($event)" />
+					</form>
+					<form v-else-if="adjusting === request.id" class="rh-form" @submit.prevent="adjust(request)">
 						<NcTextField v-model="days"
 							type="number"
 							min="0.5"
@@ -90,6 +100,12 @@
 						<span class="rh-hint">Al registrar la anulación, la solicitud queda anulada{{ request.state === 'registered' ? ', un movimiento de anulación devuelve sus días al saldo' : '' }} y {{ request.person.name }} recibe un aviso.</span>
 						<NcButton variant="primary" :disabled="busy" @click="register(request, 'cancellation/registration')">
 							Registrar anulación
+						</NcButton>
+					</div>
+					<div v-else-if="request.state === 'pending'" class="rh-card__foot">
+						<span class="rh-hint">Decisión externa: la solicitud del Director/a se decide fuera de la app. Regístrala con el número y la fecha del documento; recibe su folio y el saldo baja.</span>
+						<NcButton variant="primary" :disabled="busy" @click="register(request, 'outside-registration')">
+							Registrar
 						</NcButton>
 					</div>
 					<div v-else class="rh-card__foot">
@@ -120,6 +136,7 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
+import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -127,22 +144,23 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { ocsGet, ocsPost, refusal } from './api.js'
-import { number, quantityWord } from './days.js'
+import { asDate, asDay, number, quantityWord } from './days.js'
 import { mdiClipboardCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CANCELLATIONS, CAPACITIES, LATE, STATES, balanceAfter, latestStep, rangeText, typeName } from './requests.js'
+import { CANCELLATIONS, LATE, STATES, balanceAfter, capacityText, latestStep, rangeText, typeName } from './requests.js'
 
 /**
  * «Por registrar» (recursos-humanos#7): the approved Requests, oldest first, each with the Balance
  * before and after it. Registering is one click; for shift staff, HR may first change the days
  * counted, with a reason. The confirmed Cancellations wait here too, each registered in one
- * click (recursos-humanos#8).
+ * click (recursos-humanos#8), and so do the Director's pending Requests, decided outside the app,
+ * which HR registers with the outside document's number and date (recursos-humanos#13).
  */
 export default {
 	name: 'RegistrationsPage',
-	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea, NcTextField },
+	components: { NcButton, NcChip, NcDateTimePickerNative, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea, NcTextField },
 	emits: ['registered'],
-	setup: () => ({ CANCELLATIONS, CAPACITIES, LATE, STATES, balanceAfter, latestStep, cargoLine, mdiClipboardCheckOutline, number, quantityWord, rangeText, stamp, typeName }),
+	setup: () => ({ CANCELLATIONS, LATE, STATES, asDate, asDay, balanceAfter, capacityText, latestStep, cargoLine, mdiClipboardCheckOutline, number, quantityWord, rangeText, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],
@@ -152,6 +170,9 @@ export default {
 		adjusting: null,
 		days: '',
 		reason: '',
+		/** The outside document a Director's Request is registered with. */
+		documentNumber: '',
+		documentDate: '',
 		/** Each Request's last refusal, by id. */
 		errors: {},
 		busy: false,
@@ -176,10 +197,13 @@ export default {
 		async adjust(request) {
 			await this.save(request, () => ocsPost(`requests/${request.id}/adjustment`, { days: Number(this.days), reason: this.reason }))
 		},
-		/** «Registrar» or «Registrar anulación», by the route under the Request. */
+		/** «Registrar», with the outside document for the Director's Request, or «Registrar anulación», by the route under the Request. */
 		async register(request, path) {
-			const answer = await this.save(request, () => ocsPost(`requests/${request.id}/${path}`))
+			const document = path === 'outside-registration' ? { documentNumber: this.documentNumber, documentDate: this.documentDate } : undefined
+			const answer = await this.save(request, () => ocsPost(`requests/${request.id}/${path}`, document))
 			if (answer) {
+				this.documentNumber = ''
+				this.documentDate = ''
 				this.done = answer.request
 				this.$emit('registered')
 			}

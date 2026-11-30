@@ -6,7 +6,10 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Access;
 
+use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\PersonMapper;
+use OCA\RecursosHumanos\Db\StandInMapper;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IGroupManager;
 use OCP\IUser;
 
@@ -14,8 +17,8 @@ use OCP\IUser;
  * Who a person is to «Recursos Humanos» (recursos-humanos#1, Access). The roles that come from
  * Nextcloud groups are read here, from the cargo groups the suite's Provisionador creates
  * (gestion-aio teams.py): the HR officer, the Director and the Subdirector. Being a Jefatura comes
- * from the person records; Stand-in and the Overview groups come with later tickets, and every
- * page and API check goes through this class. A person's cargos, which «Personal» shows and
+ * from the person records, and being a Stand-in today from the Stand-ins HR named; the Overview
+ * groups come with a later ticket, and every page and API check goes through this class. A person's cargos, which «Personal» shows and
  * searches, are read here too.
  */
 class Access {
@@ -28,16 +31,19 @@ class Access {
 	public function __construct(
 		private IGroupManager $groups,
 		private PersonMapper $people,
+		private StandInMapper $standIns,
+		private ITimeFactory $time,
 	) {
 	}
 
-	/** @return array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool} */
+	/** @return array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool, standIn: bool} */
 	public function rolesOf(string $uid): array {
 		return [
 			'hrOfficer' => $this->writes($uid),
 			'director' => $this->isDirector($uid),
-			'subdirector' => $this->groups->isInGroup($uid, self::SUBDIRECTOR_GROUP),
+			'subdirector' => $this->isSubdirector($uid),
 			'jefatura' => $this->people->isJefatura($uid),
+			'standIn' => $this->standIns->standsInOn($uid, Day::today($this->time)),
 		];
 	}
 
@@ -45,10 +51,29 @@ class Access {
 		return $this->groups->isInGroup($uid, self::DIRECTOR_GROUP);
 	}
 
+	public function isSubdirector(string $uid): bool {
+		return $this->groups->isInGroup($uid, self::SUBDIRECTOR_GROUP);
+	}
+
 	/** @return list<string> the enabled accounts in the Director's cargo group, sorted */
 	public function directors(): array {
+		return $this->enabledIn(self::DIRECTOR_GROUP);
+	}
+
+	/** @return list<string> the enabled accounts in the Subdirector's cargo group, sorted */
+	public function subdirectors(): array {
+		return $this->enabledIn(self::SUBDIRECTOR_GROUP);
+	}
+
+	/** @return list<string> the enabled HR officers, sorted */
+	public function hrOfficers(): array {
+		return $this->enabledIn(self::HR_OFFICER_GROUP);
+	}
+
+	/** @return list<string> the enabled accounts in the group, sorted */
+	private function enabledIn(string $group): array {
 		$uids = [];
-		foreach ($this->groups->get(self::DIRECTOR_GROUP)?->getUsers() ?? [] as $user) {
+		foreach ($this->groups->get($group)?->getUsers() ?? [] as $user) {
 			if ($user->isEnabled()) {
 				$uids[] = $user->getUID();
 			}

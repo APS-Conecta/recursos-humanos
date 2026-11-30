@@ -207,14 +207,17 @@
                 "type": "object",
                 "required": [
                     "capacity",
-                    "accounts"
+                    "accounts",
+                    "standsInFor"
                 ],
                 "properties": {
                     "capacity": {
                         "type": "string",
                         "enum": [
                             "delegation",
+                            "standIn",
                             "director",
+                            "subdirector",
                             "external"
                         ]
                     },
@@ -223,6 +226,14 @@
                         "items": {
                             "$ref": "#/components/schemas/Account"
                         }
+                    },
+                    "standsInFor": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Account"
+                            }
+                        ]
                     }
                 }
             },
@@ -547,7 +558,8 @@
                             "trail",
                             "days",
                             "movements",
-                            "decider"
+                            "decider",
+                            "standIns"
                         ],
                         "properties": {
                             "startDate": {
@@ -583,6 +595,12 @@
                             },
                             "decider": {
                                 "$ref": "#/components/schemas/Decider"
+                            },
+                            "standIns": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/StandIn"
+                                }
                             }
                         }
                     }
@@ -599,7 +617,8 @@
                     "givenNames",
                     "surnames",
                     "regime",
-                    "jefatura"
+                    "jefatura",
+                    "director"
                 ],
                 "properties": {
                     "uid": {
@@ -644,6 +663,9 @@
                                 "$ref": "#/components/schemas/Account"
                             }
                         ]
+                    },
+                    "director": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -732,6 +754,7 @@
                     "skipped",
                     "state",
                     "cancellation",
+                    "outsideDocument",
                     "folio",
                     "comment",
                     "enteredBy",
@@ -861,6 +884,22 @@
                             "notConfirmed"
                         ]
                     },
+                    "outsideDocument": {
+                        "type": "object",
+                        "nullable": true,
+                        "required": [
+                            "number",
+                            "date"
+                        ],
+                        "properties": {
+                            "number": {
+                                "type": "string"
+                            },
+                            "date": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "folio": {
                         "type": "integer",
                         "format": "int64",
@@ -916,6 +955,7 @@
                     "actor",
                     "at",
                     "capacity",
+                    "standsInFor",
                     "delegation",
                     "note",
                     "days"
@@ -950,7 +990,17 @@
                         "nullable": true,
                         "enum": [
                             "delegation",
-                            "director"
+                            "standIn",
+                            "director",
+                            "subdirector"
+                        ]
+                    },
+                    "standsInFor": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Account"
+                            }
                         ]
                     },
                     "delegation": {
@@ -1032,6 +1082,39 @@
                     }
                 }
             },
+            "StandIn": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "standIn",
+                    "from",
+                    "to",
+                    "setBy",
+                    "setAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "standIn": {
+                        "$ref": "#/components/schemas/Account"
+                    },
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "setBy": {
+                        "$ref": "#/components/schemas/Account"
+                    },
+                    "setAt": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
             "TrailStep": {
                 "type": "object",
                 "required": [
@@ -1040,14 +1123,16 @@
                     "at",
                     "regime",
                     "from",
-                    "reason"
+                    "reason",
+                    "jefatura"
                 ],
                 "properties": {
                     "kind": {
                         "type": "string",
                         "enum": [
                             "completed",
-                            "regime"
+                            "regime",
+                            "jefatura"
                         ]
                     },
                     "actor": {
@@ -1072,6 +1157,14 @@
                     "reason": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "jefatura": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Account"
+                            }
+                        ]
                     }
                 }
             },
@@ -1160,7 +1253,8 @@
                                                                 "hrOfficer",
                                                                 "director",
                                                                 "subdirector",
-                                                                "jefatura"
+                                                                "jefatura",
+                                                                "standIn"
                                                             ],
                                                             "properties": {
                                                                 "hrOfficer": {
@@ -1173,6 +1267,9 @@
                                                                     "type": "boolean"
                                                                 },
                                                                 "jefatura": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "standIn": {
                                                                     "type": "boolean"
                                                                 }
                                                             }
@@ -2174,6 +2271,494 @@
                     },
                     "422": {
                         "description": "The person is not a mid-year joiner whose days HR sets, they are already set, or the number is out of range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/jefatura": {
+            "post": {
+                "operationId": "api-assign-jefatura",
+                "summary": "«Asignar jefatura»: an HR officer assigns or changes the person's Jefatura, or leaves them without one; their pending Requests go to the new decider",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "jefatura"
+                                ],
+                                "properties": {
+                                    "jefatura": {
+                                        "type": "string",
+                                        "description": "The Jefatura's account (uid); empty for none"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "rut",
+                        "in": "path",
+                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The record with its Jefatura",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "person"
+                                                    ],
+                                                    "properties": {
+                                                        "person": {
+                                                            "$ref": "#/components/schemas/Person"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No record has that RUT",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The Jefatura is the person, or no account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/stand-ins": {
+            "post": {
+                "operationId": "api-name-stand-in",
+                "summary": "«Nombrar subrogante»: an HR officer names who decides the Requests of a Jefatura's people in their place from one day to another; the Stand-in is notified",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "standIn",
+                                    "from",
+                                    "to"
+                                ],
+                                "properties": {
+                                    "standIn": {
+                                        "type": "string",
+                                        "description": "The Stand-in's account (uid)"
+                                    },
+                                    "from": {
+                                        "type": "string",
+                                        "description": "The first day, YYYY-MM-DD"
+                                    },
+                                    "to": {
+                                        "type": "string",
+                                        "description": "The last day, YYYY-MM-DD"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "rut",
+                        "in": "path",
+                        "description": "The Jefatura's RUT with its verifier digit, with or without dots",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The Jefatura's record with its Stand-ins",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "person"
+                                                    ],
+                                                    "properties": {
+                                                        "person": {
+                                                            "$ref": "#/components/schemas/Person"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No record has that RUT",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The person is the Director or nobody's Jefatura, the Stand-in is missing, no account or the Jefatura, or the range is not two days in order",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4458,7 +5043,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/registrations": {
             "get": {
                 "operationId": "api-registrations",
-                "summary": "«Por registrar»: the approved Requests and the confirmed Cancellations, oldest first, each with the Balance and Available before it, for HR to register",
+                "summary": "«Por registrar»: the approved Requests, the Director's pending ones waiting for their outside document and the confirmed Cancellations, oldest first, each with the Balance and Available before it, for HR to register",
                 "tags": [
                     "api"
                 ],
@@ -4746,7 +5331,252 @@
                         }
                     },
                     "422": {
-                        "description": "It is not approved, it is already registered, or its Cancellation is confirmed",
+                        "description": "It is not approved, it is already registered, its Cancellation is confirmed, or it is the Director's, which takes the outside document",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/requests/{id}/outside-registration": {
+            "post": {
+                "operationId": "api-register-outside-request",
+                "summary": "«Registrar» a Director's Request: an HR officer registers the Director's pending Request, decided outside the app, with the outside document's number and date; it takes the next Receipt folio, and one use Movement per year it touches takes its days off the Balance",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "documentNumber",
+                                    "documentDate"
+                                ],
+                                "properties": {
+                                    "documentNumber": {
+                                        "type": "string",
+                                        "description": "The outside document's number, up to 64 characters"
+                                    },
+                                    "documentDate": {
+                                        "type": "string",
+                                        "description": "The outside document's date, YYYY-MM-DD, up to today"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "The Request's id",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The Registered Request with its outside document",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "request"
+                                                    ],
+                                                    "properties": {
+                                                        "request": {
+                                                            "$ref": "#/components/schemas/Request"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is not an HR officer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such Request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "It is not the Director's pending Request, it is already registered, or the number or the date is missing or wrong",
                         "content": {
                             "application/json": {
                                 "schema": {

@@ -31,7 +31,6 @@ use DateTimeZone;
  */
 class RequestsTest extends SeamTestCase {
 	private const API = '/apps/recursos_humanos/api/v1';
-	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	private static string $officer;
 	private static string $director;
@@ -674,7 +673,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertContains($id, array_column(self::ocs(self::$jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'id'), '«Por decidir» lists the notice');
 
 		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/acknowledgement")['status']);
-		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o, sin jefatura, el Director/a.']],
+		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.']],
 			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/acknowledgement")));
 		$acknowledged = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement");
 
@@ -782,34 +781,9 @@ class RequestsTest extends SeamTestCase {
 		return $uid;
 	}
 
-	/** @return array{status: int, data: mixed} */
-	private static function asks(string $person, string $leaveType, string $from, string $to): array {
-		return self::sends($person, ['leaveType' => $leaveType, 'from' => $from, 'to' => $to]);
-	}
-
-	/**
-	 * «Enviar solicitud» with these fields, as the person or whoever enters it for them.
-	 *
-	 * @param array<string, mixed> $asked
-	 * @return array{status: int, data: mixed}
-	 */
-	private static function sends(string $person, array $asked): array {
-		return self::ocs($person, 'POST', self::API . '/requests', $asked);
-	}
-
 	/** @return list<array<string, mixed>> «Mis solicitudes»: the person's own Requests, newest first */
 	private static function mine(string $person): array {
 		return self::ocs($person, 'GET', self::API . '/requests')['data']['requests'];
-	}
-
-	/**
-	 * «Registrar licencia médica» with these fields, as $viewer.
-	 *
-	 * @param array<string, mixed> $recorded
-	 * @return array{status: int, data: mixed}
-	 */
-	private static function recordsSickLeave(string $viewer, array $recorded): array {
-		return self::ocs($viewer, 'POST', self::API . '/sick-leaves', $recorded);
 	}
 
 	/**
@@ -849,33 +823,5 @@ class RequestsTest extends SeamTestCase {
 		$preview = self::previews($person, ['from' => $from, 'to' => $to, 'leaveType' => $leaveType]);
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		return array_intersect_key($preview['data']['available'][0], ['balance' => 0, 'inFlight' => 0, 'available' => 0]);
-	}
-
-
-
-	/**
-	 * @param array<string, mixed> $request
-	 * @return list<array<string, mixed>> its trail, each step without its time and the actor as a uid
-	 */
-	private static function trail(array $request): array {
-		return array_map(static fn (array $step): array => [
-			'kind' => $step['kind'],
-			'actor' => $step['actor']['uid'],
-			'capacity' => $step['capacity'],
-			'delegation' => $step['delegation'] === null ? null : array_intersect_key($step['delegation'], ['number' => 0, 'date' => 0]),
-			'note' => $step['note'],
-		], $request['trail']);
-	}
-
-	/** @return array<string, mixed>|null the person's notification from this app about the Request, newest */
-	private static function notification(string $person, int $request): ?array {
-		return self::notifications($person, $request)[0] ?? null;
-	}
-
-	/** @return list<array<string, mixed>> the person's notifications from this app about the Request, newest first */
-	private static function notifications(string $person, int $request): array {
-		return array_values(array_filter(self::ocs($person, 'GET', self::NOTIFICATIONS)['data'] ?? [],
-			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos' && $notification['object_type'] === 'request'
-				&& $notification['object_id'] === (string)$request));
 	}
 }

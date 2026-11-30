@@ -18,7 +18,7 @@
 						<NcIconSvgWrapper :path="entry.icon" />
 					</template>
 				</NcAppNavigationItem>
-				<template v-if="roles.jefatura || roles.director">
+				<template v-if="decides">
 					<NcAppNavigationCaption name="Jefatura" />
 					<NcAppNavigationItem name="Por decidir" :active="view === 'decisions'" @click="show('decisions')">
 						<template #icon>
@@ -129,7 +129,7 @@ export default {
 	data: () => ({
 		view: LINKS[window.location.hash.slice(1)] ?? 'my-days',
 		uid: '',
-		roles: { hrOfficer: false, director: false, jefatura: false },
+		roles: { hrOfficer: false, director: false, subdirector: false, jefatura: false, standIn: false },
 		/** The viewer's own record, for who decides their Requests; null until HR completes it. */
 		person: null,
 		/** How many Requests wait for the viewer's decision. */
@@ -146,6 +146,12 @@ export default {
 		/** Whether «Nueva solicitud» is open. */
 		requesting: false,
 	}),
+	computed: {
+		/** Whether the viewer may decide someone's Requests: a Jefatura, a Stand-in, the Director or the Subdirector «(S)». */
+		decides() {
+			return this.roles.jefatura || this.roles.standIn || this.roles.director || this.roles.subdirector
+		},
+	},
 	async mounted() {
 		try {
 			const me = await ocsGet('me')
@@ -165,7 +171,7 @@ export default {
 			this.request = null
 		},
 		async countToDecide() {
-			if (!this.roles.jefatura && !this.roles.director) {
+			if (!this.decides) {
 				return
 			}
 			try {
