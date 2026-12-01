@@ -1,0 +1,22 @@
+The libraries and fonts the Receipt of the Nextcloud app «Recursos Humanos» ships, copied by
+scripts/vendor-receipt.sh in the app's source:
+
+- dompdf 3.1.6 (https://github.com/dompdf/dompdf), in Dompdf/, under the GNU Lesser General
+  Public License version 2.1 (Dompdf/LICENSE.LGPL); its authors are in Dompdf/AUTHORS.md.
+- php-font-lib 1.0.2 (https://github.com/dompdf/php-font-lib), in FontLib/, under the GNU Lesser
+  General Public License version 2.1 or later (FontLib/LICENSE).
+- html5-php 2.12.0 (https://github.com/Masterminds/html5-php), in Masterminds/, under the MIT
+  licence (Masterminds/LICENSE.txt, Masterminds/CREDITS).
+- Nunito Sans Regular and Bold (https://github.com/googlefonts/NunitoSans, commit 058bd7a2f33d6ad5ef1df985b3db403622016a8c) and
+  Fraunces 9pt Bold (https://github.com/undercasetype/Fraunces, commit 7ccdec31c6028118dce3e47fe864e3744460371d), in Fonts/,
+  under the SIL Open Font License 1.1 (Fonts/NunitoSans-OFL.txt, Fonts/Fraunces-OFL.txt),
+  unchanged.
+
+Modified by APS Conecta on 2026-12-01: the namespaces Dompdf, FontLib and Masterminds are renamed
+OCA\RecursosHumanos\Vendor\Dompdf, OCA\RecursosHumanos\Vendor\FontLib and
+OCA\RecursosHumanos\Vendor\Masterminds in every file, so that they never meet another app's copy;
+dompdf's src/ and lib/Cpdf.php share one folder, and php-font-lib's src/FontLib/ and maps/ another,
+so the paths that reached dompdf's root and font-lib's maps/ are changed to match, and font-lib's
+TrueType\File::getFontType() reads the type from the prefixed class name; dompdf's DejaVu
+fonts and its mustRead.html are left out. Nothing else is changed. dompdf's php-svg-lib, which
+only draws SVG images, is not shipped: the Receipt draws none.

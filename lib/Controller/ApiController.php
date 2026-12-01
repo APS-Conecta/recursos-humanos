@@ -588,6 +588,28 @@ class ApiController extends OCSController {
 	}
 
 	/**
+	 * «Comprobante»: the Receipt PDF of a Registered Request, with its trail, the Delegation and the
+	 * lines for the signatures, for whoever reads the Request
+	 *
+	 * @param int $id The Request's id
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/pdf', array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 *
+	 * 200: The Receipt, «Comprobante folio N.pdf»
+	 * 404: No such Request, it is not the caller's to read, or it has no Receipt
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/requests/{id}/receipt', requirements: ['id' => '\d+'])]
+	public function requestReceipt(int $id): DataDownloadResponse|DataResponse {
+		try {
+			[$bytes, $name] = $this->requests->receipt((string)$this->userId, $id);
+			return new DataDownloadResponse($bytes, $name, 'application/pdf');
+		} catch (DoesNotExistException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
+		}
+	}
+
+	/**
 	 * «Por decidir»: the pending Requests, the Absence notices to acknowledge and the asked
 	 * Cancellations the caller decides, oldest first, each with Available before it, the
 	 * Delegation in force, and each card's teammates away on overlapping dates, soonest first: the

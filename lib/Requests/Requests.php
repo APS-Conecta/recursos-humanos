@@ -45,6 +45,7 @@ use OCA\RecursosHumanos\Ledger\Relationship;
 use OCA\RecursosHumanos\People\Regime;
 use OCA\RecursosHumanos\People\Rut;
 use OCA\RecursosHumanos\Reason;
+use OCA\RecursosHumanos\Receipts\Receipts;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
@@ -103,8 +104,8 @@ use OCP\IUserManager;
  *   correction of the Balance after the ask can bring about (#18).
  * - **Only HR registers, and only an approved Request or the Director's pending one** (ADR 0001),
  *   which takes the outside document's number and date and whose ask HR hears of: registering
- *   gives it the next Receipt folio and writes one use Movement per year it touches; only then
- *   does the Balance change, and the person hears of it.
+ *   gives it the next Receipt folio, writes one use Movement per year it touches and files its
+ *   Receipt (Receipts, #21); only then does the Balance change, and the person hears of it.
  * - **HR changes the days counted for shift staff** before registering, by the establishment
  *   rule in force (ADR 0005), which the Request then cites: always with a reason, recorded in the
  *   trail beside the app's count, and never above Available.
@@ -243,6 +244,7 @@ class Requests {
 		private Deciders $deciders,
 		private Access $access,
 		private Notices $notices,
+		private Receipts $receipts,
 		private Accounts $accounts,
 		private IUserManager $users,
 		private ITimeFactory $time,
@@ -399,6 +401,17 @@ class Requests {
 	 */
 	public function one(string $viewer, int $id): array {
 		return $this->views($viewer, [$this->visible($viewer, $id)])[0];
+	}
+
+	/**
+	 * The Receipt of a Registered Request (#21), for whoever reads the Request, and its file name.
+	 *
+	 * @return array{string, string}
+	 * @throws DoesNotExistException no such Request, not the viewer's to read, or it has no Receipt
+	 */
+	public function receipt(string $viewer, int $id): array {
+		$request = $this->visible($viewer, $id);
+		return $this->receipts->read($id, (int)$request->getFolio());
 	}
 
 	/**
@@ -566,6 +579,10 @@ class Requests {
 				}
 			}
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, null));
+			// The Receipt holds the Request as registered: a failed rendering registers nothing.
+			$view = $this->views($viewer, [$request])[0];
+			$this->receipts->file($viewer, $view, $view['kind'] === RequestKind::Accumulation->value || !$type->keepsBalance() ? []
+				: $this->available($request->getUid(), $type, $view['years'], [], null));
 			return $request;
 		}, $this->db);
 

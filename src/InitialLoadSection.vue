@@ -52,7 +52,7 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
-import { ocsFile, ocsPost, refusal } from './api.js'
+import { ocsDownload, ocsPost, refusal } from './api.js'
 import { number } from './days.js'
 
 /**
@@ -94,11 +94,7 @@ export default {
 			this.downloading = true
 			this.error = ''
 			try {
-				const link = window.document.createElement('a')
-				link.href = window.URL.createObjectURL(await ocsFile(`${this.route}/template`))
-				link.download = 'carga-inicial.xlsx'
-				link.click()
-				window.URL.revokeObjectURL(link.href)
+				await ocsDownload(`${this.route}/template`, 'carga-inicial.xlsx')
 			} catch {
 				this.error = 'No se pudo descargar la planilla. Inténtalo de nuevo.'
 			} finally {

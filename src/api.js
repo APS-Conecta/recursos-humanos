@@ -15,10 +15,14 @@ export async function ocsPost(path, body = {}) {
 	return data.ocs.data
 }
 
-/** A file the API answers, such as a template to download, as a Blob. */
-export async function ocsFile(path) {
+/** Saves a file the API answers, such as a template or a Receipt, as `name`, as the browser saves a download. */
+export async function ocsDownload(path, name) {
 	const { data } = await axios.get(generateOcsUrl(`/apps/recursos_humanos/api/v1/${path}`), { responseType: 'blob' })
-	return data
+	const link = window.document.createElement('a')
+	link.href = window.URL.createObjectURL(data)
+	link.download = name
+	link.click()
+	window.URL.revokeObjectURL(link.href)
 }
 
 /** The Spanish reason a refused call answers with (aps-common's `{message}`), or null. */
