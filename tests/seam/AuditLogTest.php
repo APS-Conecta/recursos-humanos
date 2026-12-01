@@ -28,12 +28,15 @@ class AuditLogTest extends SeamTestCase {
 		self::$year = self::thisYear();
 	}
 
-	public function testEachDecisionAndRegistrationLeavesOneLineAndAnAskNone(): void {
+	public function testEachDecisionAndRegistrationLeavesOneLineAndAnAskOrARefusalNone(): void {
 		$person = self::staff(self::$officer);
 		$end = self::auditLogEnd();
 		$id = self::asks($person, 'annualLeave', self::march(1, 0), self::march(1, 4))['data']['request']['id'];
 		$rejected = self::asks($person, 'administrativeDay', self::march(2, 0), self::march(2, 0))['data']['request']['id'];
 		self::assertSame([], self::audited($end), 'an ask is no audited action');
+		$end = self::auditLogEnd();
+		self::assertSame(403, self::ocs(self::$officer, 'POST', self::APP . "/requests/$id/approval")['status']);
+		self::assertSame([], self::audited($end), 'a refused decision leaves no line');
 
 		self::assertSame([[self::$director, self::AUDIT_LINE . "Request $id approved"]], self::after(self::$director, 'POST', "/requests/$id/approval"));
 		self::assertSame([[self::$officer, self::AUDIT_LINE . "Request $id registered"]], self::after(self::$officer, 'POST', "/requests/$id/registration"));
