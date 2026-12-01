@@ -70,9 +70,9 @@ abstract class SeamTestCase extends TestCase {
 		self::occ('groupfolders:delete', '--force', $folder);
 	}
 
-	/** A fresh account, unique to this run, and its login name. */
-	protected static function person(): string {
-		$name = 'person-' . bin2hex(random_bytes(4));
+	/** A fresh account, unique to this run, and its login name, which begins with $prefix. */
+	protected static function person(string $prefix = 'person'): string {
+		$name = $prefix . '-' . bin2hex(random_bytes(4));
 		self::occWithEnv(['OC_PASS' => bin2hex(random_bytes(16))], 'user:add', '--password-from-env', $name);
 		self::$people[$name] = null;
 		return $name;
@@ -462,9 +462,14 @@ abstract class SeamTestCase extends TestCase {
 
 	/** The id of the one background job of $class the app registers. */
 	protected static function job(string $class): string {
-		$jobs = json_decode(self::occ('background-job:list', '--class=' . $class, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
+		$jobs = self::jobs($class);
 		self::assertCount(1, $jobs, "the app registers $class");
 		return (string)$jobs[0]['id'];
+	}
+
+	/** @return list<array<string, mixed>> the background jobs of $class in Nextcloud's queue, as occ lists them */
+	protected static function jobs(string $class): array {
+		return json_decode(self::occ('background-job:list', '--class=' . $class, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
 	}
 
 	/** @return list<array{int, float|int}> each open period of a Leave type, oldest first, with its Balance: in the viewer's «Mis días», or with $rut in that person's record */

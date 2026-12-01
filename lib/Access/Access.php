@@ -156,10 +156,13 @@ class Access {
 		return $this->enabledIn(self::HR_OFFICER_GROUP);
 	}
 
-	/** @return list<string> the enabled accounts in the group, sorted */
+	/**
+	 * @return list<string> the enabled accounts in the group, sorted, as its members are now: a
+	 * background-job worker runs for long, and getUsers() keeps the members it read first.
+	 */
 	private function enabledIn(string $group): array {
 		$uids = [];
-		foreach ($this->groups->get($group)?->getUsers() ?? [] as $user) {
+		foreach ($this->groups->get($group)?->searchUsers('') ?? [] as $user) {
 			if ($user->isEnabled()) {
 				$uids[] = $user->getUID();
 			}

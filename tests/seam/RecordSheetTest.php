@@ -27,6 +27,7 @@ class RecordSheetTest extends SeamTestCase {
 	private const PREVIEW = self::APP . '/record-sheet/preview';
 	private const CORRECTION = self::APP . '/record-sheet';
 	private const BALANCES = 'Saldos';
+	private const REWRITE = 'OCA\\RecursosHumanos\\BackgroundJob\\RecordSheetRewrite';
 	private const RECORD_CHANGED = 'Los datos de la ficha se corrigen en «Personal»: en la planilla de respaldo corrige solo los saldos.';
 	/** What a group may do in a team folder: everything (31), or read alone (1). */
 	private const EVERYTHING = 31;
@@ -96,6 +97,23 @@ class RecordSheetTest extends SeamTestCase {
 		$path = self::sheetOnce(static fn (string $path): bool => $rise($path) !== []);
 		self::assertSame([[$rut, 'Feriado legal', (string)$year, (string)self::serial("$year-12-31"), '5']],
 			array_map(static fn (array $row): array => [$row['RUT'], $row['Permiso'], $row['Período'], $row['Fecha'], $row['Cantidad']], $rise($path)));
+	}
+
+	public function testTheRecordSheetIsWrittenAfterTheFirstHrOfficerByAccountLeavesHr(): void {
+		// The rewrite writes as the first HR officer by account. A background-job worker that read the
+		// HR officers while there was no restricted folder must not write as one who has left HR since.
+		self::removeFolder(self::$folder);
+		// An account that sorts before every other.
+		$first = self::person('first');
+		self::joins($first, self::HR);
+		self::staff(self::$officer);
+		self::rewriteStarted();
+		self::occ('group:removeuser', self::HR, $first);
+		self::$folder = self::restrictedFolder();
+
+		$staff = self::staff(self::$officer);
+
+		self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff]));
 	}
 
 	public function testASickLeaveReadsAusenteWithItsDatesAlone(): void {
@@ -283,6 +301,15 @@ class RecordSheetTest extends SeamTestCase {
 			usleep(500_000);
 		} while (microtime(true) < $deadline);
 		self::fail('the Record sheet did not show the change within a minute');
+	}
+
+	/** Once the worker has taken the queued rewrite of the Record sheet, as occ lists the queue. */
+	private static function rewriteStarted(): void {
+		$deadline = microtime(true) + 60;
+		while (self::jobs(self::REWRITE) !== []) {
+			self::assertLessThan($deadline, microtime(true), 'the worker took no rewrite within a minute');
+			usleep(200_000);
+		}
 	}
 
 	/** The Record sheet's bytes once it holds a record, as HR reads them over WebDAV. */
