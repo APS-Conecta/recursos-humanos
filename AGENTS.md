@@ -24,7 +24,9 @@ its tickets live in this repo.
 - **Tests at the one seam** (recursos-humanos#1, Testing Decisions): `tests/seam/` reaches the app only through its
   OCS API, occ and the DAV a person's Files or Calendar reads, against the throwaway instance, never its classes.
   `tests/unit/` holds the static gates, nothing else. A seam test's dates hold on any day of the year it runs: build
-  them from the current year, never from a day that "today" may already have passed.
+  them from the current year, never from a day that "today" may already have passed. CI runs the two testsuites of
+  `phpunit.seam.xml` at once, each on its own instance (the `seam` job in `ci.yml`): a seam test must pass in its part
+  alone, and `YearCloseTest` must stay last in its part.
 - **Gate before opening a PR**, what `ci.yml` and `release.yml` run: `make aps-drift` (aps-common cloned beside this
   repo); `npm ci`; `npm run lint-js`; `make bundles`; `make test`; `make deps && make instance-up && make
   test-seam`; `make openapi` with no drift in `openapi.json`; then `make instance-clean`. A step you could not run is

@@ -1,6 +1,6 @@
 # «Recursos Humanos»' CI, «IA»'s shape: the static gates in a bare PHP container after the
 # aps-common drift gate, the frontend's lint and bundle, and the one seam (recursos-humanos#1)
-# against a real throwaway instance. The release workflow packs the tarball on every pull
+# in its two parts, each against its own real throwaway instance. The release workflow packs the tarball on every pull
 # request (release.yml).
 name: CI
 
@@ -41,11 +41,15 @@ jobs:
       - run: npm run lint-js
       - run: make bundles
 
+  # Each part of the seam suite (phpunit.seam.xml) on its own throwaway instance, at once.
   seam:
-    name: Seam (Nextcloud 34 + PostgreSQL 18)
+    name: Seam ${{ matrix.part }} (Nextcloud 34 + PostgreSQL 18)
     runs-on: ubuntu-latest
-    # The suite outgrew 30 minutes; back to 30 once it is faster (recursos-humanos#57).
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [part-1, part-2]
     steps:
       - uses: actions/checkout@v4
       - run: git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
@@ -59,9 +63,10 @@ jobs:
       - run: make deps
       - name: The throwaway instance (Nextcloud 34, PostgreSQL 18)
         run: make instance-up
-      - name: The seam suite
-        run: make test-seam
+      - name: The seam suite, ${{ matrix.part }}
+        run: make test-seam PART=${{ matrix.part }}
       - name: openapi.json regenerates without drift
+        if: matrix.part == 'part-1'
         run: make openapi && git diff --exit-code openapi.json
       - name: Tear down
         if: always()
