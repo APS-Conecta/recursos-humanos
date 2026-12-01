@@ -44,7 +44,8 @@ jobs:
   seam:
     name: Seam (Nextcloud 34 + PostgreSQL 18)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The suite outgrew 30 minutes; back to 30 once it is faster (recursos-humanos#57).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
