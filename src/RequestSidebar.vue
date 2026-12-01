@@ -187,8 +187,8 @@ export default {
 			this.receiptError = ''
 			try {
 				await ocsDownload(`requests/${this.request.id}/receipt`, `Comprobante folio ${this.request.folio}.pdf`)
-			} catch (error) {
-				this.receiptError = refusal(error) ?? 'No se pudo descargar el comprobante. Inténtalo de nuevo.'
+			} catch {
+				this.receiptError = 'No se pudo descargar el comprobante.'
 			} finally {
 				this.downloading = false
 			}

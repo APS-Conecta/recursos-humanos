@@ -48,7 +48,7 @@ class Receipts {
 	public const ESTABLISHMENT = 'establishment';
 	private const FOLDER = 'receipts';
 	private const FONTS = __DIR__ . '/../Vendor/Fonts';
-	private const NONE = 'Esta solicitud no tiene comprobante: lo tiene cada solicitud registrada.';
+	private const NONE = 'Esta solicitud no tiene comprobante.';
 	/** How a trail step reads, as the screens write it (src/requests.js). */
 	private const STEPS = ['asked' => 'Pidió', 'approved' => 'Aprobó', 'rejected' => 'Rechazó', 'adjusted' => 'Ajustó los días', 'registered' => 'Registró',
 		'withdrawn' => 'Desistió', 'cancellationAsked' => 'Pidió la anulación', 'cancellationConfirmed' => 'Confirmó la anulación',

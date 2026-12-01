@@ -30,11 +30,7 @@ class ReceiptsTest extends SeamTestCase {
 		self::$officer = self::person();
 		self::joins(self::$officer, 'role-recursos-humanos');
 		self::$year = self::thisYear();
-		self::$folder = trim(self::occ('groupfolders:create', self::FOLDER));
-		// An administrator's pick of the Overview groups gives HR the folder, as the app keeps it.
-		$admin = self::person();
-		self::joins($admin, 'admin');
-		self::assertSame(200, self::ocs($admin, 'POST', self::APP . '/settings/overview-groups', ['groups' => []])['status']);
+		self::$folder = self::restrictedFolder();
 		self::$cargo = 'role-receipt-' . bin2hex(random_bytes(4));
 		self::occ('group:add', '--display-name', self::CARGO, self::$cargo);
 		self::occ('config:app:set', 'recursos_humanos', 'establishment', '--value', self::ESTABLISHMENT);
@@ -43,7 +39,7 @@ class ReceiptsTest extends SeamTestCase {
 	}
 
 	public static function tearDownAfterClass(): void {
-		self::occ('groupfolders:delete', '--force', self::$folder);
+		self::removeFolder(self::$folder);
 		self::occ('group:delete', self::$cargo);
 		self::occ('config:app:delete', 'recursos_humanos', 'establishment');
 		parent::tearDownAfterClass();
@@ -160,7 +156,7 @@ class ReceiptsTest extends SeamTestCase {
 		$receipt = static fn (string $viewer, int $id): array => self::answer(self::ocs($viewer, 'GET', self::APP . "/requests/$id/receipt"));
 		$noRequest = [404, ['message' => 'No encontramos esa solicitud.']];
 
-		self::assertSame([404, ['message' => 'Esta solicitud no tiene comprobante: lo tiene cada solicitud registrada.']], $receipt($staff, $approved));
+		self::assertSame([404, ['message' => 'Esta solicitud no tiene comprobante.']], $receipt($staff, $approved));
 		self::assertSame($noRequest, $receipt($outsider, $registered), 'not theirs to read');
 		self::assertSame($noRequest, $receipt($staff, 999_999_999));
 		self::assertSame(404, self::ocs($staff, 'GET', self::APP . '/requests/folio/receipt')['status'], 'a Request is addressed by its id alone');

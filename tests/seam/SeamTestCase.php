@@ -25,6 +25,7 @@ abstract class SeamTestCase extends TestCase {
 	protected const APP = '/apps/recursos_humanos/api/v1';
 	/** The restricted folder, the team folder the suite's Provisionador makes, as a person's Files reach it. */
 	protected const FOLDER = 'Unidades/Recursos Humanos';
+	protected const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';
 	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	/** @var array<string, string> each account this class made, with its password */
@@ -44,6 +45,25 @@ abstract class SeamTestCase extends TestCase {
 			self::occ('group:removeuser', $group, $uid);
 		}
 		$this->cargos = [];
+	}
+
+	/**
+	 * The restricted folder, made as the suite's Provisionador makes it, which an administrator's
+	 * empty pick of the Overview groups gives to HR, as the app keeps it.
+	 *
+	 * @return string its id
+	 */
+	protected static function restrictedFolder(): string {
+		$folder = trim(self::occ('groupfolders:create', self::FOLDER));
+		$admin = self::person();
+		self::joins($admin, 'admin');
+		self::assertSame(200, self::ocs($admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => []])['status']);
+		return $folder;
+	}
+
+	/** Removes the restricted folder restrictedFolder() made, with what it holds. */
+	protected static function removeFolder(string $folder): void {
+		self::occ('groupfolders:delete', '--force', $folder);
 	}
 
 	/** A fresh account, unique to this run, and its login name. */

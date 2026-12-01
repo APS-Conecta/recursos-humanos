@@ -24,7 +24,6 @@ class RecordSheetTest extends SeamTestCase {
 
 	private const FILE = self::FOLDER . '/Planilla de respaldo.xlsx';
 	private const HR = 'role-recursos-humanos';
-	private const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';
 	private const PREVIEW = self::APP . '/record-sheet/preview';
 	private const CORRECTION = self::APP . '/record-sheet';
 	private const BALANCES = 'Saldos';
@@ -42,12 +41,11 @@ class RecordSheetTest extends SeamTestCase {
 		self::joins(self::$officer, self::HR);
 		self::$admin = self::person();
 		self::joins(self::$admin, 'admin');
-		self::$folder = trim(self::occ('groupfolders:create', self::FOLDER));
-		self::picks([]);
+		self::$folder = self::restrictedFolder();
 	}
 
 	public static function tearDownAfterClass(): void {
-		self::occ('groupfolders:delete', '--force', self::$folder);
+		self::removeFolder(self::$folder);
 		self::removeWorkbooks();
 	}
 

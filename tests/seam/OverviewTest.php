@@ -18,7 +18,6 @@ use DateTimeZone;
  * the current month, counted in días corridos, so the totals read the same any day the suite runs.
  */
 class OverviewTest extends SeamTestCase {
-	private const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';
 	private const ONLY_ADMIN = 'Solo un administrador de Nextcloud elige los grupos con vista general.';
 
 	private static string $officer;
