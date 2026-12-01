@@ -78,6 +78,12 @@ Recursos Humanos corrige un saldo con un motivo obligatorio, como un movimiento 
 un movimiento con su motivo, sin notificar a nadie, y la de un año cerrado se escribe en el año en curso como
 «Corrección de <año>» (`Recount::apply`). Una solicitud que pide más de lo disponible después de una corrección no se
 aprueba, y «Por decidir» lo dice (`Requests::approve`).
+Cada cambio de estado de una solicitud (enviada, decidida, conocida, desistida, anulación pedida, confirmada o no
+confirmada, registrada, anulación registrada y recalculada) y cada movimiento escrito es un evento de Nextcloud que la
+app de webhooks reenvía a otros sistemas (`Events::request`, `Events::movement`): lleva los identificadores, el RUT, el
+tipo de permiso, las fechas, los días y el estado, y la licencia médica va como «Ausente», solo con sus fechas. Cada
+decisión, registro, corrección, recálculo, jefatura asignada, subrogante, delegación y cambio de ajustes deja una línea
+en el registro de auditoría de Nextcloud, solo con identificadores (`Audit::log`).
 La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
 subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
 
@@ -100,8 +106,9 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
 - `make aps-drift`: prueba que las copias de aps-common (`vendor/aps/common/src`, `src/aps`) son iguales al paquete.
 - `make test`: las compuertas estáticas, en un contenedor PHP sin Nextcloud.
 - `make deps && make instance-up`: una instancia desechable de Nextcloud 34 con PostgreSQL 18 en
-  http://localhost:8094 (admin / admin), con los grupos de cargo que crea la suite, la app Carpetas de equipo y un
-  trabajador que corre la reescritura de la planilla de respaldo (`WORKER` en el `Makefile`).
+  http://localhost:8094 (admin / admin), con los grupos de cargo que crea la suite, la app Carpetas de equipo, el
+  registro de auditoría (`instance-up` en el `Makefile`), un trabajador que corre la reescritura de la planilla de
+  respaldo (`WORKER` en el `Makefile`) y un receptor de webhooks para la batería (`sink` en `compose.dev.yaml`).
 - `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS y occ.
 - `make openapi`: regenera `openapi.json`.
 - `make instance-clean`: borra la instancia y su base de datos.

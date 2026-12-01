@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\People;
 use APS\Common\Text;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
+use OCA\RecursosHumanos\Audit;
 use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonLogEntry;
@@ -134,6 +135,7 @@ class People {
 		private IUserManager $users,
 		private ITimeFactory $time,
 		private IDBConnection $db,
+		private Audit $audit,
 	) {
 	}
 
@@ -331,6 +333,7 @@ class People {
 			}
 			throw new Refused(self::SAME_DATE);
 		}
+		$this->audit->log('Regime changed in record %d', $person->getId());
 		return $this->view($person);
 	}
 
@@ -374,6 +377,7 @@ class People {
 				});
 			return $corrected;
 		}, $this->db);
+		$this->audit->log('Start date corrected in record %d', $person->getId());
 		return $this->view($person);
 	}
 
@@ -405,11 +409,11 @@ class People {
 	 */
 	public function correctBalance(string $actor, string $rut, string $leaveType, int $period, float $days, string $reason): array {
 		$this->mustWrite($actor);
-		$person = $this->atomic(function () use ($actor, $rut, $leaveType, $period, $days, $reason): Person {
+		[$person, $movement] = $this->atomic(function () use ($actor, $rut, $leaveType, $period, $days, $reason): array {
 			$person = $this->locked($actor, $rut);
-			$this->correct($actor, $person, $leaveType, $period, $days, $reason);
-			return $person;
+			return [$person, $this->correct($actor, $person, $leaveType, $period, $days, $reason)];
 		}, $this->db);
+		$this->corrected($movement);
 		return $this->view($person);
 	}
 
@@ -424,15 +428,16 @@ class People {
 	 */
 	public function correctBalanceTo(string $actor, string $rut, LeaveType $type, int $period, float $balance, string $reason): void {
 		$this->mustWrite($actor);
-		$this->atomic(function () use ($actor, $rut, $type, $period, $balance, $reason): void {
+		$movement = $this->atomic(function () use ($actor, $rut, $type, $period, $balance, $reason): ?Movement {
 			$person = $this->locked($actor, $rut);
 			$uid = $person->getUid();
 			$this->granted($person, $this->regimes->of($uid), $type, $period, $balance);
 			$difference = $balance - $this->ledger->balance($this->ledger->of($uid), $period, $type)['balance'];
-			if ($difference !== 0.0) {
-				$this->correct($actor, $person, $type->id(), $period, $difference, $reason);
-			}
+			return $difference === 0.0 ? null : $this->correct($actor, $person, $type->id(), $period, $difference, $reason);
 		}, $this->db);
+		if ($movement !== null) {
+			$this->corrected($movement);
+		}
 	}
 
 	/**
@@ -470,6 +475,7 @@ class People {
 			$this->people->update($person);
 			$this->log->insert($entry);
 		}, $this->db);
+		$this->audit->log('Jefatura assigned in record %d', $person->getId());
 		return $this->view($person);
 	}
 
@@ -506,9 +512,10 @@ class People {
 	/**
 	 * correctBalance()'s checks and correction Movement, on the record its caller locked.
 	 *
+	 * @return Movement the correction written
 	 * @throws Refused see correctBalance()
 	 */
-	private function correct(string $actor, Person $person, string $leaveType, int $period, float $days, string $reason): void {
+	private function correct(string $actor, Person $person, string $leaveType, int $period, float $days, string $reason): Movement {
 		$type = $this->rules->leaveType($leaveType);
 		if ($type === null || !$type->keepsBalance()) {
 			throw new Refused(self::CORRECTION_TYPE);
@@ -525,6 +532,12 @@ class People {
 			Reason::required($reason, self::CORRECTION_REASON));
 		$movement->setActor($actor);
 		$this->ledger->correct($movement, $period);
+		return $movement;
+	}
+
+	/** The audit log keeps a correction of a Balance, by its Movement. */
+	private function corrected(Movement $movement): void {
+		$this->audit->log('Balance corrected by Movement %d', $movement->getId());
 	}
 
 	private function mustWrite(string $actor): void {

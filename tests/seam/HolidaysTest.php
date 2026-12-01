@@ -75,7 +75,7 @@ class HolidaysTest extends SeamTestCase {
 		[$person, $id] = self::registered($from, $to);
 		$asked = self::request($person, $id);
 		$before = self::balance($person, 'annualLeave')['balance'];
-		$day = self::freeDay($from, $to);
+		$day = self::freeDay(self::$officer, $from, $to);
 		$name = 'Aniversario comunal ' . bin2hex(random_bytes(2));
 
 		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => $day, 'name' => $name, 'scope' => 'local']);
@@ -106,7 +106,7 @@ class HolidaysTest extends SeamTestCase {
 		[$person, $id] = self::registered($from, $to);
 		$asked = self::request($person, $id);
 		$before = self::balance($person, 'annualLeave')['balance'];
-		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => self::freeDay($from, $to), 'name' => 'Fiesta costumbrista', 'scope' => 'regional']);
+		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => self::freeDay(self::$officer, $from, $to), 'name' => 'Fiesta costumbrista', 'scope' => 'regional']);
 		self::assertSame(201, $added['status'], json_encode($added['data']));
 
 		$removed = self::ocs(self::$officer, 'POST', self::HOLIDAYS . "/{$added['data']['holiday']['id']}/removal");
@@ -129,7 +129,7 @@ class HolidaysTest extends SeamTestCase {
 		$request = $asked['data']['request'];
 		$available = self::balance($person, 'annualLeave')['available'];
 
-		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => self::freeDay($from, $to), 'name' => 'Feria regional', 'scope' => 'regional']);
+		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => self::freeDay(self::$officer, $from, $to), 'name' => 'Feria regional', 'scope' => 'regional']);
 
 		self::assertGreaterThanOrEqual(1, $added['data']['recounted'], json_encode($added['data']));
 		$recounted = self::request($person, $request['id']);
@@ -143,7 +143,7 @@ class HolidaysTest extends SeamTestCase {
 	}
 
 	public function testAHalfDayOnANewHolidayGetsItsHalfBackAndItsDaysStayTheSumOfItsYears(): void {
-		$day = self::freeDay(...self::week(8));
+		$day = self::freeDay(self::$officer, ...self::week(8));
 		$person = self::person();
 		self::completes(self::$officer, $person);
 		$asked = self::sends($person, ['leaveType' => 'administrativeDay', 'from' => $day, 'to' => $day, 'half' => 'morning']);
@@ -167,7 +167,7 @@ class HolidaysTest extends SeamTestCase {
 		[$from, $to] = self::week(4);
 		[$person, $id] = self::registered($from, $to);
 		$asked = self::request($person, $id);
-		$election = self::freeDay($from, $to);
+		$election = self::freeDay(self::$officer, $from, $to);
 		self::serves(['status' => 'success', 'data' => [
 			['date' => self::$year . '-01-01', 'title' => 'Año Nuevo', 'type' => 'Civil', 'inalienable' => true, 'extra' => 'Civil e Irrenunciable'],
 			['date' => $election, 'title' => 'Elecciones Presidenciales y Parlamentarias', 'type' => 'Civil', 'inalienable' => true, 'extra' => 'Civil e Irrenunciable'],
@@ -192,7 +192,7 @@ class HolidaysTest extends SeamTestCase {
 	public function testARefreshThatListsALocalDayMakesItNationalSoHrCannotRemoveIt(): void {
 		[$from, $to] = self::week(6);
 		[$person] = self::registered($from, $to);
-		$day = self::freeDay($from, $to);
+		$day = self::freeDay(self::$officer, $from, $to);
 		$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => $day, 'name' => 'Elecciones Primarias', 'scope' => 'local']);
 		self::assertSame(201, $added['status'], json_encode($added['data']));
 		$id = $added['data']['holiday']['id'];
@@ -211,7 +211,7 @@ class HolidaysTest extends SeamTestCase {
 	public function testWithNoHrOfficerTheRefreshStillTellsThePersonTheBalanceShowsTheReturnedDay(): void {
 		[$from, $to] = self::week(7);
 		[$person, $id] = self::registered($from, $to);
-		self::serves(['status' => 'success', 'data' => [['date' => self::freeDay($from, $to), 'title' => 'Elecciones Regionales', 'type' => 'Civil', 'inalienable' => true]]]);
+		self::serves(['status' => 'success', 'data' => [['date' => self::freeDay(self::$officer, $from, $to), 'title' => 'Elecciones Regionales', 'type' => 'Civil', 'inalienable' => true]]]);
 		$officers = json_decode(self::occ('group:list', '--output=json'), true, flags: JSON_THROW_ON_ERROR)[self::HR];
 		foreach ($officers as $uid) {
 			self::occ('group:removeuser', self::HR, $uid);
@@ -289,7 +289,7 @@ class HolidaysTest extends SeamTestCase {
 
 	public function testOnlyHrChangesTheListAndEachRefusalSaysWhy(): void {
 		$staff = self::person();
-		$day = self::freeDay(...self::week(5));
+		$day = self::freeDay(self::$officer, ...self::week(5));
 		$online = array_values(array_filter(self::holidays(self::$year)['holidays'], static fn (array $holiday): bool => $holiday['source'] === 'online'));
 		$refusals = [
 			'a national day' => [['date' => $day, 'name' => 'Feriado', 'scope' => 'national'], 'Elige si el día feriado es regional o local: los nacionales vienen con la aplicación.'],
@@ -325,17 +325,6 @@ class HolidaysTest extends SeamTestCase {
 	/** @return array{string, string} the week $week from this year's first Monday of October, Monday to Friday */
 	private static function week(int $week): array {
 		return [self::weekdayOf('october', $week, 0), self::weekdayOf('october', $week, 4)];
-	}
-
-	/** The first weekday from $from to $to that the year's list does not have. */
-	private static function freeDay(string $from, string $to): string {
-		$taken = array_column(self::holidays(self::$year)['holidays'], 'date');
-		for ($day = $from; $day <= $to; $day = date('Y-m-d', strtotime("$day +1 day"))) {
-			if ((int)date('N', strtotime($day)) < 6 && !in_array($day, $taken, true)) {
-				return $day;
-			}
-		}
-		self::fail("every weekday from $from to $to is a holiday already");
 	}
 
 	/** @return array{string, int} a fresh person with a complete record, and their Annual leave from $from to $to, approved and Registered */

@@ -11,6 +11,7 @@ use DateTimeImmutable;
 use LogicException;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
+use OCA\RecursosHumanos\Audit;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Delegation;
 use OCA\RecursosHumanos\Db\Movement;
@@ -21,6 +22,17 @@ use OCA\RecursosHumanos\Db\Request;
 use OCA\RecursosHumanos\Db\RequestMapper;
 use OCA\RecursosHumanos\Db\RequestStep;
 use OCA\RecursosHumanos\Db\RequestStepMapper;
+use OCA\RecursosHumanos\Events\Events;
+use OCA\RecursosHumanos\Events\RequestAcknowledged;
+use OCA\RecursosHumanos\Events\RequestCancellationAsked;
+use OCA\RecursosHumanos\Events\RequestCancellationConfirmed;
+use OCA\RecursosHumanos\Events\RequestCancellationNotConfirmed;
+use OCA\RecursosHumanos\Events\RequestCancellationRegistered;
+use OCA\RecursosHumanos\Events\RequestDecided;
+use OCA\RecursosHumanos\Events\RequestRecounted;
+use OCA\RecursosHumanos\Events\RequestRegistered;
+use OCA\RecursosHumanos\Events\RequestSubmitted;
+use OCA\RecursosHumanos\Events\RequestWithdrawn;
 use OCA\RecursosHumanos\Forbidden;
 use OCA\RecursosHumanos\Ledger\Absence;
 use OCA\RecursosHumanos\Ledger\Grants;
@@ -164,9 +176,9 @@ class Requests {
 	private const SICK_LEAVE_CANCELLATION = 'La licencia médica la corrige Recursos Humanos.';
 	private const OVER_ANNUAL_LEAVE = 'No devuelve días del feriado legal registrado (%s): regla del establecimiento «%s».';
 	private const FOLIO_RANGE = 'folio %d, %s';
-	/** A Sick leave's Leave type and title to everyone but its person and HR. */
-	private const ABSENT = 'absent';
-	private const ABSENT_TITLE = 'Ausente';
+	/** A Sick leave's Leave type and title to everyone but its person and HR, outside systems among them (Events). */
+	public const ABSENT = 'absent';
+	public const ABSENT_TITLE = 'Ausente';
 	private const NOT_YET = 'Tendrás feriado legal desde el %s, al cumplir más de un año de servicio.';
 	private const NOBODY = 'Nadie puede decidir tu solicitud: no tienes jefatura directa y el establecimiento no tiene Director/a en la app. Avísale a Recursos Humanos.';
 	private const NO_DAYS = 'En esas fechas no hay días hábiles: son fines de semana o días feriados.';
@@ -236,6 +248,8 @@ class Requests {
 		private IUserManager $users,
 		private ITimeFactory $time,
 		private IDBConnection $db,
+		private Events $events,
+		private Audit $audit,
 	) {
 	}
 
@@ -557,6 +571,7 @@ class Requests {
 		}, $this->db);
 
 		$this->notices->registered($request, $this->accounts->name($viewer));
+		$this->registered($request);
 		return $this->one($viewer, $id);
 	}
 
@@ -601,6 +616,7 @@ class Requests {
 			$request = new Request();
 			$request->setUid($uid);
 			$request->setLeaveType($type->id());
+			$request->setKind(RequestKind::Leave->value);
 			$request->setStartsOn($from);
 			$request->setEndsOn($to);
 			$request->setDays($count['days']);
@@ -611,6 +627,7 @@ class Requests {
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, $note));
 			return $request;
 		}, $this->db);
+		$this->registered($request);
 		return $this->one($viewer, $request->getId());
 	}
 
@@ -637,6 +654,7 @@ class Requests {
 		}, $this->db);
 
 		$this->notices->acknowledged($request);
+		$this->events->request(RequestAcknowledged::class, $request);
 		return $this->one($viewer, $id);
 	}
 
@@ -699,6 +717,7 @@ class Requests {
 			$step->setDays($days);
 			$this->steps->insert($step);
 		}, $this->db);
+		$this->audit->log('Request %d days adjusted', $id);
 		return $this->one($viewer, $id);
 	}
 
@@ -724,6 +743,7 @@ class Requests {
 		}, $this->db);
 
 		$this->notices->withdrawn($request, $this->accounts->name($viewer), $this->deciders->of($this->person($request)));
+		$this->events->request(RequestWithdrawn::class, $request);
 		return $this->one($viewer, $id);
 	}
 
@@ -758,6 +778,7 @@ class Requests {
 		}, $this->db);
 
 		$this->notices->cancellationAsked($request, $this->accounts->name($viewer), $this->deciders->of($this->person($request)));
+		$this->events->request(RequestCancellationAsked::class, $request);
 		return $this->one($viewer, $id);
 	}
 
@@ -814,6 +835,8 @@ class Requests {
 		}, $this->db);
 
 		$this->notices->cancelled($request, $this->accounts->name($viewer));
+		$this->events->request(RequestCancellationRegistered::class, $request);
+		$this->audit->log('Request %d cancellation registered', $id);
 		return $this->one($viewer, $id);
 	}
 
@@ -952,6 +975,8 @@ class Requests {
 		$officers = $this->access->hrOfficers();
 		foreach ($recounted as [$request, $returned]) {
 			$this->notices->recounted($request, $this->accounts->name($request->getUid()), $day, $holiday, $this->unitOf($request), $returned, $returned ? $officers : []);
+			$this->events->request(RequestRecounted::class, $request);
+			$this->audit->log('Request %d recounted', $request->getId());
 		}
 		return count($recounted);
 	}
@@ -991,6 +1016,7 @@ class Requests {
 			if (!$this->requests->move($request->getId(), RequestState::Pending->value, $state->value)) {
 				throw new Refused(self::DECIDED);
 			}
+			$request->setState($state->value);
 			if ($cited !== $request->cited()) {
 				$request->setRuleVersions(json_encode($cited, JSON_THROW_ON_ERROR));
 				$this->requests->update($request);
@@ -1001,6 +1027,8 @@ class Requests {
 
 		$this->notices->decided($request, $this->accounts->name($viewer), $kind, $decider->capacity,
 			$decider->standsInFor === null ? null : $this->accounts->name($decider->standsInFor), $reason);
+		$this->events->request(RequestDecided::class, $request);
+		$this->audit->log('Request %d %s', $id, $kind->value);
 		return $this->one($viewer, $id);
 	}
 
@@ -1047,7 +1075,16 @@ class Requests {
 		}, $this->db);
 
 		$this->notices->cancellationDecided($request, $this->accounts->name($viewer), $kind, $reason);
+		$confirmed = $kind === StepKind::CancellationConfirmed;
+		$this->events->request($confirmed ? RequestCancellationConfirmed::class : RequestCancellationNotConfirmed::class, $request);
+		$this->audit->log($confirmed ? 'Request %d cancellation confirmed' : 'Request %d cancellation not confirmed', $id);
 		return $this->one($viewer, $id);
+	}
+
+	/** A Request just Registered: RequestRegistered tells whoever listens, and the audit log keeps it. */
+	private function registered(Request $request): void {
+		$this->events->request(RequestRegistered::class, $request);
+		$this->audit->log('Request %d registered', $request->getId());
 	}
 
 	/**
@@ -1608,12 +1645,13 @@ class Requests {
 	}
 
 	/**
-	 * Who decides the Request just asked hears of it: its decider, or HR for the Director's own;
-	 * nobody for a type that needs no approval.
+	 * RequestSubmitted tells whoever listens, and who decides the Request just asked hears of it:
+	 * its decider, or HR for the Director's own; nobody for a type that needs no approval.
 	 *
 	 * @return RecursosHumanosRequest
 	 */
 	private function asked(string $viewer, Request $request, Unit $unit): array {
+		$this->events->request(RequestSubmitted::class, $request);
 		$uid = $request->getUid();
 		$type = $this->typeOf($request);
 		$person = $this->people->byUid($uid);

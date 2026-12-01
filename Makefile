@@ -58,6 +58,11 @@ instance-up:
 	$(COMPOSE) exec nextcloud chown www-data:www-data /var/www/html/custom_apps
 	$(OCC) app:enable groupfolders 2>/dev/null || $(OCC) app:install groupfolders
 	$(OCC) app:enable recursos_humanos
+	# Nextcloud's audit log, which the app writes one line to per audited action. admin_audit
+	# writes at info, below the default warn level: let its lines through, and only its
+	# (auditoria's Makefile).
+	$(OCC) app:enable admin_audit
+	$(OCC) config:system:set log.condition apps 0 --value=admin_audit
 	# Restart AFTER enabling: the web workers cache the route collection and the enabled apps
 	# in APCu, and occ cannot invalidate it (Estadística's Makefile, farmacia d4b7e43).
 	$(COMPOSE) restart nextcloud

@@ -13,6 +13,7 @@ use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\MovementMapper;
 use OCA\RecursosHumanos\Db\RuleVersion;
 use OCA\RecursosHumanos\Db\YearCloseRunMapper;
+use OCA\RecursosHumanos\Events\Events;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\WorkingDays\Unit;
@@ -46,6 +47,7 @@ class Ledger {
 		private YearCloseRunMapper $closes,
 		private ITimeFactory $time,
 		private IJobList $jobs,
+		private Events $events,
 	) {
 	}
 
@@ -65,7 +67,7 @@ class Ledger {
 			return false;
 		}
 		$this->holders[$onceKey][$uid] = true;
-		$this->jobs->add(RecordSheetRewrite::class);
+		$this->written($movement);
 		return true;
 	}
 
@@ -89,7 +91,13 @@ class Ledger {
 			$movement->setReason(sprintf('Corrección de %d: %s', $year, $movement->getReason()));
 		}
 		$this->movements->insert($movement);
+		$this->written($movement);
+	}
+
+	/** After each Movement written: the Record sheet's rewrite is queued, and MovementWritten tells whoever listens. */
+	private function written(Movement $movement): void {
 		$this->jobs->add(RecordSheetRewrite::class);
+		$this->events->movement($movement);
 	}
 
 	/**
