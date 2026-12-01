@@ -11,6 +11,7 @@ use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\StandInMapper;
 use OCA\RecursosHumanos\Forbidden;
+use OCA\RecursosHumanos\RecordSheet\TeamFolder;
 use OCA\RecursosHumanos\Refused;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
@@ -45,6 +46,7 @@ class Access {
 		private PersonMapper $people,
 		private StandInMapper $standIns,
 		private ITimeFactory $time,
+		private TeamFolder $folder,
 	) {
 	}
 
@@ -78,7 +80,7 @@ class Access {
 
 	/**
 	 * An administrator picks the Overview groups, replacing the earlier pick; none leaves HR alone
-	 * reading everyone.
+	 * reading everyone. The restricted folder's groups follow the pick at once (TeamFolder).
 	 *
 	 * @param list<string> $groups the groups' ids
 	 * @return array{groups: list<array{id: string, name: string}>, choices: list<array{id: string, name: string}>}
@@ -94,6 +96,7 @@ class Access {
 			}
 		}
 		$this->config->setValueArray(Application::APP_ID, self::OVERVIEW_GROUPS, $ids);
+		$this->folder->keepGroups($ids);
 		return $this->overviewGroups($actor);
 	}
 
@@ -108,7 +111,7 @@ class Access {
 	}
 
 	/** @return list<string> the Overview groups' ids, as an administrator picked them */
-	private function picked(): array {
+	public function picked(): array {
 		return array_values(array_filter($this->config->getValueArray(Application::APP_ID, self::OVERVIEW_GROUPS), 'is_string'));
 	}
 

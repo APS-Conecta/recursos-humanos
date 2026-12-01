@@ -152,6 +152,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   year's grants and one «Carga inicial» Movement per typed Balance they do not already give, the previous year's in
   that period, which `days.periods` lists. API v1: `GET initial-load/template`, `POST initial-load/preview` and
   `POST initial-load`; a Movement's `kind` adds `initialLoad`.
+- The Record sheet and the restricted folder (#20). After each API v1 call that is neither a GET nor refused, and
+  after each Movement written, a queued background job rewrites «Planilla de respaldo.xlsx» with the sheets Saldos
+  (the Initial load's columns), Solicitudes (a Sick leave as «Ausente», its dates alone), Movimientos and Totales
+  (this year's and this month's) in the team folder at «Unidades/Recursos Humanos», which the suite's Provisionador
+  creates. The app gives that folder to HR's cargo group, with every permission, and to the Overview groups, read-only,
+  and to no one else, on each rewrite and on each Overview-group pick. «Ajustes › Planilla de respaldo» takes a
+  corrected copy back through the Initial load's checked upload: a record's row must keep its record's columns, each
+  Balance it changes is previewed, and only «Guardar» writes it as one correction. API v1:
+  `POST record-sheet/preview` and `POST record-sheet`.
 - The Year close (#16). On 1 January a background job closes the year before: the unused days of Administrative
   days, Training and a Local leave type that lapses lapse; Annual leave lapses unless the person's Accumulation of
   that year is Registered, and never more than two periods are kept, so an older one lapses; the days a person's

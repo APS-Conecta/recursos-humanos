@@ -13,9 +13,9 @@ use DOMElement;
 use ZipArchive;
 
 /**
- * The Initial load's workbooks as a spreadsheet program reads and fills them, with ZipArchive and
- * DOM (recursos-humanos#19): a filled text cell is a shared string, the form Excel and LibreOffice
- * save. Each workbook a class writes is removed when it ends.
+ * The Initial load's workbooks (recursos-humanos#19) and the Record sheet (#20) as a spreadsheet
+ * program reads and fills them, with ZipArchive and DOM: a filled text cell is a shared string,
+ * the form Excel and LibreOffice save. Each workbook a class writes is removed when it ends.
  */
 trait Workbooks {
 	private const TEMPLATE = self::APP . '/initial-load/template';
@@ -25,6 +25,9 @@ trait Workbooks {
 	private const SHEET = 'Personas';
 	private const ACCOUNT = 'Cuenta';
 	private const ANNUAL_LEAVE = 'Saldo Feriado legal';
+	private const ADMINISTRATIVE_DAYS = 'Saldo Días administrativos';
+	/** The refusal of a typed Balance out of its range. */
+	private const BALANCE = 'El saldo de %s %d va de 0 a %s, en días enteros o medios días: lo que ese año le concede hasta hoy.';
 	/** The column of the previous period's Annual leave, by its year. */
 	private const ACCUMULATED = 'Saldo Feriado legal %d';
 
@@ -70,16 +73,16 @@ trait Workbooks {
 	}
 
 	/**
-	 * Types each row's values into «Personas» under their headers, as a person does in a
-	 * spreadsheet program: on the account's template row, or on a new row below for an account
-	 * the template does not list or one already typed here.
+	 * Types each row's values into $sheet («Personas» unless named) under their headers, as a
+	 * person does in a spreadsheet program: on the account's row, or on a new row below for an
+	 * account the sheet does not list or one already typed here.
 	 *
 	 * @param list<array{string, array<string, string|int|float>}> $rows each account and its values by header
 	 */
-	private static function fill(string $path, array $rows): void {
-		$columns = array_flip(self::cells($path, self::SHEET)[1]);
+	private static function fill(string $path, array $rows, string $sheet = self::SHEET): void {
+		$columns = array_flip(self::cells($path, $sheet)[1]);
 		$zip = self::zip($path);
-		$part = self::part($zip, self::SHEET);
+		$part = self::part($zip, $sheet);
 		$sheet = self::xml((string)$zip->getFromName($part));
 		$strings = self::strings($zip);
 		$hadStrings = $zip->locateName('xl/sharedStrings.xml') !== false;
@@ -144,6 +147,63 @@ trait Workbooks {
 			$zip->addFromString('xl/_rels/workbook.xml.rels', str_replace('</Relationships>', '<Relationship Id="rIdStrings" Type="' . self::RELATIONSHIPS . '/sharedStrings" Target="sharedStrings.xml"/></Relationships>', $relations));
 		}
 		$zip->close();
+	}
+
+	/** @return list<array<string, string>> each row of the sheet below its headers, as header → value */
+	private static function table(string $path, string $sheet): array {
+		$cells = self::cells($path, $sheet);
+		$headers = $cells[1];
+		$rows = [];
+		foreach (array_slice($cells, 1) as $row) {
+			$named = [];
+			foreach ($row as $column => $value) {
+				$named[$headers[$column]] = $value;
+			}
+			$rows[] = $named;
+		}
+		return $rows;
+	}
+
+	/** @return array<string, array<string, string>> each row of the sheet below its headers, by its value in $column */
+	private static function byColumn(string $path, string $sheet, string $column): array {
+		return array_column(self::table($path, $sheet), null, $column);
+	}
+
+	/** @return list<string> the workbook's sheets, in its order */
+	private static function sheets(string $path): array {
+		$zip = self::zip($path);
+		$workbook = self::xml((string)$zip->getFromName('xl/workbook.xml'));
+		$zip->close();
+		return array_map(static fn (DOMElement $sheet): string => $sheet->getAttribute('name'), iterator_to_array($workbook->getElementsByTagNameNS(self::MAIN, 'sheet')));
+	}
+
+	/** $bytes, a workbook, in a file of this class's with one part's text changed. */
+	private static function edited(string $bytes, string $part, string $from, string $to): string {
+		$path = self::saved($bytes);
+		$zip = self::zip($path);
+		$xml = (string)$zip->getFromName($part);
+		self::assertStringContainsString($from, $xml);
+		$zip->addFromString($part, str_replace($from, $to, $xml));
+		$zip->close();
+		return $path;
+	}
+
+	/** $bytes, a workbook, in a file of this class's with one more filled row in $sheet than an upload reads. */
+	private static function tooManyRows(string $bytes, string $sheet): string {
+		$path = self::saved($bytes);
+		self::fill($path, array_map(static fn (int $i): array => ["nobody-$i", ['RUT' => 'x']], range(1, 2001)), $sheet);
+		return $path;
+	}
+
+	/** A small file that inflates past what an upload reads: a zip bomb's shape. */
+	private static function bomb(): string {
+		$path = self::saved('');
+		$zip = new ZipArchive();
+		self::assertTrue($zip->open($path, ZipArchive::OVERWRITE));
+		$zip->addFromString('xl/workbook.xml', '<workbook/>');
+		$zip->addFromString('xl/padding.bin', str_repeat("\0", 20 * 1024 * 1024 + 1));
+		$zip->close();
+		return $path;
 	}
 
 	/** @return list<string> the workbook's shared strings */

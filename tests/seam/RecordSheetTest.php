@@ -1,0 +1,302 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\RecursosHumanos\Tests\Seam;
+
+use ZipArchive;
+
+/**
+ * The Record sheet and the restricted folder (recursos-humanos#20): after a change the app
+ * rewrites «Planilla de respaldo.xlsx», with its sheets Saldos, Solicitudes, Movimientos and
+ * Totales, in the team folder at Unidades/Recursos Humanos, which only HR's cargo group and the
+ * Overview groups open; a corrected copy comes back through the Initial load's checked upload.
+ *
+ * The folder is made here as the suite's Provisionador makes it, and the sheet is read over
+ * WebDAV, as Files reaches it, and as a spreadsheet program reads and fills it (Workbooks).
+ */
+class RecordSheetTest extends SeamTestCase {
+	use Workbooks {
+		tearDownAfterClass as removeWorkbooks;
+	}
+
+	private const FOLDER = 'Unidades/Recursos Humanos';
+	private const FILE = self::FOLDER . '/Planilla de respaldo.xlsx';
+	private const HR = 'role-recursos-humanos';
+	private const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';
+	private const PREVIEW = self::APP . '/record-sheet/preview';
+	private const CORRECTION = self::APP . '/record-sheet';
+	private const BALANCES = 'Saldos';
+	private const RECORD_CHANGED = 'Los datos de la ficha se corrigen en «Personal»: en la planilla de respaldo corrige solo los saldos.';
+	/** What a group may do in a team folder: everything (31), or read alone (1). */
+	private const EVERYTHING = 31;
+	private const READ = 1;
+
+	private static string $officer;
+	private static string $admin;
+	private static string $folder;
+
+	public static function setUpBeforeClass(): void {
+		self::$officer = self::person();
+		self::joins(self::$officer, self::HR);
+		self::$admin = self::person();
+		self::joins(self::$admin, 'admin');
+		self::$folder = trim(self::occ('groupfolders:create', self::FOLDER));
+		self::picks([]);
+	}
+
+	public static function tearDownAfterClass(): void {
+		self::occ('groupfolders:delete', '--force', self::$folder);
+		self::removeWorkbooks();
+	}
+
+	public function testARegistrationReachesTheRecordSheetWithinAMinuteInItsFourSheets(): void {
+		$director = self::person();
+		self::joins($director, 'role-director-cesfam');
+		$staff = self::person();
+		$rut = self::completes(self::$officer, $staff);
+		$day = self::march(2, 1);
+
+		// Without a Jefatura, the Director decides.
+		$id = (string)self::approvedAndRegistered(self::$officer, $director, $staff, 'administrativeDay', $day, $day);
+
+		$path = self::sheetOnce(static fn (string $path): bool => (self::byColumn($path, 'Solicitudes', 'Solicitud')[$id]['Estado'] ?? null) === 'Registrada');
+		self::assertSame([self::BALANCES, 'Solicitudes', 'Movimientos', 'Totales'], self::sheets($path));
+		$template = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
+		self::assertSame(self::cells($template, self::SHEET)[1], self::cells($path, self::BALANCES)[1], 'Saldos has the Initial load\'s columns');
+		$balances = self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff];
+		// Ley 19.378 art. 59 grants six Administrative days a year: the registered one leaves five.
+		self::assertSame([$rut, 'Valentina Paz', 'Soto Ibarra', (string)self::serial('2019-03-04'), '26', 'Estatuto APS', '5'],
+			[$balances['RUT'], $balances['Nombres'], $balances['Apellidos'], $balances['Fecha de ingreso'], $balances['Servicio anterior (meses)'], $balances['Régimen'], $balances[self::ADMINISTRATIVE_DAYS]]);
+		self::assertArrayNotHasKey('Jefatura (cuenta)', $balances, 'no Jefatura, no account');
+		$request = self::byColumn($path, 'Solicitudes', 'Solicitud')[$id];
+		self::assertSame([$staff, $rut, 'Días administrativos', (string)self::serial($day), (string)self::serial($day), '1'],
+			[$request['Cuenta'], $request['RUT'], $request['Permiso'], $request['Desde'], $request['Hasta'], $request['Días u horas']]);
+		$used = array_values(array_filter(self::table($path, 'Movimientos'), static fn (array $row): bool => ($row['Solicitud'] ?? null) === $id));
+		self::assertSame([[$staff, $rut, 'Días administrativos', 'Uso', '-1']],
+			array_map(static fn (array $row): array => [$row['Cuenta'], $row['RUT'], $row['Permiso'], $row['Movimiento'], $row['Cantidad']], $used));
+		$totals = array_values(array_filter(self::table($path, 'Totales'), static fn (array $row): bool => $row['Permiso'] === 'Días administrativos'));
+		self::assertSame(['Año', 'Mes'], array_column($totals, 'Período'));
+		self::assertGreaterThanOrEqual(1, (float)$totals[0]['Registrados'], 'the year\'s totals count the registered day');
+		self::assertSame([(string)self::serial(self::thisYear() . '-01-01'), (string)self::serial(self::thisYear() . '-12-31')], [$totals[0]['Desde'], $totals[0]['Hasta']]);
+	}
+
+	public function testAMovementOccWritesReachesTheRecordSheetToo(): void {
+		$year = self::thisYear();
+		$staff = self::person();
+		// Fifteen years of service on 31 December: the Annual leave rises from 15 to 20 días hábiles (Ley 19.378 art. 18).
+		$start = sprintf('%d-12-31', $year - 15);
+		$rut = self::completes(self::$officer, $staff, ['startDate' => $start, 'regimeFrom' => $start, 'priorMonths' => 0]);
+		// The rewrite the completion queued is done, so only the occ run below can bring the rise.
+		self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff]));
+
+		self::occ('recursos_humanos:grants', "--date=$year-12-31");
+
+		$rise = static fn (string $path): array => array_values(array_filter(self::table($path, 'Movimientos'),
+			static fn (array $row): bool => $row['Cuenta'] === $staff && $row['Movimiento'] === 'Concesión por años de servicio'));
+		$path = self::sheetOnce(static fn (string $path): bool => $rise($path) !== []);
+		self::assertSame([[$rut, 'Feriado legal', (string)$year, (string)self::serial("$year-12-31"), '5']],
+			array_map(static fn (array $row): array => [$row['RUT'], $row['Permiso'], $row['Período'], $row['Fecha'], $row['Cantidad']], $rise($path)));
+	}
+
+	public function testASickLeaveReadsAusenteWithItsDatesAlone(): void {
+		$staff = self::staff(self::$officer);
+		$from = self::march(2, 2);
+		$id = (string)self::recordsSickLeave(self::$officer, ['rut' => self::entry(self::$officer, $staff)['rut'], 'from' => $from, 'to' => $from])['data']['request']['id'];
+
+		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, 'Solicitudes', 'Solicitud')[$id]));
+
+		$request = self::byColumn($path, 'Solicitudes', 'Solicitud')[$id];
+		self::assertSame(['Ausente', (string)self::serial($from), null], [$request['Permiso'], $request['Desde'], $request['Días u horas'] ?? null]);
+		self::assertStringNotContainsString('Licencia médica', implode(' ', $request));
+	}
+
+	public function testOnlyHrAndTheOverviewGroupsOpenTheFolderAsTheOverviewPickChanges(): void {
+		$outsider = self::staff(self::$officer);
+		$member = self::person();
+		$group = 'overview-' . bin2hex(random_bytes(4));
+		self::occ('group:add', $group);
+		self::joins($member, $group);
+		$opens = static fn (): array => array_map(self::opens(...), [self::$officer, $member, $outsider]);
+
+		self::picks([$group]);
+
+		self::assertEquals([self::HR => self::EVERYTHING, $group => self::READ], self::folderGroups());
+		self::assertSame([207, 207, 404], $opens());
+
+		self::picks([]);
+
+		self::assertSame([self::HR => self::EVERYTHING], self::folderGroups());
+		self::assertSame([207, 404, 404], $opens());
+		self::occ('group:delete', $group);
+	}
+
+	public function testTheRewriteGivesTheFolderBackToHrAndTheOverviewGroupsAlone(): void {
+		self::occ('groupfolders:group', self::$folder, 'admin', 'read');
+		self::occ('groupfolders:group', self::$folder, self::HR, 'read');
+
+		$staff = self::staff(self::$officer);
+
+		self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff]));
+		self::assertSame([self::HR => self::EVERYTHING], self::folderGroups());
+	}
+
+	public function testACorrectedRecordSheetPreviewsEachChangedBalanceAndSavesItAsACorrectionOnlyOnGuardar(): void {
+		$year = self::thisYear();
+		[$corrected, $unchanged, $renamed, $overdrawn] = [self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer)];
+		$newcomer = self::person();
+		$newcomerRut = self::rut();
+		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$overdrawn]));
+		self::fill($path, [
+			[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]],
+			[$renamed, ['Nombres' => 'Valentina', self::ADMINISTRATIVE_DAYS => 4]],
+			[$overdrawn, [self::ADMINISTRATIVE_DAYS => 6.5]],
+			self::fourYearsRow($newcomer, $newcomerRut, $year),
+		], self::BALANCES);
+		$expected = [$corrected => null, $renamed => self::RECORD_CHANGED, $overdrawn => sprintf(self::BALANCE, 'Días administrativos', $year, '6'), $newcomer => null];
+
+		$preview = self::upload(self::$officer, self::PREVIEW, $path);
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		self::assertEqualsCanonicalizing($expected, array_column($preview['data']['rows'], 'reason', 'uid'), 'a row that changes no Balance is left out');
+		$rows = array_column($preview['data']['rows'], null, 'uid');
+		self::assertSame([['administrativeDay', $year, 4.5]],
+			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $rows[$corrected]['balances']));
+		self::assertSame(6.0, (float)self::balance($corrected, 'administrativeDay')['balance'], 'nothing is written before «Guardar»');
+		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomerRut")['status']);
+
+		$saved = self::upload(self::$officer, self::CORRECTION, $path);
+
+		self::assertSame(201, $saved['status'], json_encode($saved['data']));
+		self::assertEqualsCanonicalizing($expected, array_column($saved['data']['rows'], 'reason', 'uid'));
+		self::assertSame(2, $saved['data']['saved']);
+		self::assertSame(4.5, (float)self::balance($corrected, 'administrativeDay')['balance']);
+		$correction = self::movements($corrected, 'kind', 'correction');
+		self::assertSame([['administrativeDay', $year, -1.5, self::$officer]],
+			array_map(static fn (array $movement): array => [$movement['leaveType'], $movement['period'], (float)$movement['quantity'], $movement['actor']['uid']], $correction));
+		self::assertStringStartsWith('Planilla de respaldo corregida', $correction[0]['reason']);
+		foreach ([$unchanged, $renamed, $overdrawn] as $untouched) {
+			self::assertSame([6.0, []], [(float)self::balance($untouched, 'administrativeDay')['balance'], self::movements($untouched, 'kind', 'correction')]);
+		}
+		self::assertSame('Valentina Paz', self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::entry(self::$officer, $renamed)['rut'])['data']['person']['givenNames']);
+		self::assertSame(200, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomerRut")['status'], 'an account without a record loads as the Initial load loads it');
+	}
+
+	public function testSavingTheSameCorrectedRecordSheetTwiceWritesOneCorrection(): void {
+		$corrected = self::staff(self::$officer);
+		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$corrected]));
+		self::fill($path, [[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]]], self::BALANCES);
+
+		$first = self::upload(self::$officer, self::CORRECTION, $path);
+		$second = self::upload(self::$officer, self::CORRECTION, $path);
+
+		self::assertSame([201, 201], [$first['status'], $second['status']], json_encode($second['data']));
+		self::assertSame(4.5, (float)self::balance($corrected, 'administrativeDay')['balance']);
+		self::assertSame([-1.5], array_map(static fn (array $movement): float => (float)$movement['quantity'], self::movements($corrected, 'kind', 'correction')));
+	}
+
+	/** @return array<string, array{string, string}> each workbook the upload cannot read, through each route that reads one */
+	public static function unreadable(): array {
+		$faults = ['no file' => 'none', 'not a workbook' => 'text', 'over 5 MB' => 'heavy', 'inflates past 20 MB' => 'bomb',
+			'no «Saldos» sheet' => 'sheet', 'a header missing' => 'header', 'over 2000 filled rows' => 'rows'];
+		$cases = [];
+		foreach (['preview' => self::PREVIEW, 'save' => self::CORRECTION] as $route => $path) {
+			foreach ($faults as $name => $fault) {
+				$cases["$route: $name"] = [$path, $fault];
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider unreadable
+	 */
+	public function testARecordSheetTheUploadCannotReadIsRefusedWhole(string $route, string $fault): void {
+		$file = match ($fault) {
+			'none' => null,
+			'text' => self::saved('RUT;Nombres'),
+			'heavy' => self::saved(random_bytes(5 * 1024 * 1024 + 1)),
+			'bomb' => self::bomb(),
+			'sheet' => self::edited(self::sheetBytes(), 'xl/workbook.xml', 'name="Saldos"', 'name="Hoja1"'),
+			'header' => self::edited(self::sheetBytes(), 'xl/worksheets/sheet1.xml', '>RUT</t>', '>Rut chileno</t>'),
+			'rows' => self::tooManyRows(self::sheetBytes(), self::BALANCES),
+		};
+		$reason = match ($fault) {
+			'none' => 'Elige la planilla de respaldo corregida para subirla.',
+			'text' => 'El archivo no es una planilla Excel (.xlsx).',
+			'heavy' => 'La planilla pesa más de 5 MB.',
+			'bomb' => 'La planilla es demasiado grande para leerla (más de 20 MB descomprimida).',
+			'sheet' => 'La planilla no trae la hoja «Saldos»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
+			'header' => 'La hoja «Saldos» no trae la columna «RUT»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
+			'rows' => 'La hoja «Saldos» trae más de 2000 filas completadas.',
+		};
+
+		self::assertSame([422, ['message' => $reason]], self::answer(self::upload(self::$officer, $route, $file)));
+	}
+
+	/** @return array<string, array{string}> */
+	public static function routes(): array {
+		return ['preview' => [self::PREVIEW], 'save' => [self::CORRECTION]];
+	}
+
+	/**
+	 * @dataProvider routes
+	 */
+	public function testOnlyHrPreviewsOrSavesACorrectedRecordSheet(string $route): void {
+		$path = self::saved(self::sheetBytes());
+
+		self::assertSame([403, ['message' => 'Solo Recursos Humanos sube la planilla de respaldo corregida.']],
+			self::answer(self::upload(self::staff(self::$officer), $route, $path)));
+	}
+
+	/** An administrator picks the Overview groups. */
+	private static function picks(array $groups): void {
+		self::assertSame(200, self::ocs(self::$admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => $groups])['status']);
+	}
+
+	/**
+	 * What the person's WebDAV answers for the folder, as Files reaches it: their Files first, as
+	 * Unidades is no folder but where team folders mount, then the folder.
+	 */
+	private static function opens(string $person): int {
+		self::dav($person, 'PROPFIND', '');
+		return self::dav($person, 'PROPFIND', self::FOLDER)['status'];
+	}
+
+	/** @return array<string, int> the team folder's groups and what each may do, as Team folders lists them */
+	private static function folderGroups(): array {
+		foreach (json_decode(self::occ('groupfolders:list', '--output=json'), true, flags: JSON_THROW_ON_ERROR) as $folder) {
+			if ((string)$folder['id'] === self::$folder) {
+				return $folder['groups_list'];
+			}
+		}
+		self::fail('the team folder is gone');
+	}
+
+	/**
+	 * The Record sheet as the HR officer reads it over WebDAV, in a file of this class's, once
+	 * $ready holds for it; it must within a minute, the rewrite's target (recursos-humanos#1).
+	 *
+	 * @param callable(string): bool $ready
+	 */
+	private static function sheetOnce(callable $ready): string {
+		$deadline = microtime(true) + 60;
+		self::opens(self::$officer);
+		do {
+			$answer = self::dav(self::$officer, 'GET', self::FILE);
+			if ($answer['status'] === 200 && (new ZipArchive())->open($path = self::saved($answer['body'])) === true && $ready($path)) {
+				return $path;
+			}
+			usleep(500_000);
+		} while (microtime(true) < $deadline);
+		self::fail('the Record sheet did not show the change within a minute');
+	}
+
+	/** The Record sheet's bytes once it holds a record, as HR reads them over WebDAV. */
+	private static function sheetBytes(): string {
+		$staff = self::staff(self::$officer);
+		return (string)file_get_contents(self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff])));
+	}
+}

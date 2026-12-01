@@ -6,9 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
-use DOMElement;
-use ZipArchive;
-
 /**
  * «Carga inicial» (recursos-humanos#19): HR downloads the Excel template of the accounts without
  * a record, fills it, and uploads it; the app checks every row and previews the accepted and the
@@ -23,9 +20,7 @@ class InitialLoadTest extends SeamTestCase {
 	private const PREVIEW = self::APP . '/initial-load/preview';
 	private const HR = 'role-recursos-humanos';
 	private const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-	private const ADMINISTRATIVE_DAYS = 'Saldo Días administrativos';
 	private const TRAINING = 'Saldo Capacitación';
-	private const BALANCE = 'El saldo de %s %d va de 0 a %s, en días enteros o medios días: lo que ese año le concede hasta hoy.';
 
 	private static string $officer;
 
@@ -47,7 +42,7 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame([self::ACCOUNT, 'Nombre en la cuenta', 'RUT', 'Nombres', 'Apellidos', 'Fecha de ingreso', 'Servicio anterior (meses)',
 			'Jefatura (cuenta)', 'Régimen', self::ANNUAL_LEAVE, sprintf(self::ACCUMULATED, self::thisYear() - 1), self::ADMINISTRATIVE_DAYS, self::TRAINING],
 			array_slice(self::headers($path), 0, 13));
-		$rows = self::rows($path);
+		$rows = self::byColumn($path, self::SHEET, self::ACCOUNT);
 		self::assertSame([self::ACCOUNT => $waiting, 'Nombre en la cuenta' => $waiting], $rows[$waiting], 'prefilled with what the app knows');
 		self::assertArrayNotHasKey($recorded, $rows, 'an account with a record is not loaded again');
 
@@ -224,9 +219,9 @@ class InitialLoadTest extends SeamTestCase {
 			'text' => self::saved('RUT;Nombres'),
 			'heavy' => self::saved(random_bytes(5 * 1024 * 1024 + 1)),
 			'bomb' => self::bomb(),
-			'sheet' => self::edited('xl/workbook.xml', 'name="Personas"', 'name="Hoja1"'),
-			'header' => self::edited('xl/worksheets/sheet1.xml', '>RUT</t>', '>Rut chileno</t>'),
-			'rows' => self::tooManyRows(),
+			'sheet' => self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/workbook.xml', 'name="Personas"', 'name="Hoja1"'),
+			'header' => self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/worksheets/sheet1.xml', '>RUT</t>', '>Rut chileno</t>'),
+			'rows' => self::tooManyRows(self::download(self::$officer, self::TEMPLATE)['body'], self::SHEET),
 		};
 		$reason = match ($fault) {
 			'none' => 'Elige la planilla de la carga inicial para subirla.',
@@ -264,61 +259,9 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame('Solo Recursos Humanos hace la carga inicial.', $message);
 	}
 
-	/** The downloaded template with one part's text changed. */
-	private static function edited(string $part, string $from, string $to): string {
-		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
-		$zip = self::zip($path);
-		$xml = (string)$zip->getFromName($part);
-		self::assertStringContainsString($from, $xml);
-		$zip->addFromString($part, str_replace($from, $to, $xml));
-		$zip->close();
-		return $path;
-	}
-
-	/** The template with one more filled row than the load reads. */
-	private static function tooManyRows(): string {
-		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
-		self::fill($path, array_map(static fn (int $i): array => ["nobody-$i", ['RUT' => 'x']], range(1, 2001)));
-		return $path;
-	}
-
-	/** A small file that inflates past what the load reads: a zip bomb's shape. */
-	private static function bomb(): string {
-		$path = self::saved('');
-		$zip = new ZipArchive();
-		self::assertTrue($zip->open($path, ZipArchive::OVERWRITE));
-		$zip->addFromString('xl/workbook.xml', '<workbook/>');
-		$zip->addFromString('xl/padding.bin', str_repeat("\0", 20 * 1024 * 1024 + 1));
-		$zip->close();
-		return $path;
-	}
-
-	/** @return list<string> the workbook's sheets, in its order */
-	private static function sheets(string $path): array {
-		$zip = self::zip($path);
-		$workbook = self::xml((string)$zip->getFromName('xl/workbook.xml'));
-		$zip->close();
-		return array_map(static fn (DOMElement $sheet): string => $sheet->getAttribute('name'), iterator_to_array($workbook->getElementsByTagNameNS(self::MAIN, 'sheet')));
-	}
-
 	/** @return list<string> the «Personas» headers, in column order */
 	private static function headers(string $path): array {
 		return array_values(self::cells($path, self::SHEET)[1]);
-	}
-
-	/** @return array<string, array<string, string>> each «Personas» row below the headers, by its Cuenta, as header → value */
-	private static function rows(string $path): array {
-		$cells = self::cells($path, self::SHEET);
-		$headers = $cells[1];
-		$rows = [];
-		foreach (array_slice($cells, 1, null, true) as $row) {
-			$named = [];
-			foreach ($row as $column => $value) {
-				$named[$headers[$column]] = $value;
-			}
-			$rows[$named[self::ACCOUNT]] = $named;
-		}
-		return $rows;
 	}
 
 	/** @return array<string, array{string, string, bool}> each «Personas» validation by its column's header: type, formula and whether it refuses other values */
