@@ -28,12 +28,20 @@
 		</NcAppNavigation>
 
 		<NcAppContent :page-heading="page.name">
+			<!-- HR's banner while a Recount offer is open (#47), until it is settled. -->
+			<NcNoteCard v-if="recountOffered" type="warning" class="rh-page">
+				Llegó normativa con fecha pasada: revisa el recálculo que ofrece en «Ajustes › Normativa».
+				<NcButton v-if="view !== 'settings'" variant="secondary" @click="show('settings')">
+					Revisar
+				</NcButton>
+			</NcNoteCard>
 			<component :is="page.component"
 				v-bind="pageProps"
 				@open="opened = $event"
 				@loaded="people = $event"
 				@decided="countToDecide"
-				@registered="countToRegister" />
+				@registered="countToRegister"
+				@settled="checkRecountOffer" />
 		</NcAppContent>
 		<PersonSidebar v-if="page.sidebar === 'person' && opened"
 			:key="opened.uid"
@@ -63,9 +71,11 @@ import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import NcAppNavigationNew from '@nextcloud/vue/components/NcAppNavigationNew'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet } from './api.js'
 import DecisionsPage from './DecisionsPage.vue'
 import { mdiAccountCheckOutline, mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiCalendarAccountOutline, mdiClipboardCheckOutline, mdiCogOutline,
@@ -95,12 +105,12 @@ const PAGES = [
 ]
 
 /** The pages a link may open by its #fragment, as the notifications do (Notifier). */
-const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations', personal: 'staff' }
+const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations', personal: 'staff', ajustes: 'settings' }
 
 export default {
 	name: 'App',
-	components: { NcAppContent, NcAppNavigation, NcAppNavigationCaption, NcAppNavigationItem, NcAppNavigationNew, NcContent, NcCounterBubble, NcIconSvgWrapper,
-		PersonSidebar, RequestDialog, RequestSidebar },
+	components: { NcAppContent, NcAppNavigation, NcAppNavigationCaption, NcAppNavigationItem, NcAppNavigationNew, NcButton, NcContent, NcCounterBubble, NcIconSvgWrapper,
+		NcNoteCard, PersonSidebar, RequestDialog, RequestSidebar },
 	setup: () => ({ mdiPlus }),
 	data: () => ({
 		view: LINKS[window.location.hash.slice(1)] ?? 'my-days',
@@ -117,6 +127,8 @@ export default {
 		version: 0,
 		/** Whether «Nueva solicitud» is open. */
 		requesting: false,
+		/** Whether a Recount offer is open, for HR's banner. */
+		recountOffered: false,
 	}),
 	computed: {
 		/**
@@ -168,6 +180,7 @@ export default {
 		}
 		this.countToDecide()
 		this.countToRegister()
+		this.checkRecountOffer()
 	},
 	methods: {
 		show(view) {
@@ -192,6 +205,16 @@ export default {
 				this.counters.registrations = (await ocsGet('registrations')).requests.length
 			} catch {
 				// The counter is a hint; «Por registrar» itself says when it cannot load.
+			}
+		},
+		async checkRecountOffer() {
+			if (!this.roles.hrOfficer) {
+				return
+			}
+			try {
+				this.recountOffered = (await ocsGet('recount-offers')).offers.some((offer) => offer.state === 'open')
+			} catch {
+				// The banner is a hint; «Ajustes › Normativa» itself says when it cannot load.
 			}
 		},
 		/** A Request its sidebar just withdrew or asked the Cancellation of: the sidebar and the list show it as it is now. */

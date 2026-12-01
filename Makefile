@@ -82,7 +82,10 @@ instance-down:
 instance-clean:
 	$(COMPOSE) down -v
 
+# RecountOfferTest acts out an app update by writing the Rule versions' seed (recursos-humanos#47),
+# which the bind mount leaves to the checkout's owner.
 test-seam:
+	$(COMPOSE) exec nextcloud chmod o+w custom_apps/recursos_humanos/seeds/rule-versions.json
 	$(COMPOSE) exec --user www-data -w /var/www/html/custom_apps/recursos_humanos nextcloud \
 		php vendor/bin/phpunit --configuration phpunit.seam.xml --testdox
 

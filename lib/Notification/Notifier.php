@@ -50,6 +50,10 @@ class Notifier implements INotifier {
 		if ($notification->getApp() === Application::APP_ID && $notification->getSubject() === Notices::LAPSE) {
 			return $this->lapse($notification, (int)$about['year'], $about['lapsing']);
 		}
+		if ($notification->getApp() === Application::APP_ID && $notification->getSubject() === Notices::RECOUNT_OFFER) {
+			return $this->parsed($notification, 'Llegó normativa con fecha pasada',
+				sprintf('Rige desde el %s. Revisa el recálculo en «Ajustes › Normativa»: nada se escribe hasta que lo confirmes.', Spanish::day((string)$about['from'])), 'ajustes');
+		}
 		$type = $notification->getApp() === Application::APP_ID ? $this->rules->leaveType((string)($about['leaveType'] ?? '')) : null;
 		if ($type === null) {
 			throw new UnknownNotificationException();

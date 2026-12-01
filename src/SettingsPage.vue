@@ -7,6 +7,7 @@
 			<p class="rh-hint">
 				Las reglas con que la app cuenta los días, con su versión, desde cuándo rigen y su base. Las de la ley llegan solo con las actualizaciones de la aplicación; las de cada permiso local, con los cambios de «Permisos locales».
 			</p>
+			<RecountOfferSection @settled="$emit('settled')" />
 			<NcLoadingIcon v-if="state === 'loading'" />
 			<NcNoteCard v-else-if="state === 'failed'" type="error">
 				No se pudo cargar la normativa. Recarga la página.
@@ -249,6 +250,7 @@ import { asDate, asDay, longDay, number, quantityWord } from './days.js'
 import { mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance } from './icons.js'
 import InitialLoadSection from './InitialLoadSection.vue'
 import OverviewGroupsSection from './OverviewGroupsSection.vue'
+import RecountOfferSection from './RecountOfferSection.vue'
 import { stamp } from './people.js'
 import { delegationText } from './requests.js'
 
@@ -261,8 +263,9 @@ const NEW_HOLIDAY = { date: '', name: '', scope: 'local' }
 const THIS_YEAR = new Date().getFullYear()
 
 /**
- * «Ajustes» (recursos-humanos#5, #6, #11, #15, #17): for HR, «Normativa», the Rule versions the app
- * applies, read-only; «Permisos locales», where HR adds the establishment's own Leave types and
+ * «Ajustes» (recursos-humanos#5, #6, #11, #15, #17, #47): for HR, «Normativa», the Rule versions the
+ * app applies, read-only, and the Recount a late Rule version offers (RecountOfferSection);
+ * «Permisos locales», where HR adds the establishment's own Leave types and
  * changes their days or hours per year by a dated version; «Días feriados», a year's Public
  * holidays, where HR adds and removes the regional and local ones and reads when the holiday
  * refresh last read the online list; and «Delegación», the Director's act HR records so that the
@@ -271,7 +274,8 @@ const THIS_YEAR = new Date().getFullYear()
  */
 export default {
 	name: 'SettingsPage',
-	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, InitialLoadSection, OverviewGroupsSection },
+	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, InitialLoadSection, OverviewGroupsSection, RecountOfferSection },
+	emits: ['settled'],
 	props: {
 		/** The viewer's roles (GET me): an HR officer sees HR's sections, an administrator «Grupos con vista general». */
 		roles: { type: Object, required: true },

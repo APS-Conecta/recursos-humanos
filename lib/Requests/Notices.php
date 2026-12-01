@@ -44,6 +44,8 @@ class Notices {
 	public const STAND_IN = 'standIn';
 	/** A lapse warning, about the day it went out rather than a Request. */
 	public const LAPSE = 'lapse';
+	/** A Recount offer, about the offer rather than a Request. */
+	public const RECOUNT_OFFER = 'recountOffer';
 
 	public function __construct(
 		private IManager $notifications,
@@ -92,6 +94,22 @@ class Notices {
 			->setDateTime(new DateTime('@' . $this->time->getTime()))
 			->setObject(self::LAPSE, $day)
 			->setSubject(self::LAPSE, ['year' => $year, 'lapsing' => $lapsing]));
+	}
+
+	/**
+	 * Every HR officer hears that Rule versions loaded after their date offer a Recount from $from.
+	 *
+	 * @param list<string> $officers
+	 */
+	public function recountOffered(int $offer, string $from, array $officers): void {
+		foreach ($officers as $uid) {
+			$this->notifications->notify($this->notifications->createNotification()
+				->setApp(Application::APP_ID)
+				->setUser($uid)
+				->setDateTime(new DateTime('@' . $this->time->getTime()))
+				->setObject(self::RECOUNT_OFFER, (string)$offer)
+				->setSubject(self::RECOUNT_OFFER, ['from' => $from]));
+		}
 	}
 
 	/** Each of the deciders hears that $name informs an absence. */

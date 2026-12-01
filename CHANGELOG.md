@@ -206,6 +206,16 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   line to Nextcloud's audit log, with ids and never a name, a RUT or a reason. The dev compose gains a webhook sink
   for the seam suite.
 
+- The Recount a late Rule version offers (#47; ADR 0002). An app update that loads a Rule version dated on or before
+  today offers HR, in «Ajustes › Normativa», the Recount from that date: each grant and Registered Request dated on or
+  after it, outside the Closed years, whose Movement cites a version no longer in force, counted again, by person,
+  year and Leave type. A version loaded while the offer is open joins it, from the earliest date; one loaded after it
+  is settled opens a new offer from its own date. HR confirms it with a reason, which writes each difference as a
+  correction Movement and notifies nobody, or dismisses it with a reason, which writes nothing; both stay in its
+  history. Late versions that change no Balance, such as those an install loads, open no offer. Every HR officer gets one notification when an offer opens, and a banner in «Recursos Humanos» while it
+  is open. API v1: `GET recount-offers`, `GET recount-offers/{id}/recount`, `POST recount-offers/{id}/confirmation`
+  and `POST recount-offers/{id}/dismissal`.
+
 ### Fixed
 
 - «Nueva solicitud»'s calendar takes the chosen Leave type's unit before the first count, so a días corridos type opens

@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Db;
 
 use OCP\AppFramework\Db\QBMapper;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /** @template-extends QBMapper<Movement> */
@@ -36,6 +37,19 @@ class MovementMapper extends QBMapper {
 		}
 		$result->closeCursor();
 		return $uids;
+	}
+
+	/**
+	 * @param list<string> $kinds
+	 * @return list<Movement> the Movements of $kinds dated on or after $day, oldest first
+	 */
+	public function from(string $day, array $kinds): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('*')->from($this->getTableName())
+			->where($query->expr()->gte('effective_on', $query->createNamedParameter($day)))
+			->andWhere($query->expr()->in('kind', $query->createNamedParameter($kinds, IQueryBuilder::PARAM_STR_ARRAY)))
+			->orderBy('effective_on')->addOrderBy('id');
+		return $this->findEntities($query);
 	}
 
 	/** Whether any Movement is dated in $year. */

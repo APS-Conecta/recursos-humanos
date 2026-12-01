@@ -923,6 +923,24 @@ class Requests {
 	}
 
 	/**
+	 * The days a Registered Request takes in each year, counted afresh by the Rule book as it
+	 * reads now: what the Recount a late Rule version offers compares (Recount::late). Null for
+	 * one that is not Registered, an Accumulation, and one a holiday Recount does not count again
+	 * either (recounts()).
+	 *
+	 * @return array<int, float>|null by year
+	 */
+	public function countedNow(int $id): ?array {
+		$request = $this->requests->byId($id);
+		if ($request === null || $request->getState() !== RequestState::Registered->value || $request->getKind() === RequestKind::Accumulation->value
+			|| !$this->recounts($request)) {
+			return null;
+		}
+		$count = $this->countOf($request->getStartsOn(), $request->getEndsOn(), $this->unitOf($request), null, Half::tryFrom((string)$request->getHalf()));
+		return array_column($count['years'], 'days', 'year');
+	}
+
+	/**
 	 * The holiday Recount (recursos-humanos#1, Recount; stories 18, 64): applies $change to the
 	 * Public holiday list and, in the same transaction, counts again each Request that covers
 	 * $day, unless it ended (rejected, withdrawn, Cancelled), is a Sick leave (ADR 0005), is in

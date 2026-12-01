@@ -90,6 +90,25 @@ class Grants {
 	}
 
 	/**
+	 * The person's grants of $year, by once-key, as the Rule book reads now, whether written or
+	 * not: what the Recount a late Rule version offers compares each written grant with
+	 * (Recount::late). Empty without a record.
+	 *
+	 * @return array<string, Movement>
+	 */
+	public function owedByKey(string $uid, int $year): array {
+		$person = $this->people->byUid($uid);
+		if ($person === null) {
+			return [];
+		}
+		$owed = [];
+		foreach ($this->dueBy($person, $this->regimes->of($uid), $year, "$year-12-31") as $grant) {
+			$owed[self::onceKey($grant)] = $grant;
+		}
+		return $owed;
+	}
+
+	/**
 	 * @param list<Movement> $grants
 	 * @return array<string, float> their days by Leave type
 	 */

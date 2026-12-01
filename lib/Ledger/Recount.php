@@ -10,6 +10,7 @@ use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\RegimeLine;
+use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 
@@ -24,6 +25,9 @@ use OCA\RecursosHumanos\RuleBook\RuleBook;
  *   change makes due in that year, and every other difference as one correction Movement per
  *   year and Leave type, dated the day it is written; a Closed year's is written in that year as
  *   «Corrección de <año>» (Ledger::correct).
+ * - **A late Rule version** (#47; ADR 0002): late() counts what Rule versions loaded after their
+ *   date change from that date, outside the Closed years, for the Recount offer HR confirms or
+ *   dismisses (RecountOffers); write() writes it as apply() writes its differences.
  *
  * @psalm-import-type RecursosHumanosRecountLine from ResponseDefinitions
  */
@@ -32,6 +36,7 @@ class Recount {
 		private Grants $grants,
 		private Ledger $ledger,
 		private RuleBook $rules,
+		private Requests $requests,
 	) {
 	}
 
@@ -47,16 +52,33 @@ class Recount {
 		$openDay = $this->ledger->openDay();
 		$last = Day::year($openDay);
 		$first = min([$last, ...array_map(static fn (Movement $movement): int => $movement->getPeriodYear(), $this->ledger->of($before->getUid()))]);
-		$lines = [];
+		$days = [];
 		for ($year = $first; $year <= $last; $year++) {
 			$day = min($openDay, "$year-12-31");
 			$was = $this->grants->owedBy($before, $linesBefore, $year, $day);
 			$is = $this->grants->owedBy($after, $linesAfter, $year, $day);
 			foreach ($this->rules->leaveTypes() as $type) {
-				$days = ($is[$type->id()] ?? 0.0) - ($was[$type->id()] ?? 0.0);
-				if ($days !== 0.0) {
+				$days[$year][$type->id()] = ($is[$type->id()] ?? 0.0) - ($was[$type->id()] ?? 0.0);
+			}
+		}
+		return $this->lines($days);
+	}
+
+	/**
+	 * The differences that are not zero, as the Recount shows them.
+	 *
+	 * @param array<int, array<string, float>> $days by year, then Leave type
+	 * @return list<RecursosHumanosRecountLine> oldest year first, each in Leave type order
+	 */
+	public function lines(array $days): array {
+		ksort($days);
+		$lines = [];
+		foreach ($days as $year => $types) {
+			foreach ($this->rules->leaveTypes() as $type) {
+				$quantity = $types[$type->id()] ?? 0.0;
+				if ($quantity !== 0.0) {
 					$lines[] = ['year' => $year, 'leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'measure' => $type->measure()->value,
-						'days' => $days, 'closed' => $this->ledger->closed($year)];
+						'days' => $quantity, 'closed' => $this->ledger->closed($year)];
 				}
 			}
 		}
@@ -84,16 +106,80 @@ class Recount {
 		foreach (Grants::byType($this->grants->due($after, $linesAfter, $openDay)) as $type => $granted) {
 			$days[$open][$type] = ($days[$open][$type] ?? 0.0) - $granted;
 		}
+		$this->write($actor, $after->getUid(), $days, $reason);
+	}
+
+	/**
+	 * Writes each difference as one correction Movement of the person's per year and Leave type,
+	 * by $actor with $reason, dated the day it is written (Ledger::correct).
+	 *
+	 * @param array<int, array<string, float>> $days by year, then Leave type
+	 */
+	public function write(string $actor, string $uid, array $days, string $reason): void {
 		foreach ($days as $year => $types) {
 			foreach ($types as $type => $quantity) {
 				$leaveType = $this->rules->leaveType($type);
 				if ($quantity === 0.0 || $leaveType === null) {
 					continue;
 				}
-				$movement = $this->ledger->movement($after->getUid(), $leaveType, MovementKind::Correction, $openDay, $quantity, null, $reason);
+				$movement = $this->ledger->movement($uid, $leaveType, MovementKind::Correction, $this->ledger->openDay(), $quantity, null, $reason);
 				$movement->setActor($actor);
 				$this->ledger->correct($movement, $year);
 			}
 		}
+	}
+
+	/**
+	 * What the late Rule versions $late change from $from (#47; ADR 0002), person by person: each
+	 * grant, service rise and Registered Request dated on or after $from, outside the Closed
+	 * years, whose Movement cites a Rule version that is no longer the one in force on its day, is
+	 * counted as the Rule book reads now and as if $late were never loaded; the difference is
+	 * what the Balance gains. Nothing is written.
+	 *
+	 * @param list<array{rule: string, version: int, ...}> $late
+	 * @return array<string, array<int, array<string, float>>> by uid, then year, then Leave type
+	 */
+	public function late(string $from, array $late): array {
+		$grants = [];
+		$uses = [];
+		foreach ($this->ledger->countedFrom($from) as $movement) {
+			$rule = $movement->getRuleId();
+			if ($rule === null || $this->rules->at($rule, $movement->getEffectiveOn())->getVersion() === $movement->getRuleVersion()) {
+				continue;
+			}
+			if ($movement->getKind() === MovementKind::Use->value) {
+				$uses[(int)$movement->getRequestId()] = $movement;
+			} else {
+				$grants[$movement->getUid()][$movement->getPeriodYear()][] = $movement;
+			}
+		}
+		$days = [];
+		foreach ($grants as $uid => $years) {
+			foreach ($years as $year => $written) {
+				$is = $this->grants->owedByKey($uid, $year);
+				$was = $this->rules->without($late, fn (): array => $this->grants->owedByKey($uid, $year));
+				foreach ($written as $grant) {
+					$key = (string)$grant->getOnceKey();
+					$type = $grant->getLeaveType();
+					$days[$uid][$year][$type] = ($days[$uid][$year][$type] ?? 0.0) + ($is[$key]?->getQuantity() ?? 0.0) - ($was[$key]?->getQuantity() ?? 0.0);
+				}
+			}
+		}
+		foreach ($uses as $id => $use) {
+			$is = $this->requests->countedNow($id);
+			$was = $this->rules->without($late, fn (): ?array => $this->requests->countedNow($id));
+			if ($is === null || $was === null) {
+				continue;
+			}
+			$uid = $use->getUid();
+			$type = $use->getLeaveType();
+			// A use takes days: each one more counted now is one less in the Balance.
+			foreach (array_keys($was + $is) as $year) {
+				if (!$this->ledger->closed($year)) {
+					$days[$uid][$year][$type] = ($days[$uid][$year][$type] ?? 0.0) + ($was[$year] ?? 0.0) - ($is[$year] ?? 0.0);
+				}
+			}
+		}
+		return $days;
 	}
 }

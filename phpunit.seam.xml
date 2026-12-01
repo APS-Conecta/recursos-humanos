@@ -15,7 +15,10 @@
             <!-- Last: its Year close closes the current year in the instance, which then takes no
                  Movement dated in it. -->
             <exclude>tests/seam/YearCloseTest.php</exclude>
+            <exclude>tests/seam/RecountOfferTest.php</exclude>
             <file>tests/seam/YearCloseTest.php</file>
+            <!-- After it: the Rule versions it loads stay in the instance, and it closes next year. -->
+            <file>tests/seam/RecountOfferTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

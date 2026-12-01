@@ -79,6 +79,21 @@ namespace OCA\RecursosHumanos;
  *     closed: bool,
  * }
  *
+ * @psalm-type RecursosHumanosRecountOfferLine = RecursosHumanosRecountLine&array{
+ *     uid: string,
+ *     name: string,
+ * }
+ *
+ * @psalm-type RecursosHumanosRecountOffer = array{
+ *     id: int,
+ *     from: string,
+ *     versions: list<array{rule: string, version: int, title: string, from: string, loadedAt: int}>,
+ *     state: 'open'|'confirmed'|'dismissed',
+ *     reason: ?string,
+ *     settledBy: ?RecursosHumanosAccount,
+ *     settledAt: ?int,
+ * }
+ *
  * @psalm-type RecursosHumanosBalance = array{
  *     leaveType: string,
  *     leaveTypeTitle: string,
