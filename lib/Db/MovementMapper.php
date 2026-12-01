@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Db;
 
 use OCP\AppFramework\Db\QBMapper;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /** @template-extends QBMapper<Movement> */
@@ -24,6 +25,16 @@ class MovementMapper extends QBMapper {
 		return $this->findEntities($query);
 	}
 
+	/** The id of the last Movement written; 0 before the first. */
+	public function lastId(): int {
+		$query = $this->db->getQueryBuilder();
+		$query->select($query->func()->max('id'))->from($this->getTableName());
+		$result = $query->executeQuery();
+		$id = $result->fetchOne();
+		$result->closeCursor();
+		return (int)$id;
+	}
+
 	/** @return list<string> the people who have the Movement named $onceKey */
 	public function holders(string $onceKey): array {
 		$query = $this->db->getQueryBuilder();
@@ -36,6 +47,19 @@ class MovementMapper extends QBMapper {
 		}
 		$result->closeCursor();
 		return $uids;
+	}
+
+	/**
+	 * @param list<string> $kinds
+	 * @return list<Movement> the Movements of $kinds dated on or after $day, oldest first
+	 */
+	public function from(string $day, array $kinds): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('*')->from($this->getTableName())
+			->where($query->expr()->gte('effective_on', $query->createNamedParameter($day)))
+			->andWhere($query->expr()->in('kind', $query->createNamedParameter($kinds, IQueryBuilder::PARAM_STR_ARRAY)))
+			->orderBy('effective_on')->addOrderBy('id');
+		return $this->findEntities($query);
 	}
 
 	/** Whether any Movement is dated in $year. */

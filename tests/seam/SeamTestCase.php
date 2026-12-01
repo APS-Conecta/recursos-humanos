@@ -450,10 +450,14 @@ abstract class SeamTestCase extends TestCase {
 		return array_column(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['days']['balances'], null, 'leaveType')[$type];
 	}
 
+	/** @return list<array<string, mixed>> the person's Movements, newest first, as «Mis días» reads them */
+	protected static function movementsOf(string $person): array {
+		return self::ocs($person, 'GET', self::APP . '/me')['data']['person']['movements'];
+	}
+
 	/** @return list<array<string, mixed>> the person's Movements whose $field is $value, newest first, as «Mis días» reads them */
 	protected static function movements(string $person, string $field, string $value): array {
-		return array_values(array_filter(self::ocs($person, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['movements'],
-			static fn (array $movement): bool => $movement[$field] === $value));
+		return array_values(array_filter(self::movementsOf($person), static fn (array $movement): bool => $movement[$field] === $value));
 	}
 
 	/** The id of the one background job of $class the app registers. */

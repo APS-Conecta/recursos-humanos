@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\Controller;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\AppInfo\Application;
 use OCA\RecursosHumanos\Forbidden;
+use OCA\RecursosHumanos\Ledger\RecountOffers;
 use OCA\RecursosHumanos\People\People;
 use OCA\RecursosHumanos\RecordSheet\InitialLoad;
 use OCA\RecursosHumanos\Refused;
@@ -49,6 +50,8 @@ use OCP\IRequest;
  * @psalm-import-type RecursosHumanosLocalLeaveType from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPerson from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRecountLine from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosRecountOffer from ResponseDefinitions
+ * @psalm-import-type RecursosHumanosRecountOfferLine from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPersonItem from ResponseDefinitions
  * @psalm-import-type RecursosHumanosPreview from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRequest from ResponseDefinitions
@@ -73,6 +76,7 @@ class ApiController extends OCSController {
 		private WorkingDays $workingDays,
 		private PublicHolidays $publicHolidays,
 		private RuleBook $rules,
+		private RecountOffers $recountOffers,
 		private LocalLeaveTypes $localLeaveTypes,
 		private Requests $requests,
 		private Deciders $deciders,
@@ -365,6 +369,82 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/rules')]
 	public function rules(): DataResponse {
 		return new DataResponse(['rules' => $this->rules->all()]);
+	}
+
+	/**
+	 * «Ajustes › Normativa»: each Recount offer, newest first; the open one, which HR confirms or
+	 * dismisses, and those settled, with who settled them and why
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{offers: list<RecursosHumanosRecountOffer>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: The Recount offers, newest first
+	 * 403: The caller is not an HR officer
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/recount-offers')]
+	public function recountOffers(): DataResponse {
+		return $this->answer(fn (): array => ['offers' => $this->recountOffers->all((string)$this->userId)]);
+	}
+
+	/**
+	 * The open Recount offer's Recount, from its earliest date and by the Rule book as it reads now: each
+	 * difference of the grants and the Registered Requests dated on or after it, outside the Closed
+	 * years, by person, year and Leave type; nothing is written
+	 *
+	 * @param int $id The Recount offer's id
+	 * @return DataResponse<Http::STATUS_OK, array{recount: list<RecursosHumanosRecountOfferLine>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The differences, by person name, then year, then Leave type
+	 * 403: The caller is not an HR officer
+	 * 404: No such Recount offer
+	 * 422: The Recount offer is already confirmed or dismissed
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/recount-offers/{id}/recount', requirements: ['id' => '\d+'])]
+	public function recountOfferRecount(int $id): DataResponse {
+		return $this->answer(fn (): array => ['recount' => $this->recountOffers->preview((string)$this->userId, $id)]);
+	}
+
+	/**
+	 * «Confirmar recálculo»: an HR officer confirms the open Recount offer, and each difference its
+	 * Recount shows is written as a correction Movement with the reason, without notifications
+	 *
+	 * @param int $id The Recount offer's id
+	 * @param string $reason Why, for the history and the Movements, up to 1000 characters
+	 * @return DataResponse<Http::STATUS_OK, array{offer: RecursosHumanosRecountOffer}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The Recount offer, confirmed
+	 * 403: The caller is not an HR officer
+	 * 404: No such Recount offer
+	 * 422: The Recount offer is already confirmed or dismissed, or the reason is missing or too long
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/recount-offers/{id}/confirmation', requirements: ['id' => '\d+'])]
+	public function confirmRecountOffer(int $id, string $reason): DataResponse {
+		return $this->answer(fn (): array => ['offer' => $this->recountOffers->confirm((string)$this->userId, $id, $reason)]);
+	}
+
+	/**
+	 * «Descartar recálculo»: an HR officer dismisses the open Recount offer with the reason, and
+	 * nothing is written
+	 *
+	 * @param int $id The Recount offer's id
+	 * @param string $reason Why, for the history, up to 1000 characters
+	 * @return DataResponse<Http::STATUS_OK, array{offer: RecursosHumanosRecountOffer}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The Recount offer, dismissed
+	 * 403: The caller is not an HR officer
+	 * 404: No such Recount offer
+	 * 422: The Recount offer is already confirmed or dismissed, or the reason is missing or too long
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/recount-offers/{id}/dismissal', requirements: ['id' => '\d+'])]
+	public function dismissRecountOffer(int $id, string $reason): DataResponse {
+		return $this->answer(fn (): array => ['offer' => $this->recountOffers->dismiss((string)$this->userId, $id, $reason)]);
 	}
 
 	/**

@@ -71,6 +71,13 @@ Counting registered Requests again after a rule, a holiday or a person's data ch
 before it writes the correcting Movements, except a holiday's, which applies at once and notifies the person and HR.
 _Avoid_: reproceso, recalcular todo
 
+**Recount offer** (recálculo por normativa con fecha pasada):
+The Recount an app update offers HR when a Rule version it loads is dated on or before that day and changes a
+Balance: from that date, outside the Closed years; a version loaded late while one is open joins it. It is open
+until HR settles it with a reason: confirmed writes its differences as correction Movements, dismissed writes
+nothing.
+_Avoid_: oferta de recálculo, reproceso normativo
+
 **Movement** (movimiento):
 One dated line that changes a Balance (a yearly grant, a use, a cancellation, a holiday return, an Initial load or a
 correction), with who made it and why.

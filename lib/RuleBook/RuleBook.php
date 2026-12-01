@@ -21,9 +21,10 @@ use OCP\DB\Exception;
  * RuleBook (recursos-humanos#1, Modules): the law's numbers as dated Rule versions (ADR 0002).
  *
  * - **They arrive only with app updates**: `seeds/rule-versions.json` is loaded on install and
- *   upgrade (LoadRuleVersions). A new law is a new version with its own date. A shipped version's
- *   value, date and flag are fixed, since Movements cite it; an update may reword it only. It is
- *   never deleted.
+ *   upgrade (LoadRuleVersions). A new law is a new version with its own date; one dated on or
+ *   before the day it loads is late, and may open a Recount offer from that date (RecountOffers).
+ *   A shipped version's value, date and flag are fixed, since Movements cite it; an update may
+ *   reword it only. It is never deleted.
  * - **The version in force on a day** is the latest that starts on or before it; a day before a
  *   rule's first version reads that first version, the oldest the app knows.
  * - **Establishment rules** (ADR 0005) are versions too, marked as the establishment's.
@@ -66,14 +67,14 @@ class RuleBook {
 	 * Writes the shipped versions: a new one is added whole; a known one takes only the file's
 	 * words (title, summary, basis), never a new value, date or flag.
 	 *
-	 * @return int how many versions were new
+	 * @return list<RuleVersion> the versions that were new
 	 */
-	public function load(): int {
+	public function load(): array {
 		$known = [];
 		foreach ($this->mapper->all() as $version) {
 			$known[$version->getRuleId() . '/' . $version->getVersion()] = $version;
 		}
-		$added = 0;
+		$added = [];
 		foreach (json_decode((string)file_get_contents(self::SEED), true, flags: JSON_THROW_ON_ERROR) as $shipped) {
 			$version = $known[$shipped['rule'] . '/' . $shipped['version']] ?? null;
 			if ($version === null) {
@@ -89,7 +90,7 @@ class RuleBook {
 			$version->setBasis($shipped['basis']);
 			if ($version->getId() === null) {
 				$this->mapper->insert($version);
-				$added++;
+				$added[] = $version;
 			} else {
 				$this->mapper->update($version);
 			}
@@ -108,6 +109,34 @@ class RuleBook {
 			}
 		}
 		return $inForce;
+	}
+
+	/**
+	 * What $read returns while the Rule book reads as if the versions $hidden were never loaded:
+	 * the count before late Rule versions, which a Recount offer compares with the count now
+	 * (Recount::late).
+	 *
+	 * @template T
+	 * @param list<array{rule: string, version: int}> $hidden
+	 * @param callable(): T $read
+	 * @return T
+	 */
+	public function without(array $hidden, callable $read): mixed {
+		$all = $this->versions();
+		$keys = array_map(static fn (array $version): string => $version['rule'] . '/' . $version['version'], $hidden);
+		$kept = [];
+		foreach ($all as $rule => $versions) {
+			$left = array_values(array_filter($versions, static fn (RuleVersion $version): bool => !in_array($rule . '/' . $version->getVersion(), $keys, true)));
+			if ($left !== []) {
+				$kept[$rule] = $left;
+			}
+		}
+		$this->versions = $kept;
+		try {
+			return $read();
+		} finally {
+			$this->versions = $all;
+		}
 	}
 
 	/** The title of one version, for a Movement that names it. */

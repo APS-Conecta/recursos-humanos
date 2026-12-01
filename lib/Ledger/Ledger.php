@@ -142,6 +142,16 @@ class Ledger {
 		return isset($this->holders[$onceKey][$uid]);
 	}
 
+	/**
+	 * @return list<Movement> everyone's grants, service rises and uses dated on or after $day,
+	 *                        outside the Closed years, oldest first: what a Rule version may have
+	 *                        counted
+	 */
+	public function countedFrom(string $day): array {
+		return array_values(array_filter($this->movements->from($day, [MovementKind::Grant->value, MovementKind::ServiceRise->value, MovementKind::Use->value]),
+			fn (Movement $movement): bool => !$this->closed(Day::year($movement->getEffectiveOn()))));
+	}
+
 	/** @return list<Movement> the person's Movements, newest first */
 	public function of(string $uid): array {
 		return $this->movements->of($uid);
