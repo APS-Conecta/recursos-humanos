@@ -20,9 +20,9 @@ its tickets live in this repo.
 - **Privacy:** a Sick leave is dates only, and everyone but the person and HR sees «Ausente»; «IA» never reads this
   app's data (ADR 0004). No personal data in logs.
 - **Tests at the one seam** (recursos-humanos#1, Testing Decisions): `tests/seam/` reaches the app only through its
-  OCS API and occ, against the throwaway instance, never its classes. `tests/unit/` holds the static gates, nothing
-  else. A seam test's dates hold on any day of the year it runs: build them from the current year, never from a day
-  that "today" may already have passed.
+  OCS API, occ and the DAV a person's Files or Calendar reads, against the throwaway instance, never its classes.
+  `tests/unit/` holds the static gates, nothing else. A seam test's dates hold on any day of the year it runs: build
+  them from the current year, never from a day that "today" may already have passed.
 - **Gate before opening a PR**, what `ci.yml` and `release.yml` run: `make aps-drift` (aps-common cloned beside this
   repo); `npm ci`; `npm run lint-js`; `make bundles`; `make test`; `make deps && make instance-up && make
   test-seam`; `make openapi` with no drift in `openapi.json`; then `make instance-clean`. A step you could not run is

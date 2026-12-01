@@ -10,6 +10,10 @@ La app mantiene una planilla de respaldo en Excel, un comprobante en PDF por cad
     <licence>AGPL-3.0-or-later</licence>
     <author>APS Conecta</author>
     <namespace>RecursosHumanos</namespace>
+    <!-- dav: the dav app reads the calendar plugin below only from an app of this type. -->
+    <types>
+        <dav/>
+    </types>
     <category>organization</category>
     <bugs>https://github.com/APS-Conecta/recursos-humanos/issues</bugs>
     <dependencies>
@@ -42,4 +46,10 @@ La app mantiene una planilla de respaldo en Excel, un comprobante en PDF por cad
             <route>recursos_humanos.page.index</route>
         </navigation>
     </navigations>
+    <!-- The Absences calendar «Ausencias del personal» in Calendar, as Deck shows its boards. -->
+    <sabre>
+        <calendar-plugins>
+            <plugin>OCA\RecursosHumanos\Calendar\CalendarPlugin</plugin>
+        </calendar-plugins>
+    </sabre>
 </info>

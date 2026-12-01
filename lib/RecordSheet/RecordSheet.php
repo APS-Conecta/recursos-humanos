@@ -32,7 +32,6 @@ use OCP\ITempManager;
  */
 class RecordSheet {
 	public const FILE = 'Planilla de respaldo.xlsx';
-	private const ABSENT = 'Ausente';
 	/** How the screens name each state of a Request and each kind of Movement (src/requests.js, src/ledger.js). */
 	private const STATES = ['pending' => 'Pendiente', 'approved' => 'Aprobada', 'rejected' => 'Rechazada', 'registered' => 'Registrada',
 		'withdrawn' => 'Desistida', 'cancelled' => 'Anulada', 'informed' => 'Informada', 'acknowledged' => 'En conocimiento'];
@@ -82,7 +81,7 @@ class RecordSheet {
 			$uid = $request->getUid();
 			$absent = $request->getLeaveType() === Absence::SickLeave->value;
 			$rows[] = [$request->getId(), $uid, $this->accounts->name($uid), $ruts[$uid] ?? null,
-				$absent ? self::ABSENT : $this->rules->leaveType($request->getLeaveType())?->title() ?? $request->getLeaveType(),
+				$absent ? Absence::ABSENT_TITLE : $this->rules->leaveType($request->getLeaveType())?->title() ?? $request->getLeaveType(),
 				// An Accumulation has no day.
 				$request->getStartsOn() === null ? null : XlsxWriter::serial($request->getStartsOn()),
 				$request->getEndsOn() === null ? null : XlsxWriter::serial($request->getEndsOn()),

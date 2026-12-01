@@ -44,9 +44,10 @@ bundles:
 		test -s "$$f" || { echo "::error::npm run build produced no $$f"; exit 1; }; \
 	done
 
-# The cargo groups the suite's Provisionador creates (gestion-aio teams.py), so roles read here
-# as they do on the suite. The enable runs the app's migrations as a clinic's occ app:enable does.
-GROUPS := role-recursos-humanos role-director-cesfam role-subdirector-jefe-tecnico
+# The cargo groups and the Jefaturas' category group the suite's Provisionador creates (gestion-aio
+# teams.py), so roles read here as they do on the suite. The enable runs the app's migrations as a
+# clinic's occ app:enable does.
+GROUPS := role-recursos-humanos role-director-cesfam role-subdirector-jefe-tecnico cat-jefaturas
 
 instance-up:
 	$(COMPOSE) up -d --wait
