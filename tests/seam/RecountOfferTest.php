@@ -7,15 +7,16 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Tests\Seam;
 
 /**
- * The Recount a late Rule version offers (recursos-humanos#47; ADR 0002). Each test acts out an
+ * The Recount offer of a late Rule version (recursos-humanos#47; ADR 0002). Each test acts out an
  * app update: the instance's seeds/rule-versions.json gains Rule versions, and `occ
  * maintenance:repair` loads them as an upgrade does. A loaded version stays in the instance, so
  * this class runs last (phpunit.seam.xml) and gives the seed back as the app ships it when it ends.
  *
  * Its days follow the day the app reads. Each version it ships takes effect this year, on or
- * before today, so it arrives late. This year is a Closed year: YearCloseTest closed it, or the
- * Year close here does when the class runs alone, after the people's records got this year's
- * grants. Next year is the open year, where their grants and the Registered Request lie.
+ * before today, so it arrives late, except the last test's, which takes effect in the open year.
+ * This year is a Closed year: YearCloseTest closed it, or the Year close here does when the class
+ * runs alone, after the people's records got this year's grants. Next year is the open year, where
+ * their grants and the Registered Request lie.
  */
 class RecountOfferTest extends SeamTestCase {
 	private const SEED = __DIR__ . '/../../seeds/rule-versions.json';
@@ -33,6 +34,11 @@ class RecountOfferTest extends SeamTestCase {
 	/** The same Training Request, approved and not Registered. */
 	private static string $approved;
 	private static string $approvedName;
+	/** A Training Request, Friday to Monday in March of the open year, Registered after the first late version loaded. */
+	private static string $registeredLater;
+	/** Under the Estatuto APS from 1 January this year, with one month of prior service: Annual leave from 2 December this year. */
+	private static string $joiner;
+	private static string $joinerName;
 	private static int $closed;
 	private static int $open;
 
@@ -46,6 +52,9 @@ class RecountOfferTest extends SeamTestCase {
 		self::$open = self::thisYear() + 1;
 		[self::$registered, self::$registeredName] = self::named('Rosario Quintanilla');
 		[self::$approved, self::$approvedName] = self::named('Ignacio Barahona');
+		self::$registeredLater = self::staff(self::$officer);
+		$january = self::$closed . '-01-01';
+		[self::$joiner, self::$joinerName] = self::named('Begoña Echeverría', ['startDate' => $january, 'priorMonths' => 1, 'regimeFrom' => $january]);
 		self::occ('recursos_humanos:year-close', '--date=' . self::$open . '-01-01');
 		self::occ('recursos_humanos:grants', '--date=' . self::$open . '-01-01');
 		$from = self::march(1, 0, self::$open);
@@ -83,6 +92,10 @@ class RecountOfferTest extends SeamTestCase {
 			self::assertSame(403, self::ocs($staff, 'GET', self::OFFERS)['status'], 'only HR sees the offer');
 			self::assertSame(403, self::ocs($staff, 'GET', self::OFFERS . '/' . $offer['id'] . '/recount')['status']);
 		}
+
+		// Friday to Monday: 4 días corridos as the version counts them, 2 días hábiles before it.
+		self::approvedAndRegistered(self::$officer, self::$director, self::$registeredLater, 'training', self::march(1, 4, self::$open), self::march(2, 0, self::$open));
+		self::assertSame([], self::recountOf($offer['id'], self::$registeredLater), 'a Request Registered after the version loaded is counted by it already');
 	}
 
 	public function testASecondLateVersionMergesIntoTheOpenOfferFromTheEarliestDate(): void {
@@ -98,7 +111,7 @@ class RecountOfferTest extends SeamTestCase {
 			['rule' => 'trainingDays', 'version' => 2, 'title' => 'Capacitación', 'from' => self::today()],
 			['rule' => 'administrativeDays', 'version' => 2, 'title' => 'Días administrativos', 'from' => $january],
 		], 'state' => 'open', 'reason' => null, 'settledBy' => null, 'settledAt' => null], self::withoutLoadedAt($offers[0]));
-		// One preview from 1 January: next year's grants are in a Closed year and stay as written.
+		// One preview from 1 January: this year's grants are in the Closed year and stay as written.
 		self::assertSame([
 			self::line(self::$registered, self::$registeredName, 'administrativeDay', 'Días administrativos', 1),
 			self::line(self::$registered, self::$registeredName, 'training', 'Capacitación', -1),
@@ -162,6 +175,36 @@ class RecountOfferTest extends SeamTestCase {
 		self::assertContains([self::$officer, 'Recursos Humanos: Recount offer ' . $offer['id'] . ' confirmed'], self::audited($end));
 	}
 
+	public function testALateVersionOfARuleNoMovementCitesOffersTheRecountItChanges(): void {
+		$before = self::ocs(self::$officer, 'GET', self::OFFERS)['data']['offers'];
+
+		self::updateShips(self::thirtySixMonthsBeforeAnnualLeave());
+
+		$offers = self::ocs(self::$officer, 'GET', self::OFFERS)['data']['offers'];
+		self::assertCount(count($before) + 1, $offers, 'a new offer');
+		$january = self::$closed . '-01-01';
+		self::assertSame(['from' => $january, 'versions' => [['rule' => 'annualLeaveEligibility', 'version' => 2, 'title' => 'Feriado legal: meses de servicio', 'from' => $january]],
+			'state' => 'open', 'reason' => null, 'settledBy' => null, 'settledAt' => null], self::withoutLoadedAt($offers[0]));
+		// 36 months of service, one of them prior, start Annual leave in December of the year after
+		// the open year: the open year's grant of 15 days is no longer due.
+		self::assertSame([self::line(self::$joiner, self::$joinerName, 'annualLeave', 'Feriado legal', -15)], self::recountOf($offers[0]['id'], self::$joiner));
+		self::assertSame([], self::recountOf($offers[0]['id'], self::$registered), 'service since 2019 meets either requirement');
+	}
+
+	public function testAVersionDatedAfterTodayOpensNoOfferAndJoinsNone(): void {
+		$before = self::ocs(self::$officer, 'GET', self::OFFERS)['data']['offers'];
+		self::assertSame('open', $before[0]['state'], 'an open offer a late version would join');
+
+		// 7 Training days from 1 January of the open year, the day its Training grant is dated: one
+		// more than the 6 in force.
+		self::updateShips(self::version('trainingDays', 4, 'Capacitación', ['days' => 7, 'unit' => 'corridos'], self::$open . '-01-01'));
+
+		$after = self::ocs(self::$officer, 'GET', self::OFFERS)['data']['offers'];
+		self::assertCount(count($before), $after, 'no offer opens');
+		self::assertNotContains(['trainingDays', 4], array_map(static fn (array $version): array => [$version['rule'], $version['version']], $after[0]['versions']));
+		self::assertSame([$before[0]['from'], $before[0]['versions']], [$after[0]['from'], $after[0]['versions']], 'the open offer is as it was');
+	}
+
 	/**
 	 * Acts out an app update that ships these Rule versions besides the ones the app ships: the
 	 * seed gains them, and the upgrade's repair steps load it.
@@ -189,6 +232,11 @@ class RecountOfferTest extends SeamTestCase {
 		return self::version('trainingDays', 3, 'Capacitación', ['days' => 6, 'unit' => 'corridos'], self::today());
 	}
 
+	/** @return array<string, mixed> 36 months of service before Annual leave, for those who start from 1 January this year */
+	private static function thirtySixMonthsBeforeAnnualLeave(): array {
+		return self::version('annualLeaveEligibility', 2, 'Feriado legal: meses de servicio', ['months' => 36], self::$closed . '-01-01');
+	}
+
 	/**
 	 * @param array<string, mixed> $value
 	 * @return array<string, mixed> a Rule version as the seed ships one
@@ -198,33 +246,32 @@ class RecountOfferTest extends SeamTestCase {
 			'basis' => 'Ley de prueba', 'from' => $from, 'establishmentRule' => false];
 	}
 
-	/** @return array{string, string} a fresh account whose record HR completes, and the run-unique name it shows */
-	private static function named(string $name): array {
-		$uid = self::staff(self::$officer);
+	/**
+	 * @param array<string, mixed> $change
+	 * @return array{string, string} a fresh account whose record HR completes, with these fields changed, and the run-unique name it shows
+	 */
+	private static function named(string $name, array $change = []): array {
+		$uid = self::person();
+		self::completes(self::$officer, $uid, $change);
 		$shown = $name . ' ' . bin2hex(random_bytes(2));
 		// NC 34's occ has no user:modify: the person sets their own name, as in their personal settings.
 		self::assertSame(200, self::ocs($uid, 'PUT', "/cloud/users/$uid", ['key' => 'displayname', 'value' => $shown])['status']);
 		return [$uid, $shown];
 	}
 
-	/** @return array<string, mixed> one line of the offer's Recount in the open year */
+	/** @return array<string, mixed> one line of the Recount offer's Recount in the open year */
 	private static function line(string $uid, string $name, string $leaveType, string $title, int $days): array {
 		return ['uid' => $uid, 'name' => $name, 'year' => self::$open, 'leaveType' => $leaveType, 'leaveTypeTitle' => $title, 'measure' => 'days', 'days' => $days, 'closed' => false];
 	}
 
-	/** @return list<array<string, mixed>> the offer's Recount lines of one person, as HR reads them */
+	/** @return list<array<string, mixed>> the Recount offer's Recount lines of one person, as HR reads them */
 	private static function recountOf(int $id, string $uid): array {
 		$answer = self::ocs(self::$officer, 'GET', self::OFFERS . "/$id/recount");
 		self::assertSame(200, $answer['status'], json_encode($answer['data']));
 		return array_values(array_filter($answer['data']['recount'], static fn (array $line): bool => $line['uid'] === $uid));
 	}
 
-	/** @return list<array<string, mixed>> the person's Movements, as «Mis días» reads them */
-	private static function movementsOf(string $uid): array {
-		return self::ocs($uid, 'GET', self::APP . '/me')['data']['person']['movements'];
-	}
-
-	/** @return list<array{string, ?string}> each settled offer's state and reason, newest first */
+	/** @return list<array{string, ?string}> each settled Recount offer's state and reason, newest first */
 	private static function history(): array {
 		$settled = array_filter(self::ocs(self::$officer, 'GET', self::OFFERS)['data']['offers'], static fn (array $offer): bool => $offer['state'] !== 'open');
 		return array_values(array_map(static fn (array $offer): array => [$offer['state'], $offer['reason']], $settled));
@@ -232,7 +279,7 @@ class RecountOfferTest extends SeamTestCase {
 
 	/**
 	 * @param array<string, mixed> $offer
-	 * @return array<string, mixed> the offer without its id and the time each version was loaded, which must be a past Unix time
+	 * @return array<string, mixed> the Recount offer without its id and the time each version was loaded, which must be a past Unix time
 	 */
 	private static function withoutLoadedAt(array $offer): array {
 		foreach ($offer['versions'] as $i => $version) {

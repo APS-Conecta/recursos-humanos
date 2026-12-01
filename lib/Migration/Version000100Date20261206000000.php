@@ -13,8 +13,8 @@ use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 
 /**
- * The Recount offers (recursos-humanos#47; ADR 0002): each Recount a Rule version loaded after its
- * date offers HR, with the versions it covers, its earliest date, and how HR settled it.
+ * The Recount offers (recursos-humanos#47; ADR 0002), each with the Rule versions it covers, its
+ * earliest date, and how HR settled it.
  */
 class Version000100Date20261206000000 extends SimpleMigrationStep {
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {

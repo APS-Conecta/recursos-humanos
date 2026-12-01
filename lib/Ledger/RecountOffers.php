@@ -11,6 +11,7 @@ use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
 use OCA\RecursosHumanos\Audit;
 use OCA\RecursosHumanos\Day;
+use OCA\RecursosHumanos\Db\MovementMapper;
 use OCA\RecursosHumanos\Db\RecountOffer;
 use OCA\RecursosHumanos\Db\RecountOfferMapper;
 use OCA\RecursosHumanos\Db\RuleVersion;
@@ -26,15 +27,15 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IDBConnection;
 
 /**
- * The Recount a late Rule version offers (recursos-humanos#47; ADR 0002): an app update that loads
- * a Rule version dated on or before today offers HR the Recount from that date (Recount::late).
+ * The Recount offers (recursos-humanos#47; ADR 0002): an app update that loads a Rule version
+ * dated on or before today offers HR the Recount from that date (Recount::late).
  *
- * - **One open offer**: a later late version joins it, and it then starts at the earliest date.
- *   With none open, late versions open one only when their Recount changes a Balance, and every
- *   HR officer is notified once.
- * - **HR only** sees the offers and settles the open one: confirming writes each difference with
- *   HR's reason (Recount::write) and notifies nobody; dismissing keeps the reason and writes
- *   nothing. A version loaded after that opens a new offer from its own date.
+ * - **One open Recount offer**: a later late version joins it, and it then starts at the
+ *   earliest date. With none open, late versions open one only when their Recount changes a
+ *   Balance, and every HR officer is notified once.
+ * - **HR only** sees the Recount offers and settles the open one: confirming writes each
+ *   difference with HR's reason (Recount::write) and notifies nobody; dismissing keeps the reason
+ *   and writes nothing. A version loaded after that opens a new Recount offer from its own date.
  *
  * @psalm-import-type RecursosHumanosRecountOffer from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRecountOfferLine from ResponseDefinitions
@@ -50,6 +51,7 @@ class RecountOffers {
 
 	public function __construct(
 		private RecountOfferMapper $offers,
+		private MovementMapper $movements,
 		private Recount $recount,
 		private RuleBook $rules,
 		private Access $access,
@@ -63,7 +65,7 @@ class RecountOffers {
 
 	/**
 	 * After an app update loaded $loaded: those dated on or before today are late, and join the
-	 * open offer or open a new one.
+	 * open Recount offer or open a new one.
 	 *
 	 * @param list<RuleVersion> $loaded
 	 */
@@ -74,7 +76,9 @@ class RecountOffers {
 			return;
 		}
 		$at = $this->time->getTime();
-		$covered = array_map(static fn (RuleVersion $version): array => ['rule' => $version->getRuleId(), 'version' => $version->getVersion(), 'loadedAt' => $at], $late);
+		$last = $this->movements->lastId();
+		$covered = array_map(static fn (RuleVersion $version): array => ['rule' => $version->getRuleId(), 'version' => $version->getVersion(), 'loadedAt' => $at,
+			'lastMovementId' => $last], $late);
 		$from = min(array_map(static fn (RuleVersion $version): string => $version->getStartsOn(), $late));
 		$opened = $this->atomic(function () use ($covered, $from): ?RecountOffer {
 			$offer = $this->offers->lockOpen();
@@ -100,7 +104,7 @@ class RecountOffers {
 	}
 
 	/**
-	 * «Ajustes › Normativa»: every offer, newest first.
+	 * «Ajustes › Normativa»: every Recount offer, newest first.
 	 *
 	 * @return list<RecursosHumanosRecountOffer>
 	 * @throws Forbidden the viewer is not an HR officer
@@ -111,12 +115,12 @@ class RecountOffers {
 	}
 
 	/**
-	 * The open offer's Recount, by person, then year, then Leave type; nothing is written.
+	 * The open Recount offer's Recount, by person, then year, then Leave type; nothing is written.
 	 *
 	 * @return list<RecursosHumanosRecountOfferLine>
 	 * @throws Forbidden the viewer is not an HR officer
-	 * @throws DoesNotExistException no such offer
-	 * @throws Refused the offer is settled
+	 * @throws DoesNotExistException no such Recount offer
+	 * @throws Refused the Recount offer is settled
 	 */
 	public function preview(string $viewer, int $id): array {
 		$this->hr($viewer);
@@ -136,13 +140,13 @@ class RecountOffers {
 	}
 
 	/**
-	 * HR confirms the open offer: each difference of its Recount is written with HR's reason, and
-	 * nobody is notified.
+	 * HR confirms the open Recount offer: each difference of its Recount is written with HR's
+	 * reason, and nobody is notified.
 	 *
 	 * @return RecursosHumanosRecountOffer
 	 * @throws Forbidden the viewer is not an HR officer
-	 * @throws DoesNotExistException no such offer
-	 * @throws Refused the offer is settled, or no reason
+	 * @throws DoesNotExistException no such Recount offer
+	 * @throws Refused the Recount offer is settled, or no reason
 	 */
 	public function confirm(string $viewer, int $id, string $reason): array {
 		$offer = $this->settle($viewer, $id, $reason, RecountOffer::CONFIRMED, function (RecountOffer $offer, string $reason) use ($viewer): void {
@@ -155,12 +159,12 @@ class RecountOffers {
 	}
 
 	/**
-	 * HR dismisses the open offer: the reason is kept, and nothing is written.
+	 * HR dismisses the open Recount offer: the reason is kept, and nothing is written.
 	 *
 	 * @return RecursosHumanosRecountOffer
 	 * @throws Forbidden the viewer is not an HR officer
-	 * @throws DoesNotExistException no such offer
-	 * @throws Refused the offer is settled, or no reason
+	 * @throws DoesNotExistException no such Recount offer
+	 * @throws Refused the Recount offer is settled, or no reason
 	 */
 	public function dismiss(string $viewer, int $id, string $reason): array {
 		$offer = $this->settle($viewer, $id, $reason, RecountOffer::DISMISSED, static function (): void {
@@ -170,7 +174,7 @@ class RecountOffers {
 	}
 
 	/**
-	 * Settles the open offer as $state, after $write, with the viewer and their reason.
+	 * Settles the open Recount offer as $state, after $write, with the viewer and their reason.
 	 *
 	 * @param callable(RecountOffer, string): void $write
 	 */
@@ -196,7 +200,7 @@ class RecountOffers {
 	}
 
 	/**
-	 * @param list<array{rule: string, version: int, loadedAt: int}> $covered
+	 * @param list<array{rule: string, version: int, loadedAt: int, lastMovementId: int}> $covered
 	 * @return array<string, non-empty-list<array<string, mixed>>> each person's Recount lines, by uid, those without one left out
 	 */
 	private function changes(string $from, array $covered): array {

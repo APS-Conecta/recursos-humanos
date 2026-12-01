@@ -132,42 +132,45 @@ class Recount {
 	/**
 	 * What the late Rule versions $late change from $from (#47; ADR 0002), person by person: each
 	 * grant, service rise and Registered Request dated on or after $from, outside the Closed
-	 * years, whose Movement cites a Rule version that is no longer the one in force on its day, is
-	 * counted as the Rule book reads now and as if $late were never loaded; the difference is
-	 * what the Balance gains. Nothing is written.
+	 * years, is counted as the Rule book reads now and as if the versions of $late that loaded
+	 * after its Movement was written were never loaded; the difference is what the Balance gains.
+	 * Nothing is written.
 	 *
-	 * @param list<array{rule: string, version: int, ...}> $late
+	 * @param list<array{rule: string, version: int, lastMovementId: int, ...}> $late each with the last Movement written when it loaded
 	 * @return array<string, array<int, array<string, float>>> by uid, then year, then Leave type
 	 */
 	public function late(string $from, array $late): array {
 		$grants = [];
 		$uses = [];
 		foreach ($this->ledger->countedFrom($from) as $movement) {
-			$rule = $movement->getRuleId();
-			if ($rule === null || $this->rules->at($rule, $movement->getEffectiveOn())->getVersion() === $movement->getRuleVersion()) {
+			// A Movement written after a Rule version loaded is counted by it already.
+			$hidden = array_values(array_filter($late, static fn (array $version): bool => $movement->getId() <= $version['lastMovementId']));
+			if ($hidden === []) {
 				continue;
 			}
 			if ($movement->getKind() === MovementKind::Use->value) {
-				$uses[(int)$movement->getRequestId()] = $movement;
+				$uses[(int)$movement->getRequestId()] = [$movement, $hidden];
 			} else {
-				$grants[$movement->getUid()][$movement->getPeriodYear()][] = $movement;
+				$grants[$movement->getUid()][$movement->getPeriodYear()][] = [$movement, $hidden];
 			}
 		}
 		$days = [];
 		foreach ($grants as $uid => $years) {
 			foreach ($years as $year => $written) {
 				$is = $this->grants->owedByKey($uid, $year);
-				$was = $this->rules->without($late, fn (): array => $this->grants->owedByKey($uid, $year));
-				foreach ($written as $grant) {
+				$was = [];
+				foreach ($written as [$grant, $hidden]) {
+					$set = json_encode($hidden, JSON_THROW_ON_ERROR);
+					$was[$set] ??= $this->rules->without($hidden, fn (): array => $this->grants->owedByKey($uid, $year));
 					$key = (string)$grant->getOnceKey();
 					$type = $grant->getLeaveType();
-					$days[$uid][$year][$type] = ($days[$uid][$year][$type] ?? 0.0) + ($is[$key]?->getQuantity() ?? 0.0) - ($was[$key]?->getQuantity() ?? 0.0);
+					$days[$uid][$year][$type] = ($days[$uid][$year][$type] ?? 0.0) + (($is[$key] ?? null)?->getQuantity() ?? 0.0) - (($was[$set][$key] ?? null)?->getQuantity() ?? 0.0);
 				}
 			}
 		}
-		foreach ($uses as $id => $use) {
+		foreach ($uses as $id => [$use, $hidden]) {
 			$is = $this->requests->countedNow($id);
-			$was = $this->rules->without($late, fn (): ?array => $this->requests->countedNow($id));
+			$was = $this->rules->without($hidden, fn (): ?array => $this->requests->countedNow($id));
 			if ($is === null || $was === null) {
 				continue;
 			}

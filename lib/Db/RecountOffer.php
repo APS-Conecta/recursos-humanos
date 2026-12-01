@@ -9,8 +9,8 @@ namespace OCA\RecursosHumanos\Db;
 use OCP\AppFramework\Db\Entity;
 
 /**
- * A Recount offer (recursos-humanos#47; ADR 0002): the Recount that Rule versions loaded after
- * their date offer HR from the earliest of those dates, open until HR confirms or dismisses it.
+ * A Recount offer (recursos-humanos#47; ADR 0002): the Recount from the earliest date of the
+ * Rule versions loaded after their date, open until HR confirms or dismisses it.
  *
  * @method string getStartsOn()
  * @method void setStartsOn(string $startsOn)
@@ -32,7 +32,7 @@ class RecountOffer extends Entity {
 
 	/** Y-m-d: the earliest date of the Rule versions it covers. */
 	protected ?string $startsOn = null;
-	/** JSON: list<array{rule: string, version: int, loadedAt: int}>. */
+	/** JSON: list<array{rule: string, version: int, loadedAt: int, lastMovementId: int}>, each with the last Movement written when it loaded. */
 	protected ?string $versions = null;
 	protected ?string $state = null;
 	/** HR's reason, once settled. */
@@ -45,7 +45,7 @@ class RecountOffer extends Entity {
 		$this->addType('settledAt', 'integer');
 	}
 
-	/** @return list<array{rule: string, version: int, loadedAt: int}> the Rule versions it covers, as they were loaded */
+	/** @return list<array{rule: string, version: int, loadedAt: int, lastMovementId: int}> the Rule versions it covers, as they were loaded */
 	public function covered(): array {
 		return json_decode((string)$this->versions, true, flags: JSON_THROW_ON_ERROR);
 	}

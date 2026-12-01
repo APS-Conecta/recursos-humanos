@@ -16,14 +16,14 @@ class RecountOfferMapper extends QBMapper {
 		parent::__construct($db, 'rh_recount_offers', RecountOffer::class);
 	}
 
-	/** @return list<RecountOffer> every offer, newest first */
+	/** @return list<RecountOffer> every Recount offer, newest first */
 	public function all(): array {
 		$query = $this->db->getQueryBuilder();
 		$query->select('*')->from($this->getTableName())->orderBy('id', 'DESC');
 		return $this->findEntities($query);
 	}
 
-	/** The open offer, its row locked until the transaction ends; null when none is open. */
+	/** The open Recount offer, its row locked until the transaction ends; null when none is open. */
 	public function lockOpen(): ?RecountOffer {
 		$query = $this->db->getQueryBuilder();
 		$query->select('*')->from($this->getTableName())
@@ -40,7 +40,7 @@ class RecountOfferMapper extends QBMapper {
 		return $this->find($id, false);
 	}
 
-	/** The offer, its row locked until the transaction ends; null when there is none. */
+	/** The Recount offer, its row locked until the transaction ends; null when there is none. */
 	public function lock(int $id): ?RecountOffer {
 		return $this->find($id, true);
 	}

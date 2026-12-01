@@ -91,8 +91,7 @@ class Grants {
 
 	/**
 	 * The person's grants of $year, by once-key, as the Rule book reads now, whether written or
-	 * not: what the Recount a late Rule version offers compares each written grant with
-	 * (Recount::late). Empty without a record.
+	 * not: what a Recount offer compares each written grant with (Recount::late). Empty without a record.
 	 *
 	 * @return array<string, Movement>
 	 */

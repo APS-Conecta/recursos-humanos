@@ -372,13 +372,12 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Ajustes › Normativa»: each Recount that Rule versions loaded after their date offer, newest
-	 * first; the open one, which HR confirms or dismisses, and those settled, with who settled them
-	 * and why
+	 * «Ajustes › Normativa»: each Recount offer, newest first; the open one, which HR confirms or
+	 * dismisses, and those settled, with who settled them and why
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{offers: list<RecursosHumanosRecountOffer>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
 	 *
-	 * 200: The offers, newest first
+	 * 200: The Recount offers, newest first
 	 * 403: The caller is not an HR officer
 	 */
 	#[NoAdminRequired]
@@ -389,17 +388,17 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * The open offer's Recount, from its earliest date and by the Rule book as it reads now: each
+	 * The open Recount offer's Recount, from its earliest date and by the Rule book as it reads now: each
 	 * difference of the grants and the Registered Requests dated on or after it, outside the Closed
 	 * years, by person, year and Leave type; nothing is written
 	 *
-	 * @param int $id The offer's id
+	 * @param int $id The Recount offer's id
 	 * @return DataResponse<Http::STATUS_OK, array{recount: list<RecursosHumanosRecountOfferLine>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The differences, by person name, then year, then Leave type
 	 * 403: The caller is not an HR officer
-	 * 404: No such offer
-	 * 422: The offer is already confirmed or dismissed
+	 * 404: No such Recount offer
+	 * 422: The Recount offer is already confirmed or dismissed
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
@@ -409,17 +408,17 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Confirmar recálculo»: an HR officer confirms the open offer, and each difference its Recount
-	 * shows is written as a correction Movement with the reason, without notifications
+	 * «Confirmar recálculo»: an HR officer confirms the open Recount offer, and each difference its
+	 * Recount shows is written as a correction Movement with the reason, without notifications
 	 *
-	 * @param int $id The offer's id
+	 * @param int $id The Recount offer's id
 	 * @param string $reason Why, for the history and the Movements, up to 1000 characters
 	 * @return DataResponse<Http::STATUS_OK, array{offer: RecursosHumanosRecountOffer}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 200: The offer, confirmed
+	 * 200: The Recount offer, confirmed
 	 * 403: The caller is not an HR officer
-	 * 404: No such offer
-	 * 422: The offer is already confirmed or dismissed, or the reason is missing or too long
+	 * 404: No such Recount offer
+	 * 422: The Recount offer is already confirmed or dismissed, or the reason is missing or too long
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -429,17 +428,17 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Descartar recálculo»: an HR officer dismisses the open offer with the reason, and nothing is
-	 * written
+	 * «Descartar recálculo»: an HR officer dismisses the open Recount offer with the reason, and
+	 * nothing is written
 	 *
-	 * @param int $id The offer's id
+	 * @param int $id The Recount offer's id
 	 * @param string $reason Why, for the history, up to 1000 characters
 	 * @return DataResponse<Http::STATUS_OK, array{offer: RecursosHumanosRecountOffer}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 200: The offer, dismissed
+	 * 200: The Recount offer, dismissed
 	 * 403: The caller is not an HR officer
-	 * 404: No such offer
-	 * 422: The offer is already confirmed or dismissed, or the reason is missing or too long
+	 * 404: No such Recount offer
+	 * 422: The Recount offer is already confirmed or dismissed, or the reason is missing or too long
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]

@@ -25,6 +25,16 @@ class MovementMapper extends QBMapper {
 		return $this->findEntities($query);
 	}
 
+	/** The id of the last Movement written; 0 before the first. */
+	public function lastId(): int {
+		$query = $this->db->getQueryBuilder();
+		$query->select($query->func()->max('id'))->from($this->getTableName());
+		$result = $query->executeQuery();
+		$id = $result->fetchOne();
+		$result->closeCursor();
+		return (int)$id;
+	}
+
 	/** @return list<string> the people who have the Movement named $onceKey */
 	public function holders(string $onceKey): array {
 		$query = $this->db->getQueryBuilder();

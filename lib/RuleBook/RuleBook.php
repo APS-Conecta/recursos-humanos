@@ -22,7 +22,7 @@ use OCP\DB\Exception;
  *
  * - **They arrive only with app updates**: `seeds/rule-versions.json` is loaded on install and
  *   upgrade (LoadRuleVersions). A new law is a new version with its own date; one dated on or
- *   before the day it loads is late, and may offer HR a Recount from that date (RecountOffers).
+ *   before the day it loads is late, and may open a Recount offer from that date (RecountOffers).
  *   A shipped version's value, date and flag are fixed, since Movements cite it; an update may
  *   reword it only. It is never deleted.
  * - **The version in force on a day** is the latest that starts on or before it; a day before a

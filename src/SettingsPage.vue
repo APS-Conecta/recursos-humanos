@@ -264,7 +264,7 @@ const THIS_YEAR = new Date().getFullYear()
 
 /**
  * «Ajustes» (recursos-humanos#5, #6, #11, #15, #17, #47): for HR, «Normativa», the Rule versions the
- * app applies, read-only, and the Recount a late Rule version offers (RecountOfferSection);
+ * app applies, read-only, and the Recount offers (RecountOfferSection);
  * «Permisos locales», where HR adds the establishment's own Leave types and
  * changes their days or hours per year by a dated version; «Días feriados», a year's Public
  * holidays, where HR adds and removes the regional and local ones and reads when the holiday

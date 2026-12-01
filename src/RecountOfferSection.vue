@@ -64,9 +64,9 @@ import { recountText } from './ledger.js'
 import { stamp } from './people.js'
 
 /**
- * «Ajustes › Normativa»'s Recount offers (#47): the open one, which Rule versions loaded after
- * their date offer, with its Recount by person, year and Leave type, which HR confirms or
- * dismisses with a reason; and the settled ones, with who settled them, when and why.
+ * «Ajustes › Normativa»'s Recount offers (#47): the open one, with its Recount by person, year
+ * and Leave type, which HR confirms or dismisses with a reason; and the settled ones, with who
+ * settled them, when and why.
  */
 export default {
 	name: 'RecountOfferSection',
@@ -75,9 +75,9 @@ export default {
 	setup: () => ({ longDay, recountText, stamp }),
 	data: () => ({
 		state: 'loading',
-		/** Every offer, newest first (GET recount-offers). */
+		/** Every Recount offer, newest first (GET recount-offers). */
 		offers: [],
-		/** The open offer's Recount lines, null while they load. */
+		/** The open Recount offer's Recount lines, null while they load. */
 		lines: null,
 		reason: '',
 		error: '',
@@ -127,7 +127,7 @@ export default {
 				this.saving = false
 			}
 		},
-		/** The versions an offer covers in a line: «Capacitación (versión 2, desde el 1 ene 2027)». */
+		/** The versions a Recount offer covers in a line: «Capacitación (versión 2, desde el 1 ene 2027)». */
 		versionsText(offer) {
 			return offer.versions.map((version) => `${version.title} (versión ${version.version}, desde el ${longDay(version.from)})`).join(', ')
 		},

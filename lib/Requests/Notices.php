@@ -44,7 +44,7 @@ class Notices {
 	public const STAND_IN = 'standIn';
 	/** A lapse warning, about the day it went out rather than a Request. */
 	public const LAPSE = 'lapse';
-	/** A Recount offer, about the offer rather than a Request. */
+	/** A Recount offer, about the Recount offer rather than a Request. */
 	public const RECOUNT_OFFER = 'recountOffer';
 
 	public function __construct(
@@ -97,7 +97,7 @@ class Notices {
 	}
 
 	/**
-	 * Every HR officer hears that Rule versions loaded after their date offer a Recount from $from.
+	 * Every HR officer hears that a Recount offer opened from $from.
 	 *
 	 * @param list<string> $officers
 	 */

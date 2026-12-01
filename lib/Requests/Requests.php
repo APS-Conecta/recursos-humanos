@@ -924,7 +924,7 @@ class Requests {
 
 	/**
 	 * The days a Registered Request takes in each year, counted afresh by the Rule book as it
-	 * reads now: what the Recount a late Rule version offers compares (Recount::late). Null for
+	 * reads now: what a Recount offer compares (Recount::late). Null for
 	 * one that is not Registered, an Accumulation, and one a holiday Recount does not count again
 	 * either (recounts()).
 	 *

@@ -4540,7 +4540,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/recount-offers": {
             "get": {
                 "operationId": "api-recount-offers",
-                "summary": "«Ajustes › Normativa»: each Recount that Rule versions loaded after their date offer, newest first; the open one, which HR confirms or dismisses, and those settled, with who settled them and why",
+                "summary": "«Ajustes › Normativa»: each Recount offer, newest first; the open one, which HR confirms or dismisses, and those settled, with who settled them and why",
                 "tags": [
                     "api"
                 ],
@@ -4566,7 +4566,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The offers, newest first",
+                        "description": "The Recount offers, newest first",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4678,7 +4678,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/recount-offers/{id}/recount": {
             "get": {
                 "operationId": "api-recount-offer-recount",
-                "summary": "The open offer's Recount, from its earliest date and by the Rule book as it reads now: each difference of the grants and the Registered Requests dated on or after it, outside the Closed years, by person, year and Leave type; nothing is written",
+                "summary": "The open Recount offer's Recount, from its earliest date and by the Rule book as it reads now: each difference of the grants and the Registered Requests dated on or after it, outside the Closed years, by person, year and Leave type; nothing is written",
                 "tags": [
                     "api"
                 ],
@@ -4694,7 +4694,7 @@
                     {
                         "name": "id",
                         "in": "path",
-                        "description": "The offer's id",
+                        "description": "The Recount offer's id",
                         "required": true,
                         "schema": {
                             "type": "integer",
@@ -4793,7 +4793,7 @@
                         }
                     },
                     "404": {
-                        "description": "No such offer",
+                        "description": "No such Recount offer",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4831,7 +4831,7 @@
                         }
                     },
                     "422": {
-                        "description": "The offer is already confirmed or dismissed",
+                        "description": "The Recount offer is already confirmed or dismissed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4902,7 +4902,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/recount-offers/{id}/confirmation": {
             "post": {
                 "operationId": "api-confirm-recount-offer",
-                "summary": "«Confirmar recálculo»: an HR officer confirms the open offer, and each difference its Recount shows is written as a correction Movement with the reason, without notifications",
+                "summary": "«Confirmar recálculo»: an HR officer confirms the open Recount offer, and each difference its Recount shows is written as a correction Movement with the reason, without notifications",
                 "tags": [
                     "api"
                 ],
@@ -4937,7 +4937,7 @@
                     {
                         "name": "id",
                         "in": "path",
-                        "description": "The offer's id",
+                        "description": "The Recount offer's id",
                         "required": true,
                         "schema": {
                             "type": "integer",
@@ -4957,7 +4957,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The offer, confirmed",
+                        "description": "The Recount offer, confirmed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5033,7 +5033,7 @@
                         }
                     },
                     "404": {
-                        "description": "No such offer",
+                        "description": "No such Recount offer",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5071,7 +5071,7 @@
                         }
                     },
                     "422": {
-                        "description": "The offer is already confirmed or dismissed, or the reason is missing or too long",
+                        "description": "The Recount offer is already confirmed or dismissed, or the reason is missing or too long",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5142,7 +5142,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/recount-offers/{id}/dismissal": {
             "post": {
                 "operationId": "api-dismiss-recount-offer",
-                "summary": "«Descartar recálculo»: an HR officer dismisses the open offer with the reason, and nothing is written",
+                "summary": "«Descartar recálculo»: an HR officer dismisses the open Recount offer with the reason, and nothing is written",
                 "tags": [
                     "api"
                 ],
@@ -5177,7 +5177,7 @@
                     {
                         "name": "id",
                         "in": "path",
-                        "description": "The offer's id",
+                        "description": "The Recount offer's id",
                         "required": true,
                         "schema": {
                             "type": "integer",
@@ -5197,7 +5197,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The offer, dismissed",
+                        "description": "The Recount offer, dismissed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5273,7 +5273,7 @@
                         }
                     },
                     "404": {
-                        "description": "No such offer",
+                        "description": "No such Recount offer",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5311,7 +5311,7 @@
                         }
                     },
                     "422": {
-                        "description": "The offer is already confirmed or dismissed, or the reason is missing or too long",
+                        "description": "The Recount offer is already confirmed or dismissed, or the reason is missing or too long",
                         "content": {
                             "application/json": {
                                 "schema": {
