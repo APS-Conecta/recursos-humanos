@@ -10,7 +10,8 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * The audit log (recursos-humanos#23, story 79): each decision, registration, correction,
  * Recount, Stand-in, Delegation and settings change leaves exactly one line in Nextcloud's audit
  * log, with the account that acted and the ids it acted on; a person's own asks leave none.
- * The holiday is in November's third week, where no other class asks for days; a Request an
+ * A Local leave type's lines are LocalLeaveTypesTest's, which runs after the classes whose
+ * Balances a new type would change. The holiday is in November's third week, where no other class asks for days; a Request an
  * earlier run left there is recounted too.
  */
 class AuditLogTest extends SeamTestCase {
@@ -99,17 +100,11 @@ class AuditLogTest extends SeamTestCase {
 		self::assertMatchesRegularExpression('/^Recursos Humanos: Delegation \d+ recorded$/', $recorded[0][1]);
 	}
 
-	public function testEachSettingsChangeLeavesOneLine(): void {
+	public function testPickingTheOverviewGroupsLeavesOneLine(): void {
 		$admin = self::person();
 		self::joins($admin, 'admin');
 		$picked = array_column(self::ocs($admin, 'GET', self::APP . '/settings/overview-groups')['data']['groups'], 'id');
 		self::assertSame([[$admin, self::AUDIT_LINE . 'Overview groups set']], self::after($admin, 'POST', '/settings/overview-groups', ['groups' => $picked]));
-
-		$end = self::auditLogEnd();
-		$type = self::adds(self::$officer, ['name' => 'Día de la comuna ' . bin2hex(random_bytes(3))])['data']['localLeaveType']['id'];
-		self::assertSame([[self::$officer, self::AUDIT_LINE . "Local leave type $type added"]], self::audited($end));
-		self::assertSame([[self::$officer, self::AUDIT_LINE . "Local leave type $type changed"]],
-			self::after(self::$officer, 'POST', "/local-leave-types/$type/versions", ['perYear' => 2, 'from' => (self::$year + 1) . '-01-01']));
 	}
 
 	public function testAHolidayChangeLeavesOneLineAndItsRecountOnePerRequest(): void {
