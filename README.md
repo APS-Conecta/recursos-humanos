@@ -107,7 +107,8 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
   http://localhost:8094 (admin / admin), con los grupos de cargo y la categoría `cat-jefaturas` que crea la suite, la
   app Carpetas de equipo y un trabajador que corre la reescritura de la planilla de respaldo (`WORKER` en el
   `Makefile`).
-- `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS y occ.
+- `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS, occ
+  y el DAV que leen Archivos y Calendario de una persona.
 - `make openapi`: regenera `openapi.json`.
 - `make instance-clean`: borra la instancia y su base de datos.
 - Una segunda instancia corre junto a la primera si cada `make` recibe otro proyecto y otro puerto, por ejemplo

@@ -36,26 +36,28 @@ class AbsencesCalendarTest extends SeamTestCase {
 		$subdirector = self::person();
 		self::joins($subdirector, 'role-subdirector-jefe-tecnico');
 		[$away, $sick, $approved, $asking] = [self::staff(self::$officer), self::person(), self::staff(self::$officer), self::staff(self::$officer)];
+		[$awayName, $sickName] = ['Ana Fuentes ' . bin2hex(random_bytes(2)), 'Rosa Medina ' . bin2hex(random_bytes(2))];
+		self::occ('user:setting', $away, 'settings', 'display_name', $awayName);
+		self::occ('user:setting', $sick, 'settings', 'display_name', $sickName);
 		$sickRut = self::completes(self::$officer, $sick);
 		self::approvedAndRegistered(self::$officer, self::$director, $away, 'administrativeDay', self::march(1, 0), self::march(1, 0));
 		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $sickRut, 'from' => self::march(1, 1), 'to' => self::march(1, 2)])['status']);
 		self::approved(self::$director, $approved, 'administrativeDay', self::march(1, 3), self::march(1, 3));
 		self::assertSame(201, self::asks($asking, 'administrativeDay', self::march(1, 4), self::march(1, 4))['status']);
-		$ours = [$away, $sick, $approved, $asking];
 
 		foreach ([$jefatura, self::$director, $subdirector] as $viewer) {
 			$calendar = self::absencesCalendar($viewer);
 			self::assertNotNull($calendar, 'a Jefatura, the Director and the Subdirector find «Ausencias del personal» in their calendars');
 			$events = self::events($viewer, $calendar);
-			self::assertSame([["$away – Ausente", self::compact(self::march(1, 0)), self::compact(self::march(1, 1))],
-				["$sick – Ausente", self::compact(self::march(1, 1)), self::compact(self::march(1, 3))]],
-				array_values(array_filter(self::lines($events), static fn (array $line): bool => in_array(explode(' – ', $line[0])[0], $ours, true))),
+			self::assertSame([["$awayName – Ausente", self::compact(self::march(1, 0)), self::compact(self::march(1, 1))],
+				["$sickName – Ausente", self::compact(self::march(1, 1)), self::compact(self::march(1, 3))]],
+				array_values(array_filter(self::lines($events), static fn (array $line): bool => in_array(explode(' – ', $line[0])[0], [$awayName, $sickName, $approved, $asking], true))),
 				'one whole-day event per Registered absence, the name and «Ausente»: not an approved or a pending Request');
 			foreach (['sickLeave', 'Licencia', 'administrativeDay', 'administrativo'] as $reason) {
 				self::assertStringNotContainsString($reason, $events, 'never the reason, a Sick leave like any absence');
 			}
 		}
-		foreach (array_filter(self::objects($jefatura, $calendar), static fn (string $text): bool => str_contains($text, "$away – ") || str_contains($text, "$sick – ")) as $href => $text) {
+		foreach (array_filter(self::objects($jefatura, $calendar), static fn (string $text): bool => str_contains($text, "$awayName – ") || str_contains($text, "$sickName – ")) as $href => $text) {
 			$event = self::caldav($jefatura, 'GET', substr($href, strlen(self::href($jefatura, ''))));
 			self::assertSame([200, self::lines($text)], [$event['status'], self::lines($event['body'])], 'each event opens alone at its address');
 		}
@@ -79,6 +81,7 @@ class AbsencesCalendarTest extends SeamTestCase {
 		self::joins($jefatura, 'cat-jefaturas');
 		$sick = self::person();
 		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => self::completes(self::$officer, $sick), 'from' => self::march(2, 0), 'to' => self::march(2, 0)])['status']);
+		self::assertSame(404, self::ocs($sick, 'GET', '/apps/dav/api/v1/outOfOffice/' . rawurlencode($sick))['status'], 'no out-of-office is set for the person on Sick leave');
 		$calendar = self::absencesCalendar($jefatura);
 		self::assertNotNull($calendar);
 		$before = self::lines(self::events($jefatura, $calendar));
