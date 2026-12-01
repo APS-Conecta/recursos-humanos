@@ -36,7 +36,7 @@ class RequestsTest extends SeamTestCase {
 	private const API = '/apps/recursos_humanos/api/v1';
 
 	private static string $officer;
-	/** The HR officer who records the class's delegation. */
+	/** The HR officer who records the class's Delegation. */
 	private static string $recorder;
 	private static string $director;
 	private static string $jefatura;
