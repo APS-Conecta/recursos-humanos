@@ -182,6 +182,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   <año>.». API v1: `POST people/{rut}/corrections`, `GET people/{rut}/start-date/recount`,
   `POST people/{rut}/start-date` and `GET people/{rut}/regimes/recount`; `POST people/{rut}/regimes` writes its
   Recount; a Movement's `kind` adds `correction`, and a trail step adds `startDate`.
+- The Absences calendar «Ausencias del personal» (#22) in Calendar, read-only, for the Jefaturas (`cat-jefaturas`),
+  the Director and the Subdirector: one whole-day event per Registered absence, «Nombre – Ausente», a Sick leave like
+  any other. It never counts as its reader's busy time. The cargo category group `cat-jefaturas` joins the dev
+  instance's groups.
 - Events and the audit log (#23). Each change of a Request's state is a typed Nextcloud event that the webhooks app
   forwards to outside systems: `RequestSubmitted`, `RequestDecided`, `RequestAcknowledged`, `RequestWithdrawn`,
   `RequestCancellationAsked`, `RequestCancellationConfirmed`, `RequestCancellationNotConfirmed`, `RequestRegistered`,

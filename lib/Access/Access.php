@@ -24,7 +24,8 @@ use OCP\IUser;
  * Who a person is to «Recursos Humanos» (recursos-humanos#1, Access). The roles that come from
  * Nextcloud groups are read here, from the cargo groups the suite's Provisionador creates
  * (gestion-aio teams.py): the HR officer, the Director and the Subdirector. Being a Jefatura comes
- * from the person records, and being a Stand-in today from the Stand-ins HR named. The Overview
+ * from the person records, and being a Stand-in today from the Stand-ins HR named. The Jefaturas'
+ * category group, also the Provisionador's, opens the Absences calendar. The Overview
  * groups are the Nextcloud groups an administrator picks (#15), kept in the app's config; their
  * members read everyone, as HR does, and write nothing. Every page and API check goes through this
  * class. A person's cargos, which «Personal» shows and searches, are read here too.
@@ -33,6 +34,8 @@ class Access {
 	public const HR_OFFICER_GROUP = 'role-recursos-humanos';
 	public const DIRECTOR_GROUP = 'role-director-cesfam';
 	public const SUBDIRECTOR_GROUP = 'role-subdirector-jefe-tecnico';
+	/** The cargo category of every Jefatura's cargo, the Director's and the Subdirector's included. */
+	private const JEFATURAS_GROUP = 'cat-jefaturas';
 	/** Every cargo group the Provisionador creates is role-<cargo>. */
 	private const CARGO_GROUP = 'role-';
 	/** The app config key that holds the Overview groups' ids. */
@@ -131,6 +134,11 @@ class Access {
 
 	public function isSubdirector(string $uid): bool {
 		return $this->groups->isInGroup($uid, self::SUBDIRECTOR_GROUP);
+	}
+
+	/** Whether $uid opens the Absences calendar: only the Jefaturas (cat-jefaturas) and the Dirección, the Director and the Subdirector. */
+	public function opensAbsencesCalendar(string $uid): bool {
+		return $this->groups->isInGroup($uid, self::JEFATURAS_GROUP) || $this->isDirector($uid) || $this->isSubdirector($uid);
 	}
 
 	/** @return list<string> the enabled accounts in the Director's cargo group, sorted */

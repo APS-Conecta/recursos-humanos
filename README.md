@@ -31,6 +31,10 @@ En «Mi equipo», la jefatura, o quien la subroga mientras corre su rango, ve a 
 del año, sus solicitudes por decidir y sus próximas ausencias (`People::team`), y abre la ficha de cada una con sus
 movimientos (`People::one`); en «Por decidir», cada solicitud lista a quienes del equipo están ausentes en esas fechas
 (`Requests::toDecide`), con la licencia médica como «Ausente».
+Las jefaturas (`cat-jefaturas`), el Director/a y el Subdirector/a ven en Calendario el calendario de solo lectura
+«Ausencias del personal» (`Access::opensAbsencesCalendar`): un evento de día completo por cada ausencia registrada,
+«Nombre – Ausente», también la licencia médica, que no los marca como ocupados (`AbsenceEvents::search`,
+`AbsencesCalendar`).
 Un administrador de Nextcloud elige los grupos con vista general en «Ajustes» (`Access::pickOverviewGroups`); sus
 integrantes leen, como Recursos Humanos, las fichas y las solicitudes de todas las personas sin cambiar nada
 (`Access::readsEveryone`). «Personal» muestra los años de servicio, el saldo y el disponible del año de cada persona
@@ -106,10 +110,12 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
 - `make aps-drift`: prueba que las copias de aps-common (`vendor/aps/common/src`, `src/aps`) son iguales al paquete.
 - `make test`: las compuertas estáticas, en un contenedor PHP sin Nextcloud.
 - `make deps && make instance-up`: una instancia desechable de Nextcloud 34 con PostgreSQL 18 en
-  http://localhost:8094 (admin / admin), con los grupos de cargo que crea la suite, la app Carpetas de equipo, el
-  registro de auditoría (`instance-up` en el `Makefile`), un trabajador que corre la reescritura de la planilla de
-  respaldo (`WORKER` en el `Makefile`) y un receptor de webhooks para la batería (`sink` en `compose.dev.yaml`).
-- `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS y occ.
+  http://localhost:8094 (admin / admin), con los grupos de cargo y la categoría `cat-jefaturas` que crea la suite, la
+  app Carpetas de equipo, el registro de auditoría (`instance-up` en el `Makefile`), un trabajador que corre la
+  reescritura de la planilla de respaldo (`WORKER` en el `Makefile`) y un receptor de webhooks para la batería (`sink`
+  en `compose.dev.yaml`).
+- `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS, occ
+  y el DAV que leen Archivos y Calendario de una persona.
 - `make openapi`: regenera `openapi.json`.
 - `make instance-clean`: borra la instancia y su base de datos.
 - Una segunda instancia corre junto a la primera si cada `make` recibe otro proyecto y otro puerto, por ejemplo

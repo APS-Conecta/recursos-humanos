@@ -176,9 +176,8 @@ class Requests {
 	private const SICK_LEAVE_CANCELLATION = 'La licencia médica la corrige Recursos Humanos.';
 	private const OVER_ANNUAL_LEAVE = 'No devuelve días del feriado legal registrado (%s): regla del establecimiento «%s».';
 	private const FOLIO_RANGE = 'folio %d, %s';
-	/** A Sick leave's Leave type and title to everyone but its person and HR, outside systems among them (Events). */
+	/** A Sick leave's Leave type to everyone but its person and HR, outside systems among them (Events). */
 	public const ABSENT = 'absent';
-	public const ABSENT_TITLE = 'Ausente';
 	private const NOT_YET = 'Tendrás feriado legal desde el %s, al cumplir más de un año de servicio.';
 	private const NOBODY = 'Nadie puede decidir tu solicitud: no tienes jefatura directa y el establecimiento no tiene Director/a en la app. Avísale a Recursos Humanos.';
 	private const NO_DAYS = 'En esas fechas no hay días hábiles: son fines de semana o días feriados.';
@@ -1738,7 +1737,7 @@ class Requests {
 			'id' => $request->getId(),
 			'person' => $this->accounts->view($request->getUid()),
 			'leaveType' => $masked ? self::ABSENT : $type->id(),
-			'leaveTypeTitle' => $masked ? self::ABSENT_TITLE : $type->title(),
+			'leaveTypeTitle' => $masked ? Absence::ABSENT_TITLE : $type->title(),
 			'from' => $request->getStartsOn(),
 			'to' => $request->getEndsOn(),
 			'unit' => $this->unitOf($request)->value,
@@ -1877,7 +1876,7 @@ class Requests {
 		];
 		// A Sick leave is «Ausente» and its dates to everyone but its person and HR.
 		return $this->masked($viewer, $request, $type)
-			? array_replace($view, ['leaveType' => self::ABSENT, 'leaveTypeTitle' => self::ABSENT_TITLE, 'enteredBy' => null, 'ruleVersions' => [], 'trail' => []])
+			? array_replace($view, ['leaveType' => self::ABSENT, 'leaveTypeTitle' => Absence::ABSENT_TITLE, 'enteredBy' => null, 'ruleVersions' => [], 'trail' => []])
 			: $view;
 	}
 
