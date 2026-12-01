@@ -124,7 +124,8 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
   reescritura de la planilla de respaldo (`WORKER` en el `Makefile`) y un receptor de webhooks para la batería (`sink`
   en `compose.dev.yaml`).
 - `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS, occ
-  y el DAV que leen Archivos y Calendario de una persona.
+  y el DAV que leen Archivos y Calendario de una persona. Tiene dos partes (`phpunit.seam.xml`), que CI corre a la vez,
+  cada una en su instancia (`seam` en `.github/workflows/ci.yml`); `make test-seam PART=part-1` corre solo una.
 - `make openapi`: regenera `openapi.json`.
 - `scripts/vendor-receipt.sh`: copia en `lib/Vendor`, con su espacio de nombres prefijado, dompdf y las bibliotecas
   con que lee HTML y fuentes, y las fuentes de la suite que usa el comprobante; el resultado se versiona, pues el
