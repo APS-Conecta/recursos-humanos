@@ -52,6 +52,16 @@ services:
       retries: 30
       start_period: 60s
 
+  # The seam suite's webhook sink (recursos-humanos#23): what an outside system receives from
+  # Nextcloud's webhooks app, kept for the suite to read back (tests/seam/sink/index.php).
+  sink:
+    image: nextcloud:34-apache
+    restart: "no"
+    mem_limit: 64m
+    entrypoint: ["php", "-S", "0.0.0.0:8080", "/sink/index.php"]
+    volumes:
+      - ./tests/seam/sink:/sink:ro
+
 volumes:
   dev_postgres:
   dev_nextcloud:

@@ -37,6 +37,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		$honorarios = self::person();
 		self::completes(self::$officer, $honorarios, ['regime' => 'honorarios']);
 		$name = self::unique('Día de cumpleaños');
+		$end = self::auditLogEnd();
 
 		$added = self::adds(self::$officer, ['name' => $name, 'perYear' => 3, 'halfDays' => true, 'lapses' => true]);
 
@@ -44,6 +45,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		$type = $added['data']['localLeaveType'];
 		$id = $type['id'];
 		self::assertMatchesRegularExpression('/^local-\d+$/', $id);
+		self::assertSame([[self::$officer, self::AUDIT_LINE . "Local leave type $id added"]], self::audited($end), 'one audit-log line');
 		self::assertSame(['name' => $name, 'measure' => 'days', 'unit' => 'habiles', 'perYear' => 3, 'halfDays' => true, 'lapses' => true, 'needsApproval' => true],
 			array_intersect_key($type, array_flip(['name', 'measure', 'unit', 'perYear', 'halfDays', 'lapses', 'needsApproval'])));
 		self::assertContains($type, self::ocs($staff, 'GET', self::API . '/local-leave-types')['data']['localLeaveTypes']);
@@ -78,9 +80,12 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		$next = self::$year + 1;
 		$today = self::today();
 
+		$end = self::auditLogEnd();
+
 		$changed = self::ocs(self::$officer, 'POST', self::API . "/local-leave-types/$id/versions", ['perYear' => 4, 'from' => "$next-01-01"]);
 
 		self::assertSame(201, $changed['status'], json_encode($changed['data']));
+		self::assertSame([[self::$officer, self::AUDIT_LINE . "Local leave type $id changed"]], self::audited($end), 'one audit-log line');
 		self::assertSame(2, $changed['data']['localLeaveType']['perYear'], 'still 2 today');
 		self::assertSame([['version' => 1, 'perYear' => 2, 'from' => $today], ['version' => 2, 'perYear' => 4, 'from' => "$next-01-01"]],
 			$changed['data']['localLeaveType']['versions']);

@@ -27,6 +27,9 @@ abstract class SeamTestCase extends TestCase {
 	protected const FOLDER = 'Unidades/Recursos Humanos';
 	protected const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';
 	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
+	private const AUDIT_LOG = '/var/www/html/data/audit.log';
+	/** How this app's lines in Nextcloud's audit log begin. */
+	protected const AUDIT_LINE = 'Recursos Humanos: ';
 
 	/** @var array<string, string> each account this class made, with its password */
 	private static array $people = [];
@@ -361,6 +364,20 @@ abstract class SeamTestCase extends TestCase {
 			static fn (array $notification): bool => $notification['app'] === 'recursos_humanos'));
 	}
 
+	/** Where Nextcloud's audit log ends now, for audited() to read on from. */
+	protected static function auditLogEnd(): int {
+		clearstatcache();
+		return is_file(self::AUDIT_LOG) ? (int)filesize(self::AUDIT_LOG) : 0;
+	}
+
+	/** @return list<array{string, string}> the lines this app wrote to Nextcloud's audit log after $end, each as its account and its message */
+	protected static function audited(int $end): array {
+		$tail = self::auditLogEnd() > $end ? (string)file_get_contents(self::AUDIT_LOG, offset: $end) : '';
+		$lines = array_map(static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), array_values(array_filter(explode("\n", $tail))));
+		return array_values(array_map(static fn (array $line): array => [$line['user'], $line['message']],
+			array_filter($lines, static fn (array $line): bool => str_starts_with($line['message'], self::AUDIT_LINE))));
+	}
+
 	/** The establishment's current year, as the app reads its days. */
 	protected static function thisYear(): int {
 		return (int)substr(self::today(), 0, 4);
@@ -385,6 +402,24 @@ abstract class SeamTestCase extends TestCase {
 	protected static function weekdayOf(string $month, int $week, int $offset, ?int $year = null): string {
 		return (new DateTimeImmutable(sprintf('first monday of %s %d', $month, $year ?? self::thisYear()), new DateTimeZone('UTC')))
 			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
+	}
+
+	/** @return array<string, mixed> the year's list and the refresh's state, as $viewer reads them */
+	protected static function holidays(string $viewer, int $year): array {
+		$answer = self::ocs($viewer, 'GET', self::APP . '/holidays?year=' . $year);
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		return $answer['data'];
+	}
+
+	/** The first weekday from $from to $to that its year's list of Public holidays, as $viewer reads it, does not have. */
+	protected static function freeDay(string $viewer, string $from, string $to): string {
+		$taken = array_column(self::holidays($viewer, (int)substr($from, 0, 4))['holidays'], 'date');
+		for ($day = $from; $day <= $to; $day = date('Y-m-d', strtotime("$day +1 day"))) {
+			if ((int)date('N', strtotime($day)) < 6 && !in_array($day, $taken, true)) {
+				return $day;
+			}
+		}
+		self::fail("every weekday from $from to $to is a holiday already");
 	}
 
 	/** @return array<string, mixed> this year's Balance of a Leave type, as the person's «Mis días» reads it */

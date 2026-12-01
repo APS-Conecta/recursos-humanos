@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\WorkingDays;
 use Exception;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\AppInfo\Application;
+use OCA\RecursosHumanos\Audit;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Holiday;
 use OCA\RecursosHumanos\Db\HolidayMapper;
@@ -70,6 +71,7 @@ class PublicHolidays {
 		private IClientService $clients,
 		private IAppConfig $config,
 		private ITimeFactory $time,
+		private Audit $audit,
 	) {
 	}
 
@@ -108,6 +110,7 @@ class PublicHolidays {
 			$this->refuseTaken($day);
 			throw $e;
 		}
+		$this->audit->log('Public holiday %d added', $holiday->getId());
 		return ['holiday' => WorkingDays::view($holiday), 'recounted' => $recounted];
 	}
 
@@ -134,6 +137,7 @@ class PublicHolidays {
 			$holiday->setRemovedAt($this->time->getTime());
 			$this->holidays->update($holiday);
 		}, $viewer, null);
+		$this->audit->log('Public holiday %d removed', $id);
 		return ['recounted' => $recounted];
 	}
 

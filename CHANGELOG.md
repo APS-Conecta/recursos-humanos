@@ -191,6 +191,16 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   folio N.pdf». The operator sets the establishment's name in the app config key `establishment`. dompdf 3.1.6, with
   php-font-lib 1.0.2 and html5-php 2.12.0, ships under `lib/Vendor` with its namespace prefixed
   (`scripts/vendor-receipt.sh`). API v1: `GET requests/{id}/receipt`.
+- Events and the audit log (#23). Each change of a Request's state is a typed Nextcloud event that the webhooks app
+  forwards to outside systems: `RequestSubmitted`, `RequestDecided`, `RequestAcknowledged`, `RequestWithdrawn`,
+  `RequestCancellationAsked`, `RequestCancellationConfirmed`, `RequestCancellationNotConfirmed`, `RequestRegistered`,
+  `RequestCancellationRegistered` and `RequestRecounted`, under `OCA\RecursosHumanos\Events`, each carrying the
+  Request's id, the person's RUT, its kind, Leave type, dates, days, state and Cancellation; a Sick leave's carries
+  «Ausente» and its dates, with no type and no days. Each Movement written is a `MovementWritten` event with its id,
+  RUT, Leave type, period, date, kind, quantity and Request. Each decision, registration, correction, Recount,
+  Stand-in, Delegation, Jefatura and settings change (Overview groups, Public holidays, Local leave types) writes one
+  line to Nextcloud's audit log, with ids and never a name, a RUT or a reason. The dev compose gains a webhook sink
+  for the seam suite.
 
 ### Fixed
 
