@@ -17,6 +17,9 @@ enum Absence: string implements LeaveType {
 	case Notice = 'absenceNotice';
 	case SickLeave = 'sickLeave';
 
+	/** A Sick leave's title to everyone but its person and HR, and every absence's in the Absences calendar. */
+	public const ABSENT_TITLE = 'Ausente';
+
 	public function id(): string {
 		return $this->value;
 	}

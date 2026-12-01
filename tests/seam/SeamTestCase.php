@@ -14,13 +14,14 @@ use RuntimeException;
 
 /**
  * The seam (recursos-humanos#1, Testing Decisions): a test sees «Recursos Humanos» as a person or
- * an operator does, through its OCS API and occ, inside the throwaway instance's Nextcloud container.
- * Nothing here loads an app class. Every person a test needs is a fresh account, removed when
- * its class ends.
+ * an operator does, through its OCS API, occ and the DAV a person's Files or Calendar reads, inside
+ * the throwaway instance's Nextcloud container. Nothing here loads an app class. Every person a
+ * test needs is a fresh account, removed when its class ends.
  */
 abstract class SeamTestCase extends TestCase {
 	private const BASE = 'http://localhost/ocs/v2.php';
 	private const DAV = 'http://localhost/remote.php/dav/files/';
+	private const CALDAV = 'http://localhost/remote.php/dav/calendars/';
 	private const OCC = '/var/www/html/occ';
 	protected const APP = '/apps/recursos_humanos/api/v1';
 	/** The restricted folder, the team folder the suite's Provisionador makes, as a person's Files reach it. */
@@ -222,6 +223,16 @@ abstract class SeamTestCase extends TestCase {
 	protected static function opens(string $person): int {
 		self::dav($person, 'PROPFIND', '');
 		return self::dav($person, 'PROPFIND', self::FOLDER)['status'];
+	}
+
+	/**
+	 * A CalDAV call as the person on a path of their calendar home, answered raw, as the Calendar
+	 * app reaches a calendar; a PROPFIND or a REPORT reaches the children too.
+	 *
+	 * @return array{status: int, type: string, body: string}
+	 */
+	protected static function caldav(string $person, string $method, string $path, ?string $body = null): array {
+		return self::http($person, $method, rawurlencode($person) . '/' . $path, $body, ['Depth: 1', 'Content-Type: application/xml'], self::CALDAV);
 	}
 
 	/**

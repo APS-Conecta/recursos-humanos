@@ -47,7 +47,7 @@ class Events {
 			'cancellation' => $request->getCancellation(),
 		];
 		if ($type === Absence::SickLeave) {
-			$carried = array_replace($carried, ['leaveType' => Requests::ABSENT, 'leaveTypeTitle' => Requests::ABSENT_TITLE,
+			$carried = array_replace($carried, ['leaveType' => Requests::ABSENT, 'leaveTypeTitle' => Absence::ABSENT_TITLE,
 				'measure' => null, 'days' => null, 'adjustedDays' => null]);
 		}
 		$this->dispatcher->dispatchTyped(new $event($carried));

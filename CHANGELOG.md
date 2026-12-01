@@ -191,6 +191,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   folio N.pdf». The operator sets the establishment's name in the app config key `establishment`. dompdf 3.1.6, with
   php-font-lib 1.0.2 and html5-php 2.12.0, ships under `lib/Vendor` with its namespace prefixed
   (`scripts/vendor-receipt.sh`). API v1: `GET requests/{id}/receipt`.
+- The Absences calendar «Ausencias del personal» (#22) in Calendar, read-only, for the Jefaturas (`cat-jefaturas`),
+  the Director and the Subdirector: one whole-day event per Registered absence, «Nombre – Ausente», a Sick leave like
+  any other. It never counts as its reader's busy time. The cargo category group `cat-jefaturas` joins the dev
+  instance's groups.
 - Events and the audit log (#23). Each change of a Request's state is a typed Nextcloud event that the webhooks app
   forwards to outside systems: `RequestSubmitted`, `RequestDecided`, `RequestAcknowledged`, `RequestWithdrawn`,
   `RequestCancellationAsked`, `RequestCancellationConfirmed`, `RequestCancellationNotConfirmed`, `RequestRegistered`,
