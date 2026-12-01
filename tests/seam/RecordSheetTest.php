@@ -184,6 +184,19 @@ class RecordSheetTest extends SeamTestCase {
 		self::assertSame(200, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomerRut")['status'], 'an account without a record loads as the Initial load loads it');
 	}
 
+	public function testSavingTheSameCorrectedRecordSheetTwiceWritesOneCorrection(): void {
+		$corrected = self::staff(self::$officer);
+		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$corrected]));
+		self::fill($path, [[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]]], self::BALANCES);
+
+		$first = self::upload(self::$officer, self::CORRECTION, $path);
+		$second = self::upload(self::$officer, self::CORRECTION, $path);
+
+		self::assertSame([201, 201], [$first['status'], $second['status']], json_encode($second['data']));
+		self::assertSame(4.5, (float)self::balance($corrected, 'administrativeDay')['balance']);
+		self::assertSame([-1.5], array_map(static fn (array $movement): float => (float)$movement['quantity'], self::movements($corrected, 'kind', 'correction')));
+	}
+
 	/** @return array<string, array{string, string}> each workbook the upload cannot read, through each route that reads one */
 	public static function unreadable(): array {
 		$faults = ['no file' => 'none', 'not a workbook' => 'text', 'over 5 MB' => 'heavy', 'inflates past 20 MB' => 'bomb',

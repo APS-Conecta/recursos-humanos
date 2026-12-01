@@ -52,8 +52,8 @@ la planilla y cada vez que un administrador cambia los grupos con vista general 
 FolderManager de la app Carpetas de equipo, pues Nextcloud 34 no ofrece una interfaz pública para ellas). Una copia
 corregida vuelve en «Ajustes › Planilla de respaldo» por la misma revisión de la carga inicial (`InitialLoad::preview`
 e `InitialLoad::apply` sobre la hoja Saldos): una fila de una ficha debe conservar sus datos, cada saldo que cambia se
-muestra antes de guardar y «Guardar» lo escribe como una corrección (`People::correctBalance`); una fila sin cambios
-queda fuera.
+muestra antes de guardar y «Guardar», con la ficha bloqueada, lo revisa de nuevo y escribe lo que difiere del saldo de
+ese momento como una corrección (`People::correctBalanceTo`); una fila sin cambios queda fuera.
 Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
 (`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
 anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por

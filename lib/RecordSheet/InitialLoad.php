@@ -15,11 +15,9 @@ use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\RegimeLine;
 use OCA\RecursosHumanos\Db\RegimeLineMapper;
 use OCA\RecursosHumanos\Forbidden;
-use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\Ledger;
 use OCA\RecursosHumanos\Ledger\LegalLeaveType;
-use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\People\People;
 use OCA\RecursosHumanos\People\Regime;
@@ -57,8 +55,9 @@ use OCP\IUserManager;
  *   checked path: its «Saldos» sheet has the «Personas» columns (balanceSheet()). A row of an
  *   account without a record is checked as above; a row of a record must keep the record's
  *   columns as the sheet wrote them, and each typed Balance that differs from the record's is
- *   previewed, then saved by «Guardar» as one correction (People::correctBalance). A row that
- *   changes no Balance is left out.
+ *   previewed; «Guardar» checks it again under the record's lock and writes what it differs
+ *   from the Balance then as one correction (People::correctBalanceTo). A row that changes no
+ *   Balance is left out.
  *
  * @psalm-import-type RecursosHumanosInitialLoadRow from ResponseDefinitions
  * @psalm-import-type XlsxSheet from XlsxWriter
@@ -109,7 +108,6 @@ class InitialLoad {
 	private const RECORD_CHANGED = 'Los datos de la ficha se corrigen en «Personal»: en la planilla de respaldo corrige solo los saldos.';
 	private const SAME_ACCOUNT = 'Esta cuenta ya viene en una fila anterior de la planilla.';
 	private const SAME_RUT = 'Este RUT ya viene en una fila anterior de la planilla.';
-	private const BALANCE = 'El saldo de %s %d va de 0 a %s, en %s: lo que ese año le concede hasta hoy.';
 	private const REASON = 'Carga inicial: saldo %d de %s el %s.';
 	private const CORRECTION_REASON = 'Planilla de respaldo corregida: saldo %d de %s el %s.';
 
@@ -117,7 +115,6 @@ class InitialLoad {
 		private People $people,
 		private PersonMapper $records,
 		private RegimeLineMapper $regimes,
-		private Grants $grants,
 		private Ledger $ledger,
 		private RuleBook $rules,
 		private Access $access,
@@ -234,8 +231,8 @@ class InitialLoad {
 					$this->people->save($actor, $person, $line, self::NOTE, $movements);
 				} else {
 					$this->atomic(function () use ($actor, $row): void {
-						foreach ($row['corrections'] as [$type, $period, $days, $reason]) {
-							$this->people->correctBalance($actor, (string)$row['rut'], $type->id(), $period, $days, $reason);
+						foreach ($row['corrections'] as [$type, $period, $balance, $reason]) {
+							$this->people->correctBalanceTo($actor, (string)$row['rut'], $type, $period, $balance, $reason);
 						}
 					}, $this->db);
 				}
@@ -374,7 +371,6 @@ class InitialLoad {
 			}
 
 			$year = Day::year($today);
-			$granted = [];
 			$movements = [];
 			foreach ($types as $header => [$type, $period]) {
 				$typed = $values[$header][0] ?? '';
@@ -383,20 +379,13 @@ class InitialLoad {
 				}
 				$balance = preg_match('/^\d+([.,]\d+)?$/', $typed) === 1 ? (float)str_replace(',', '.', $typed) : -1.0;
 				// A record's Balance the row leaves as the sheet wrote it is not checked again.
-				$difference = $recorded === null ? 0.0 : $balance - $this->ledger->balance($held, $period, $type)['balance'];
-				if ($recorded !== null && $difference === 0.0) {
+				if ($recorded !== null && $balance - $this->ledger->balance($held, $period, $type)['balance'] === 0.0) {
 					continue;
 				}
-				// The previous period's grants were all due by its 31 December.
-				$granted[$period] ??= $this->grants->owedBy($person, $lines, $period, $period === $year ? $today : "$period-12-31");
-				$most = $granted[$period][$type->id()] ?? 0.0;
-				if ($balance < 0 || $balance > $most || !Measure::inHalfSteps($balance)) {
-					throw new Refused(sprintf(self::BALANCE, $type->title(), $period, Spanish::number($most),
-						$type->measure() === Measure::Hours ? 'horas enteras o medias horas' : 'días enteros o medios días'));
-				}
+				$most = $this->people->granted($person, $lines, $type, $period, $balance);
 				$row['balances'][] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'period' => $period, 'balance' => $balance];
 				if ($recorded !== null) {
-					$row['corrections'][] = [$type, $period, $difference, sprintf(self::CORRECTION_REASON, $period,
+					$row['corrections'][] = [$type, $period, $balance, sprintf(self::CORRECTION_REASON, $period,
 						Spanish::quantity($balance, $type->measure(), $this->ledger->unit($type, $today)), Spanish::day($today))];
 					continue;
 				}

@@ -19,6 +19,7 @@ use OCA\RecursosHumanos\Db\RegimeLineMapper;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Forbidden;
 use OCA\RecursosHumanos\Ledger\Grants;
+use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\Ledger;
 use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\Ledger\MovementKind;
@@ -29,6 +30,7 @@ use OCA\RecursosHumanos\Requests\Deciders;
 use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
+use OCA\RecursosHumanos\Spanish;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -113,6 +115,7 @@ class People {
 	private const CORRECTION_PERIOD = 'Elige un periodo desde el año de ingreso hasta %d.';
 	private const CORRECTION_DAYS = 'Los días van de -366 a 366, sin 0, en días enteros o medios días.';
 	private const CORRECTION_HOURS = 'Las horas van de -8784 a 8784, sin 0, en horas enteras o medias horas.';
+	private const BALANCE = 'El saldo de %s %d va de 0 a %s, en %s: lo que ese año le concede hasta hoy.';
 	private const NO_JEFATURA = 'Esa jefatura no es una cuenta del establecimiento.';
 	private const OWN_JEFATURA = 'Una persona no puede ser su propia jefatura.';
 
@@ -404,25 +407,49 @@ class People {
 		$this->mustWrite($actor);
 		$person = $this->atomic(function () use ($actor, $rut, $leaveType, $period, $days, $reason): Person {
 			$person = $this->locked($actor, $rut);
-			$type = $this->rules->leaveType($leaveType);
-			if ($type === null || !$type->keepsBalance()) {
-				throw new Refused(self::CORRECTION_TYPE);
-			}
-			$openDay = $this->ledger->openDay();
-			if ($period < Day::year($person->getStartDate()) || $period > Day::year($openDay)) {
-				throw new Refused(sprintf(self::CORRECTION_PERIOD, Day::year($openDay)));
-			}
-			[$most, $range] = $type->measure() === Measure::Hours ? [self::MOST_HOURS, self::CORRECTION_HOURS] : [self::MOST_DAYS, self::CORRECTION_DAYS];
-			if ($days === 0.0 || abs($days) > $most || !Measure::inHalfSteps(abs($days))) {
-				throw new Refused($range);
-			}
-			$movement = $this->ledger->movement($person->getUid(), $type, MovementKind::Correction, $openDay, $days, null,
-				Reason::required($reason, self::CORRECTION_REASON));
-			$movement->setActor($actor);
-			$this->ledger->correct($movement, $period);
+			$this->correct($actor, $person, $leaveType, $period, $days, $reason);
 			return $person;
 		}, $this->db);
 		return $this->view($person);
+	}
+
+	/**
+	 * A corrected Record sheet's Balance (InitialLoad::apply): under the record's lock, the typed
+	 * $balance is checked against what its period grants (granted()), and what it differs from the
+	 * Balance is written as one correction (correctBalance()), nothing when it does not differ.
+	 *
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no such RUT
+	 * @throws Refused see granted() and correctBalance()
+	 */
+	public function correctBalanceTo(string $actor, string $rut, LeaveType $type, int $period, float $balance, string $reason): void {
+		$this->mustWrite($actor);
+		$this->atomic(function () use ($actor, $rut, $type, $period, $balance, $reason): void {
+			$person = $this->locked($actor, $rut);
+			$uid = $person->getUid();
+			$this->granted($person, $this->regimes->of($uid), $type, $period, $balance);
+			$difference = $balance - $this->ledger->balance($this->ledger->of($uid), $period, $type)['balance'];
+			if ($difference !== 0.0) {
+				$this->correct($actor, $person, $type->id(), $period, $difference, $reason);
+			}
+		}, $this->db);
+	}
+
+	/**
+	 * What the grants of $period give the person of $type by today, a typed Balance's most: an
+	 * earlier period's, all due by its 31 December (Grants::owedBy).
+	 *
+	 * @param list<RegimeLine> $lines the person's, oldest first
+	 * @throws Refused $balance below 0, above it, or not in whole or half steps
+	 */
+	public function granted(Person $person, array $lines, LeaveType $type, int $period, float $balance): float {
+		$today = $this->today();
+		$most = $this->grants->owedBy($person, $lines, $period, $period === Day::year($today) ? $today : "$period-12-31")[$type->id()] ?? 0.0;
+		if ($balance < 0 || $balance > $most || !Measure::inHalfSteps($balance)) {
+			throw new Refused(sprintf(self::BALANCE, $type->title(), $period, Spanish::number($most),
+				$type->measure() === Measure::Hours ? 'horas enteras o medias horas' : 'días enteros o medios días'));
+		}
+		return $most;
 	}
 
 	/**
@@ -474,6 +501,30 @@ class People {
 		$person = $this->visible($actor, $rut);
 		$this->grants->setAdministrativeDays($person, $this->regimes->of($person->getUid()), $actor, $days, $this->today());
 		return $this->view($person);
+	}
+
+	/**
+	 * correctBalance()'s checks and correction Movement, on the record its caller locked.
+	 *
+	 * @throws Refused see correctBalance()
+	 */
+	private function correct(string $actor, Person $person, string $leaveType, int $period, float $days, string $reason): void {
+		$type = $this->rules->leaveType($leaveType);
+		if ($type === null || !$type->keepsBalance()) {
+			throw new Refused(self::CORRECTION_TYPE);
+		}
+		$openDay = $this->ledger->openDay();
+		if ($period < Day::year($person->getStartDate()) || $period > Day::year($openDay)) {
+			throw new Refused(sprintf(self::CORRECTION_PERIOD, Day::year($openDay)));
+		}
+		[$most, $range] = $type->measure() === Measure::Hours ? [self::MOST_HOURS, self::CORRECTION_HOURS] : [self::MOST_DAYS, self::CORRECTION_DAYS];
+		if ($days === 0.0 || abs($days) > $most || !Measure::inHalfSteps(abs($days))) {
+			throw new Refused($range);
+		}
+		$movement = $this->ledger->movement($person->getUid(), $type, MovementKind::Correction, $openDay, $days, null,
+			Reason::required($reason, self::CORRECTION_REASON));
+		$movement->setActor($actor);
+		$this->ledger->correct($movement, $period);
 	}
 
 	private function mustWrite(string $actor): void {
