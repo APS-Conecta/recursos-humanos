@@ -105,3 +105,5 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
 - `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS y occ.
 - `make openapi`: regenera `openapi.json`.
 - `make instance-clean`: borra la instancia y su base de datos.
+- Una segunda instancia corre junto a la primera si cada `make` recibe otro proyecto y otro puerto, por ejemplo
+  `make instance-up DEV_PROJECT=recursos-humanos-dev-b DEV_PORT=8095`.
