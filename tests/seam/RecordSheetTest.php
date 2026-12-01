@@ -188,13 +188,16 @@ class RecordSheetTest extends SeamTestCase {
 		$corrected = self::staff(self::$officer);
 		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$corrected]));
 		self::fill($path, [[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]]], self::BALANCES);
+		$end = self::auditLogEnd();
 
 		$first = self::upload(self::$officer, self::CORRECTION, $path);
 		$second = self::upload(self::$officer, self::CORRECTION, $path);
 
 		self::assertSame([201, 201], [$first['status'], $second['status']], json_encode($second['data']));
 		self::assertSame(4.5, (float)self::balance($corrected, 'administrativeDay')['balance']);
-		self::assertSame([-1.5], array_map(static fn (array $movement): float => (float)$movement['quantity'], self::movements($corrected, 'kind', 'correction')));
+		$correction = self::movements($corrected, 'kind', 'correction');
+		self::assertSame([-1.5], array_map(static fn (array $movement): float => (float)$movement['quantity'], $correction));
+		self::assertSame([[self::$officer, self::AUDIT_LINE . 'Balance corrected by Movement ' . $correction[0]['id']]], self::audited($end), 'one audit-log line, as the one correction');
 	}
 
 	/** @return array<string, array{string, string}> each workbook the upload cannot read, through each route that reads one */

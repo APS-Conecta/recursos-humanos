@@ -9,6 +9,7 @@ namespace OCA\RecursosHumanos\Requests;
 use LogicException;
 use OCA\RecursosHumanos\Access\Access;
 use OCA\RecursosHumanos\Accounts;
+use OCA\RecursosHumanos\Audit;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Delegation;
 use OCA\RecursosHumanos\Db\DelegationMapper;
@@ -80,6 +81,7 @@ class Deciders {
 		private Accounts $accounts,
 		private IUserManager $users,
 		private ITimeFactory $time,
+		private Audit $audit,
 	) {
 	}
 
@@ -190,6 +192,7 @@ class Deciders {
 		$named->setSetAt($this->time->getTime());
 		$this->standIns->insert($named);
 		$this->notices->named($named, $this->accounts->name($uid));
+		$this->audit->log('Stand-in %d named', $named->getId());
 		return $named;
 	}
 
@@ -246,7 +249,9 @@ class Deciders {
 		$delegation->setGrantedOn($day);
 		$delegation->setRecordedBy($actor);
 		$delegation->setRecordedAt($this->time->getTime());
-		return $this->delegations->insert($delegation);
+		$this->delegations->insert($delegation);
+		$this->audit->log('Delegation %d recorded', $delegation->getId());
+		return $delegation;
 	}
 
 	/** @return RecursosHumanosDelegation */
