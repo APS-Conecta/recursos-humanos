@@ -1,11 +1,11 @@
 <template>
 	<section>
-		<h3>Carga inicial</h3>
+		<h3>{{ title }}</h3>
 		<p class="rh-hint">
-			Carga de una vez, desde Excel, las fichas y los saldos de hoy. Descarga la planilla, que trae una fila por cada cuenta que aún no tiene ficha, complétala y súbela: la app revisa cada fila y te muestra las aceptadas y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar».
+			{{ hint }}
 		</p>
 		<div class="rh-actions">
-			<NcButton variant="secondary" :disabled="downloading" @click="download">
+			<NcButton v-if="template" variant="secondary" :disabled="downloading" @click="download">
 				Descargar planilla
 			</NcButton>
 			<NcButton variant="secondary" :disabled="checking || saving" @click="$refs.file.click()">
@@ -56,13 +56,22 @@ import { ocsFile, ocsPost, refusal } from './api.js'
 import { number } from './days.js'
 
 /**
- * «Ajustes › Carga inicial» (recursos-humanos#19): HR downloads the Excel template, uploads it
- * filled, reads every row accepted or refused with its reason, and only «Guardar» saves the
+ * «Ajustes › Carga inicial» (recursos-humanos#19) and «Ajustes › Planilla de respaldo» (#20): HR
+ * downloads the Excel template (the Initial load's alone), uploads it filled or the Record sheet
+ * corrected, reads every row accepted or refused with its reason, and only «Guardar» saves the
  * accepted ones (InitialLoad).
  */
 export default {
 	name: 'InitialLoadSection',
 	components: { NcButton, NcLoadingIcon },
+	props: {
+		title: { type: String, required: true },
+		hint: { type: String, required: true },
+		/** The API v1 path the upload goes to: `<route>/preview` for «Revisar», `<route>` for «Guardar». */
+		route: { type: String, required: true },
+		/** Whether the section offers `<route>/template`, «Descargar planilla». */
+		template: { type: Boolean, default: false },
+	},
 	data: () => ({
 		/** The picked workbook, sent again on «Guardar». */
 		file: null,
@@ -86,7 +95,7 @@ export default {
 			this.error = ''
 			try {
 				const link = window.document.createElement('a')
-				link.href = window.URL.createObjectURL(await ocsFile('initial-load/template'))
+				link.href = window.URL.createObjectURL(await ocsFile(`${this.route}/template`))
 				link.download = 'carga-inicial.xlsx'
 				link.click()
 				window.URL.revokeObjectURL(link.href)
@@ -108,7 +117,7 @@ export default {
 			this.rows = null
 			this.saved = null
 			try {
-				this.rows = (await ocsPost('initial-load/preview', this.form())).rows
+				this.rows = (await ocsPost(`${this.route}/preview`, this.form())).rows
 			} catch (error) {
 				this.error = refusal(error) ?? 'No se pudo revisar la planilla. Inténtalo de nuevo.'
 			} finally {
@@ -119,7 +128,7 @@ export default {
 			this.saving = true
 			this.error = ''
 			try {
-				const { rows, saved } = await ocsPost('initial-load', this.form())
+				const { rows, saved } = await ocsPost(this.route, this.form())
 				this.rows = rows
 				this.saved = saved
 			} catch (error) {

@@ -1054,7 +1054,7 @@ class ApiController extends OCSController {
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/initial-load/preview')]
 	public function previewInitialLoad(): DataResponse {
-		return $this->answer(fn (): array => ['rows' => $this->initialLoad->preview((string)$this->userId, $this->uploaded())]);
+		return $this->answer(fn (): array => ['rows' => $this->initialLoad->preview((string)$this->userId, $this->uploaded(), InitialLoad::SHEET)]);
 	}
 
 	/**
@@ -1072,7 +1072,44 @@ class ApiController extends OCSController {
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/initial-load')]
 	public function applyInitialLoad(): DataResponse {
-		return $this->answer(fn (): array => $this->initialLoad->apply((string)$this->userId, $this->uploaded()), Http::STATUS_CREATED);
+		return $this->answer(fn (): array => $this->initialLoad->apply((string)$this->userId, $this->uploaded(), InitialLoad::SHEET), Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Revisar» of «Planilla de respaldo»: every filled row of the uploaded Record sheet (multipart
+	 * field `file`) checked as the Initial load checks its rows, nothing written. A row of a record
+	 * must keep its record's columns and lists each Balance it changes; a row that changes none is
+	 * left out
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{rows: list<RecursosHumanosInitialLoadRow>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The rows that change something, in the sheet's order; a refused one carries its reason
+	 * 403: The caller is not an HR officer
+	 * 422: No file, one over 5 MB or not an Excel workbook, or one whose «Saldos» sheet is missing, lacks a column or has more than 2000 filled rows
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/record-sheet/preview')]
+	public function previewRecordSheet(): DataResponse {
+		return $this->answer(fn (): array => ['rows' => $this->initialLoad->preview((string)$this->userId, $this->uploaded(), InitialLoad::BALANCE_SHEET)]);
+	}
+
+	/**
+	 * «Guardar» of «Planilla de respaldo»: the uploaded Record sheet (multipart field `file`) checked
+	 * again; each accepted row of a record saves a correction for each Balance it changes, and each
+	 * accepted row of an account without one completes its record as the Initial load does
+	 *
+	 * @return DataResponse<Http::STATUS_CREATED, array{rows: list<RecursosHumanosInitialLoadRow>, saved: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 201: The rows that change something, a refused one with its reason, and how many rows were saved
+	 * 403: The caller is not an HR officer
+	 * 422: No file, one over 5 MB or not an Excel workbook, or one whose «Saldos» sheet is missing, lacks a column or has more than 2000 filled rows
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/record-sheet')]
+	public function applyRecordSheet(): DataResponse {
+		return $this->answer(fn (): array => $this->initialLoad->apply((string)$this->userId, $this->uploaded(), InitialLoad::BALANCE_SHEET), Http::STATUS_CREATED);
 	}
 
 	/** The uploaded file's path, sent as the multipart field `file`; null when none arrived whole. */

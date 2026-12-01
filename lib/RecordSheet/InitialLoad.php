@@ -13,12 +13,11 @@ use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\RegimeLine;
+use OCA\RecursosHumanos\Db\RegimeLineMapper;
 use OCA\RecursosHumanos\Forbidden;
-use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\LeaveType;
 use OCA\RecursosHumanos\Ledger\Ledger;
 use OCA\RecursosHumanos\Ledger\LegalLeaveType;
-use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\People\People;
 use OCA\RecursosHumanos\People\Regime;
@@ -27,7 +26,9 @@ use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\Spanish;
+use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IDBConnection;
 use OCP\ITempManager;
 use OCP\IUser;
 use OCP\IUserManager;
@@ -50,12 +51,25 @@ use OCP\IUserManager;
  *   grants due by today, and one «Carga inicial» Movement dated today in its period for each
  *   typed Balance that differs from what the grants give, so the Balance is the one typed
  *   (ADR 0001).
+ * - **A corrected Record sheet** (recursos-humanos#20, story 69) comes back through the same
+ *   checked path: its «Saldos» sheet has the «Personas» columns (balanceSheet()). A row of an
+ *   account without a record is checked as above; a row of a record must keep the record's
+ *   columns as the sheet wrote them, and each typed Balance that differs from the record's is
+ *   previewed; «Guardar» checks it again under the record's lock and writes what it differs
+ *   from the Balance then as one correction (People::correctBalanceTo). A row that changes no
+ *   Balance is left out.
  *
  * @psalm-import-type RecursosHumanosInitialLoadRow from ResponseDefinitions
- * @psalm-type Checked = RecursosHumanosInitialLoadRow&array{record: array{Person, RegimeLine, list<Movement>}|null}
+ * @psalm-import-type XlsxSheet from XlsxWriter
+ * @psalm-type Correction = array{LeaveType, int, float, string}
+ * @psalm-type Checked = RecursosHumanosInitialLoadRow&array{record: array{Person, RegimeLine, list<Movement>}|null, corrections: list<Correction>}
  */
 class InitialLoad {
+	use TTransactional;
+
 	public const SHEET = 'Personas';
+	/** The Record sheet's sheet of records and Balances, in the «Personas» columns. */
+	public const BALANCE_SHEET = 'Saldos';
 	private const INSTRUCTIONS = 'Instrucciones';
 	/** What an upload may weigh: a filled template of 2000 people weighs about 150 KB. */
 	private const MAX_BYTES = 5 * 1024 * 1024;
@@ -75,33 +89,39 @@ class InitialLoad {
 	/** A Balance column's header, by its Leave type's title; the previous period's, also by its year. */
 	private const BALANCE_COLUMN = 'Saldo %s';
 	private const PREVIOUS_COLUMN = 'Saldo %s %d';
-	/** Excel's day count of 1 January 1970, and of 31 December 9999. */
-	private const UNIX_DAY = 25569;
+	/** Excel's day count of 31 December 9999. */
 	private const LAST_DAY = 2958465;
 	/** The trail note of a record the Initial load completed. */
 	private const NOTE = 'Carga inicial';
 
-	private const ONLY_HR = 'Solo Recursos Humanos hace la carga inicial.';
-	private const NO_FILE = 'Elige la planilla de la carga inicial para subirla.';
+	/** What each upload's refusals say, by the sheet it reads: the Initial load's template, or a corrected Record sheet. */
+	private const UPLOADS = [
+		self::SHEET => ['only' => 'Solo Recursos Humanos hace la carga inicial.', 'none' => 'Elige la planilla de la carga inicial para subirla.',
+			'again' => 'descarga la plantilla y complétala'],
+		self::BALANCE_SHEET => ['only' => 'Solo Recursos Humanos sube la planilla de respaldo corregida.', 'none' => 'Elige la planilla de respaldo corregida para subirla.',
+			'again' => 'corrige la planilla de respaldo de la carpeta «Recursos Humanos»'],
+	];
 	private const TOO_HEAVY = 'La planilla pesa más de 5 MB.';
-	private const NO_SHEET = 'La planilla no trae la hoja «Personas»: descarga la plantilla y complétala.';
-	private const NO_COLUMN = 'La hoja «Personas» no trae la columna «%s»: descarga la plantilla y complétala.';
-	private const TOO_MANY = 'La hoja «Personas» trae más de 2000 filas completadas.';
+	private const NO_SHEET = 'La planilla no trae la hoja «%s»: %s.';
+	private const NO_COLUMN = 'La hoja «%s» no trae la columna «%s»: %s.';
+	private const TOO_MANY = 'La hoja «%s» trae más de 2000 filas completadas.';
+	private const RECORD_CHANGED = 'Los datos de la ficha se corrigen en «Personal»: en la planilla de respaldo corrige solo los saldos.';
 	private const SAME_ACCOUNT = 'Esta cuenta ya viene en una fila anterior de la planilla.';
 	private const SAME_RUT = 'Este RUT ya viene en una fila anterior de la planilla.';
-	private const BALANCE = 'El saldo de %s %d va de 0 a %s, en %s: lo que ese año le concede hasta hoy.';
 	private const REASON = 'Carga inicial: saldo %d de %s el %s.';
+	private const CORRECTION_REASON = 'Planilla de respaldo corregida: saldo %d de %s el %s.';
 
 	public function __construct(
 		private People $people,
 		private PersonMapper $records,
-		private Grants $grants,
+		private RegimeLineMapper $regimes,
 		private Ledger $ledger,
 		private RuleBook $rules,
 		private Access $access,
 		private IUserManager $users,
 		private ITempManager $temp,
 		private ITimeFactory $time,
+		private IDBConnection $db,
 	) {
 	}
 
@@ -111,7 +131,7 @@ class InitialLoad {
 	 * @throws Forbidden not an HR officer
 	 */
 	public function template(string $actor): string {
-		$this->mustWrite($actor);
+		$this->mustWrite($actor, self::SHEET);
 		$accounts = [];
 		$this->users->callForAllUsers(static function (IUser $user) use (&$accounts): void {
 			if ($user->isEnabled()) {
@@ -178,35 +198,44 @@ class InitialLoad {
 	}
 
 	/**
-	 * Every filled row of the uploaded file, checked, nothing written.
+	 * Every filled row of the uploaded file's $sheet (SHEET or BALANCE_SHEET), checked, nothing written.
 	 *
 	 * @return list<RecursosHumanosInitialLoadRow>
 	 * @throws Forbidden not an HR officer
 	 * @throws Refused no file, or one the load cannot read
 	 */
-	public function preview(string $actor, ?string $path): array {
-		$this->mustWrite($actor);
-		return array_map(self::view(...), $this->check($actor, $path));
+	public function preview(string $actor, ?string $path, string $sheet): array {
+		$this->mustWrite($actor, $sheet);
+		return array_map(self::view(...), $this->check($actor, $path, $sheet));
 	}
 
 	/**
-	 * «Guardar»: every filled row of the uploaded file, checked again, and each accepted one saved.
+	 * «Guardar»: every filled row of the uploaded file's $sheet (SHEET or BALANCE_SHEET), checked
+	 * again, and each accepted one saved: a new record, or a record's corrections, all or none.
 	 *
 	 * @return array{rows: list<RecursosHumanosInitialLoadRow>, saved: int}
 	 * @throws Forbidden not an HR officer
 	 * @throws Refused no file, or one the load cannot read
 	 */
-	public function apply(string $actor, ?string $path): array {
-		$this->mustWrite($actor);
-		$rows = $this->check($actor, $path);
+	public function apply(string $actor, ?string $path, string $sheet): array {
+		$this->mustWrite($actor, $sheet);
+		$rows = $this->check($actor, $path, $sheet);
 		$saved = 0;
 		foreach ($rows as $i => $row) {
-			if ($row['record'] === null) {
+			if ($row['record'] === null && $row['corrections'] === []) {
 				continue;
 			}
-			[$person, $line, $movements] = $row['record'];
 			try {
-				$this->people->save($actor, $person, $line, self::NOTE, $movements);
+				if ($row['record'] !== null) {
+					[$person, $line, $movements] = $row['record'];
+					$this->people->save($actor, $person, $line, self::NOTE, $movements);
+				} else {
+					$this->atomic(function () use ($actor, $row): void {
+						foreach ($row['corrections'] as [$type, $period, $balance, $reason]) {
+							$this->people->correctBalanceTo($actor, (string)$row['rut'], $type, $period, $balance, $reason);
+						}
+					}, $this->db);
+				}
 				$saved++;
 			} catch (Refused $e) {
 				$rows[$i]['reason'] = $e->getMessage();
@@ -216,29 +245,59 @@ class InitialLoad {
 	}
 
 	/**
+	 * The Record sheet's «Saldos»: the «Personas» columns, with a row for each record as it
+	 * stands today and its Balances of this year and the previous period's Annual leave.
+	 *
+	 * @return XlsxSheet
+	 */
+	public function balanceSheet(): array {
+		$today = Day::today($this->time);
+		$types = $this->balanceTypes(Day::year($today));
+		$lines = [];
+		foreach ($this->regimes->all() as $line) {
+			$lines[$line->getUid()][] = $line;
+		}
+		$rows = [[...self::COLUMNS, ...array_keys($types)]];
+		foreach ($this->records->all() as $person) {
+			$uid = $person->getUid();
+			$movements = $this->ledger->of($uid);
+			$record = self::recordColumns($person, $lines[$uid] ?? [], $today);
+			$record[self::START] = XlsxWriter::serial($person->getStartDate());
+			$row = [$uid, $this->users->get($uid)?->getDisplayName() ?? $uid, ...array_values($record)];
+			foreach ($types as [$type, $period]) {
+				$row[] = $this->ledger->balance($movements, $period, $type)['balance'];
+			}
+			$rows[] = $row;
+		}
+		return ['rows' => $rows, 'widths' => [18, 28, 14, 22, 22, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
+			'dates' => [(int)array_search(self::START, self::COLUMNS, true) + 1]];
+	}
+
+	/**
 	 * @return list<Checked>
 	 * @throws Refused
 	 */
-	private function check(string $actor, ?string $path): array {
+	private function check(string $actor, ?string $path, string $sheet): array {
 		if ($path === null) {
-			throw new Refused(self::NO_FILE);
+			throw new Refused(self::UPLOADS[$sheet]['none']);
 		}
 		if ((int)filesize($path) > self::MAX_BYTES) {
 			throw new Refused(self::TOO_HEAVY);
 		}
 		$workbook = XlsxReader::open($path);
-		if (!$workbook->has(self::SHEET)) {
-			throw new Refused(self::NO_SHEET);
+		if (!$workbook->has($sheet)) {
+			throw new Refused(sprintf(self::NO_SHEET, $sheet, self::UPLOADS[$sheet]['again']));
 		}
 		$today = Day::today($this->time);
 		$types = $this->balanceTypes(Day::year($today));
 		$headers = null;
 		$rows = [];
+		$filled = 0;
 		$accounts = [];
 		$ruts = [];
-		foreach ($workbook->cells(self::SHEET) as $number => $cells) {
+		foreach ($workbook->cells($sheet) as $number => $cells) {
 			if ($headers === null) {
-				$headers = self::headers($cells);
+				$headers = self::headers($cells, $sheet);
 				continue;
 			}
 			$values = [];
@@ -248,44 +307,62 @@ class InitialLoad {
 			if (array_filter(array_diff_key($values, [self::ACCOUNT => 0, self::NAME => 0]), static fn (array $cell): bool => $cell[0] !== '') === []) {
 				continue;
 			}
-			if (count($rows) === self::MAX_ROWS) {
-				throw new Refused(self::TOO_MANY);
+			if (++$filled > self::MAX_ROWS) {
+				throw new Refused(sprintf(self::TOO_MANY, $sheet));
 			}
-			$rows[] = $this->row($actor, $number, $values, $types, $today, $accounts, $ruts);
+			$row = $this->row($actor, $number, $values, $types, $today, $accounts, $ruts, $sheet === self::BALANCE_SHEET);
+			if ($row !== null) {
+				$rows[] = $row;
+			}
 		}
 		if ($headers === null) {
-			throw new Refused(sprintf(self::NO_COLUMN, self::ACCOUNT));
+			throw new Refused(sprintf(self::NO_COLUMN, $sheet, self::ACCOUNT, self::UPLOADS[$sheet]['again']));
 		}
 		return $rows;
 	}
 
 	/**
 	 * One filled row, checked: with its record, Regime line and «Carga inicial» Movements when it is accepted, its reason when not.
+	 * With $corrects, a row of a record is checked against it instead: with its corrections when it is accepted, its reason
+	 * when not, and null when it changes no Balance.
 	 *
 	 * @param array<string, array{string, bool}> $values each column's trimmed value and whether it is a saved number, by header
 	 * @param array<string, array{LeaveType, int}> $types each Balance column's Leave type and period, by its header
 	 * @param array<string, true> $accounts the accounts of the rows before, grown here
 	 * @param array<string, true> $ruts the RUTs of the rows before, grown here
-	 * @return Checked
+	 * @return Checked|null
 	 */
-	private function row(string $actor, int $number, array $values, array $types, string $today, array &$accounts, array &$ruts): array {
+	private function row(string $actor, int $number, array $values, array $types, string $today, array &$accounts, array &$ruts, bool $corrects): ?array {
 		$uid = $values[self::ACCOUNT][0];
 		$rut = $values[self::RUT][0];
 		$row = ['row' => $number, 'uid' => $uid, 'name' => $uid === '' ? null : $this->users->get($uid)?->getDisplayName(), 'rut' => null,
-			'reason' => null, 'balances' => [], 'record' => null];
+			'reason' => null, 'balances' => [], 'record' => null, 'corrections' => []];
 		try {
 			$row['rut'] = Rut::canonical($rut);
 		} catch (Refused) {
 			// draft() refuses it below, with its reason.
 		}
+		$recorded = $corrects && $uid !== '' ? $this->records->byUid($uid) : null;
 		try {
-			$regime = '';
-			foreach (Regime::cases() as $case) {
-				$regime = $case->title() === $values[self::REGIME][0] ? $case->value : $regime;
+			if ($recorded === null) {
+				$regime = '';
+				foreach (Regime::cases() as $case) {
+					$regime = $case->title() === $values[self::REGIME][0] ? $case->value : $regime;
+				}
+				$start = self::day($values[self::START]);
+				[$person, $line] = $this->people->draft($uid, $rut, $values[self::GIVEN_NAMES][0], $values[self::SURNAMES][0], $start, $regime, $start,
+					self::months($values[self::PRIOR][0]), false, $values[self::JEFATURA][0] ?: null);
+				$lines = [$line];
+				$held = [];
+			} else {
+				$person = $recorded;
+				$lines = $this->regimes->of($uid);
+				if (self::typedRecord($values) !== self::recordColumns($person, $lines, $today)) {
+					throw new Refused(self::RECORD_CHANGED);
+				}
+				$row['rut'] = $person->getRut();
+				$held = $this->ledger->of($uid);
 			}
-			$start = self::day($values[self::START]);
-			[$person, $line] = $this->people->draft($uid, $rut, $values[self::GIVEN_NAMES][0], $values[self::SURNAMES][0], $start, $regime, $start,
-				self::months($values[self::PRIOR][0]), false, $values[self::JEFATURA][0] ?: null);
 			if (isset($accounts[$uid])) {
 				throw new Refused(self::SAME_ACCOUNT);
 			}
@@ -294,22 +371,24 @@ class InitialLoad {
 			}
 
 			$year = Day::year($today);
-			$granted = [];
 			$movements = [];
 			foreach ($types as $header => [$type, $period]) {
 				$typed = $values[$header][0] ?? '';
 				if ($typed === '') {
 					continue;
 				}
-				// The previous period's grants were all due by its 31 December.
-				$granted[$period] ??= $this->grants->ahead($person, [$line], $period === $year ? $today : "$period-12-31");
-				$most = $granted[$period][$type->id()] ?? 0.0;
 				$balance = preg_match('/^\d+([.,]\d+)?$/', $typed) === 1 ? (float)str_replace(',', '.', $typed) : -1.0;
-				if ($balance < 0 || $balance > $most || !Measure::inHalfSteps($balance)) {
-					throw new Refused(sprintf(self::BALANCE, $type->title(), $period, Spanish::number($most),
-						$type->measure() === Measure::Hours ? 'horas enteras o medias horas' : 'días enteros o medios días'));
+				// A record's Balance the row leaves as the sheet wrote it is not checked again.
+				if ($recorded !== null && $balance - $this->ledger->balance($held, $period, $type)['balance'] === 0.0) {
+					continue;
 				}
+				$most = $this->people->granted($person, $lines, $type, $period, $balance);
 				$row['balances'][] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'period' => $period, 'balance' => $balance];
+				if ($recorded !== null) {
+					$row['corrections'][] = [$type, $period, $balance, sprintf(self::CORRECTION_REASON, $period,
+						Spanish::quantity($balance, $type->measure(), $this->ledger->unit($type, $today)), Spanish::day($today))];
+					continue;
+				}
 				// People::save writes this year's grants due by today, and none of the previous period.
 				$written = $period === $year ? $most : 0.0;
 				if ($balance !== $written) {
@@ -320,17 +399,51 @@ class InitialLoad {
 					$movements[] = $movement;
 				}
 			}
-			$row['record'] = [$person, $line, $movements];
+			if ($recorded === null) {
+				$row['record'] = [$person, $lines[0], $movements];
+			}
 		} catch (Refused $e) {
 			$row['reason'] = $e->getMessage();
 			$row['balances'] = [];
+			$row['corrections'] = [];
 		}
 		$accounts[$uid] = true;
 		if ($row['rut'] !== null) {
 			$ruts[$row['rut']] = true;
 		}
-		return $row;
+		return $recorded !== null && $row['reason'] === null && $row['corrections'] === [] ? null : $row;
 	}
+
+	/**
+	 * A record's columns as balanceSheet() writes them and a corrected row must keep them: RUT,
+	 * names, start date, prior service, Jefatura and the Regime in force today.
+	 *
+	 * @param list<RegimeLine> $lines the person's, oldest first
+	 * @return array<string, string|int>
+	 */
+	private static function recordColumns(Person $person, array $lines, string $today): array {
+		return [self::RUT => $person->getRut(), self::GIVEN_NAMES => $person->getGivenNames(), self::SURNAMES => $person->getSurnames(),
+			self::START => $person->getStartDate(), self::PRIOR => $person->getPriorMonths(), self::JEFATURA => (string)$person->getJefatura(),
+			self::REGIME => Regime::inForce($lines, $today)?->title() ?? ''];
+	}
+
+	/**
+	 * A row's record columns as recordColumns() gives them, read as the load reads them.
+	 *
+	 * @param array<string, array{string, bool}> $values
+	 * @return array<string, string|int>
+	 */
+	private static function typedRecord(array $values): array {
+		try {
+			$rut = Rut::canonical($values[self::RUT][0]);
+		} catch (Refused) {
+			$rut = $values[self::RUT][0];
+		}
+		return [self::RUT => $rut, self::GIVEN_NAMES => $values[self::GIVEN_NAMES][0], self::SURNAMES => $values[self::SURNAMES][0],
+			self::START => self::day($values[self::START]), self::PRIOR => preg_match('/^\d{1,9}$/', $values[self::PRIOR][0]) === 1 ? (int)$values[self::PRIOR][0] : -1,
+			self::JEFATURA => $values[self::JEFATURA][0], self::REGIME => $values[self::REGIME][0]];
+	}
+
 
 	/**
 	 * Each Balance column's Leave type and period, by its header: $year's of every Leave type that
@@ -358,14 +471,14 @@ class InitialLoad {
 	 * @return array<string, int>
 	 * @throws Refused a column before the Balances is missing
 	 */
-	private static function headers(array $cells): array {
+	private static function headers(array $cells, string $sheet): array {
 		$headers = [];
 		foreach ($cells as $column => [$header]) {
 			$headers[trim($header)] ??= $column;
 		}
 		foreach (self::COLUMNS as $header) {
 			if (!isset($headers[$header])) {
-				throw new Refused(sprintf(self::NO_COLUMN, $header));
+				throw new Refused(sprintf(self::NO_COLUMN, $sheet, $header, self::UPLOADS[$sheet]['again']));
 			}
 		}
 		return $headers;
@@ -380,7 +493,7 @@ class InitialLoad {
 	private static function day(array $cell): string {
 		[$value, $number] = $cell;
 		if ($number && preg_match('/^\d+$/', $value) === 1 && (int)$value >= 1 && (int)$value <= self::LAST_DAY) {
-			return gmdate('Y-m-d', ((int)$value - self::UNIX_DAY) * 86400);
+			return gmdate('Y-m-d', ((int)$value - XlsxWriter::UNIX_DAY) * 86400);
 		}
 		if (preg_match('#^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$#', $value, $parts) === 1) {
 			return sprintf('%04d-%02d-%02d', $parts[3], $parts[2], $parts[1]);
@@ -408,14 +521,14 @@ class InitialLoad {
 	 * @return RecursosHumanosInitialLoadRow
 	 */
 	private static function view(array $row): array {
-		unset($row['record']);
+		unset($row['record'], $row['corrections']);
 		return $row;
 	}
 
 	/** @throws Forbidden */
-	private function mustWrite(string $actor): void {
+	private function mustWrite(string $actor, string $sheet): void {
 		if (!$this->access->writes($actor)) {
-			throw new Forbidden(self::ONLY_HR);
+			throw new Forbidden(self::UPLOADS[$sheet]['only']);
 		}
 	}
 }

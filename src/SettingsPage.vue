@@ -222,7 +222,15 @@
 				</form>
 			</template>
 		</section>
-		<InitialLoadSection v-if="roles.hrOfficer" />
+		<InitialLoadSection v-if="roles.hrOfficer"
+			title="Carga inicial"
+			hint="Carga de una vez, desde Excel, las fichas y los saldos de hoy. Descarga la planilla, que trae una fila por cada cuenta que aún no tiene ficha, complétala y súbela: la app revisa cada fila y te muestra las aceptadas y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
+			route="initial-load"
+			template />
+		<InitialLoadSection v-if="roles.hrOfficer"
+			title="Planilla de respaldo"
+			hint="La app reescribe la planilla de respaldo en la carpeta «Unidades/Recursos Humanos» después de cada cambio, y solo Recursos Humanos y los grupos con vista general la abren. Si corriges saldos en una copia, súbela aquí: la app revisa cada fila y te muestra los saldos que cambian y las filas rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
+			route="record-sheet" />
 	</div>
 </template>
 

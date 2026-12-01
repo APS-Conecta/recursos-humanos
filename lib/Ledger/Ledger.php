@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Ledger;
 
 use OCA\RecursosHumanos\Accounts;
+use OCA\RecursosHumanos\BackgroundJob\RecordSheetRewrite;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Movement;
 use OCA\RecursosHumanos\Db\MovementMapper;
@@ -16,6 +17,7 @@ use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\DB\Exception;
 
 /**
@@ -27,6 +29,8 @@ use OCP\DB\Exception;
  *   refuses a second one for the person, so two runs at the same moment cannot both write it.
  * - **A Closed year receives no Movements** (ADR 0001): a once-only Movement dated in one is not
  *   written, and any other is written as a correction in the year after the last Closed year.
+ * - **Each Movement written queues the Record sheet's rewrite** (RecordSheetRewrite), so the
+ *   grants and Year closes the background jobs and occ write reach it too.
  *
  * @psalm-import-type RecursosHumanosBalance from ResponseDefinitions
  * @psalm-import-type RecursosHumanosMovement from ResponseDefinitions
@@ -41,6 +45,7 @@ class Ledger {
 		private Accounts $accounts,
 		private YearCloseRunMapper $closes,
 		private ITimeFactory $time,
+		private IJobList $jobs,
 	) {
 	}
 
@@ -60,6 +65,7 @@ class Ledger {
 			return false;
 		}
 		$this->holders[$onceKey][$uid] = true;
+		$this->jobs->add(RecordSheetRewrite::class);
 		return true;
 	}
 
@@ -83,6 +89,7 @@ class Ledger {
 			$movement->setReason(sprintf('Corrección de %d: %s', $year, $movement->getReason()));
 		}
 		$this->movements->insert($movement);
+		$this->jobs->add(RecordSheetRewrite::class);
 	}
 
 	/**

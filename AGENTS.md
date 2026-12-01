@@ -14,6 +14,9 @@ its tickets live in this repo.
 - **The ledger is the record** (ADR 0001): a Balance is the sum of Movements, never stored or typed over; a Closed
   year receives no Movements. **Rules are data** (ADR 0002): the law's numbers live in dated Rule versions that
   arrive with app updates, never in code.
+- **Deploy:** the suite must run a `background-job:worker` for
+  `OCA\RecursosHumanos\BackgroundJob\RecordSheetRewrite` at least once a minute, as the `WORKER` in the `Makefile`
+  does, so the Record sheet shows a change within a minute (recursos-humanos#1).
 - **Privacy:** a Sick leave is dates only, and everyone but the person and HR sees «Ausente»; «IA» never reads this
   app's data (ADR 0004). No personal data in logs.
 - **Tests at the one seam** (recursos-humanos#1, Testing Decisions): `tests/seam/` reaches the app only through its

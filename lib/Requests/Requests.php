@@ -832,6 +832,16 @@ class Requests {
 		if (!$this->access->readsEveryone($viewer)) {
 			throw new Forbidden(self::NOT_READER);
 		}
+		return $this->tally($period, $jefatura);
+	}
+
+	/**
+	 * The totals() of $period, read by no one in particular: what the Record sheet's «Totales» writes.
+	 *
+	 * @return array{period: 'month'|'year', from: string, to: string, totals: list<RecursosHumanosTotal>}
+	 * @throws Refused the period is neither 'month' nor 'year'
+	 */
+	public function tally(string $period, ?string $jefatura): array {
 		$today = Day::today($this->time);
 		[$from, $to] = match ($period) {
 			'month' => [substr($today, 0, 8) . '01', (new DateTimeImmutable($today))->format('Y-m-t')],

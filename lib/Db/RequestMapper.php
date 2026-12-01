@@ -56,6 +56,13 @@ class RequestMapper extends QBMapper {
 		return $this->findEntities($query);
 	}
 
+	/** @return list<Request> everyone's Requests, oldest first */
+	public function all(): array {
+		$query = $this->db->getQueryBuilder();
+		$query->select('*')->from($this->getTableName())->orderBy('id', 'ASC');
+		return $this->findEntities($query);
+	}
+
 	/** @return list<Request> everyone's Requests with a day from $from to $to, oldest first; an Accumulation has no day */
 	public function during(string $from, string $to): array {
 		$query = $this->db->getQueryBuilder();
