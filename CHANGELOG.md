@@ -218,5 +218,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The Record sheet's rewrite reads the HR officers as they are when it runs, so a background-job worker that runs for
+  long writes the sheet after the first HR officer by account leaves HR (#61).
 - «Nueva solicitud»'s calendar takes the chosen Leave type's unit before the first count, so a días corridos type opens
   a year without a Public holiday list (#10).
