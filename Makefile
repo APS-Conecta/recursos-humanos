@@ -82,12 +82,16 @@ instance-down:
 instance-clean:
 	$(COMPOSE) down -v
 
+# One part of the seam suite (phpunit.seam.xml's testsuites), as CI runs each on its own instance:
+# make test-seam PART=part-1. Without PART, the whole suite.
+PART ?=
+
 # RecountOfferTest acts out an app update by writing the Rule versions' seed (recursos-humanos#47),
 # which the bind mount leaves to the checkout's owner.
 test-seam:
 	$(COMPOSE) exec nextcloud chmod o+w custom_apps/recursos_humanos/seeds/rule-versions.json
 	$(COMPOSE) exec --user www-data -w /var/www/html/custom_apps/recursos_humanos nextcloud \
-		php vendor/bin/phpunit --configuration phpunit.seam.xml --testdox
+		php vendor/bin/phpunit --configuration phpunit.seam.xml $(if $(PART),--testsuite $(PART)) --testdox
 
 # Regenerate openapi.json from ApiController's attributes and docblocks.
 openapi:

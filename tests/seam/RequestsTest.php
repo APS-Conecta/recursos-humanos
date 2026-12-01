@@ -36,19 +36,27 @@ class RequestsTest extends SeamTestCase {
 	private const API = '/apps/recursos_humanos/api/v1';
 
 	private static string $officer;
+	/** The HR officer who records the class's Delegation. */
+	private static string $recorder;
 	private static string $director;
 	private static string $jefatura;
 	private static int $year;
 
 	public static function setUpBeforeClass(): void {
-		self::$officer = self::person();
-		self::joins(self::$officer, 'role-recursos-humanos');
+		self::$recorder = self::person();
+		self::joins(self::$recorder, 'role-recursos-humanos');
 		self::$director = self::person();
 		self::joins(self::$director, 'role-director-cesfam');
 		self::$jefatura = self::person();
 		self::$year = self::thisYear();
-		$recorded = self::ocs(self::$officer, 'POST', self::API . '/settings/delegation', ['number' => '1234', 'date' => self::$year . '-01-01']);
+		$recorded = self::ocs(self::$recorder, 'POST', self::API . '/settings/delegation', ['number' => '1234', 'date' => self::$year . '-01-01']);
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
+	}
+
+	protected function setUp(): void {
+		// Each test's own HR officer: the class completes more records than one account may send
+		// a minute (WRITE_LIMIT in ApiController).
+		self::$officer = $this->inCargo('role-recursos-humanos');
 	}
 
 	public function testOnlyHrRecordsTheDelegationAndEveryoneReadsTheOneInForce(): void {
@@ -63,7 +71,7 @@ class RequestsTest extends SeamTestCase {
 		$read = self::ocs($staff, 'GET', self::API . '/settings/delegation');
 		self::assertSame(200, $read['status']);
 		self::assertSame(['number' => '1234', 'date' => self::$year . '-01-01'], array_intersect_key($read['data']['delegation'], ['number' => 0, 'date' => 0]));
-		self::assertSame(self::$officer, $read['data']['delegation']['recordedBy']['uid']);
+		self::assertSame(self::$recorder, $read['data']['delegation']['recordedBy']['uid']);
 	}
 
 	public function testAPendingRequestLowersAvailableButNotTheBalance(): void {

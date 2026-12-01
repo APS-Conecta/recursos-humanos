@@ -9,9 +9,21 @@
          bootstrap="vendor/autoload.php"
          colors="true"
          cacheDirectory="/tmp/recursos-humanos-phpunit-seam">
+    <!-- Two parts of about the same time, which CI runs at once, each on its own instance (ci.yml);
+         without a testsuite option both run, one after the other. A new test file lands in part-2. -->
     <testsuites>
-        <testsuite name="seam">
+        <testsuite name="part-1">
+            <file>tests/seam/RequestsTest.php</file>
+            <file>tests/seam/InitialLoadTest.php</file>
+            <file>tests/seam/RecordSheetTest.php</file>
+            <file>tests/seam/PeopleTest.php</file>
+        </testsuite>
+        <testsuite name="part-2">
             <directory>tests/seam</directory>
+            <exclude>tests/seam/RequestsTest.php</exclude>
+            <exclude>tests/seam/InitialLoadTest.php</exclude>
+            <exclude>tests/seam/RecordSheetTest.php</exclude>
+            <exclude>tests/seam/PeopleTest.php</exclude>
             <!-- Last: its Year close closes the current year in the instance, which then takes no
                  Movement dated in it. -->
             <exclude>tests/seam/YearCloseTest.php</exclude>

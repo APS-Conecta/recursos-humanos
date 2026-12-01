@@ -32,7 +32,7 @@ abstract class SeamTestCase extends TestCase {
 	/** How this app's lines in Nextcloud's audit log begin. */
 	protected const AUDIT_LINE = 'Recursos Humanos: ';
 
-	/** @var array<string, string> each account this class made, with its password */
+	/** @var array<string, ?string> each account this class made, with its app password once it has made a call */
 	private static array $people = [];
 	/** @var list<array{string, string}> each account this test put in a cargo group, and the group */
 	private array $cargos = [];
@@ -73,10 +73,22 @@ abstract class SeamTestCase extends TestCase {
 	/** A fresh account, unique to this run, and its login name. */
 	protected static function person(): string {
 		$name = 'person-' . bin2hex(random_bytes(4));
-		$password = bin2hex(random_bytes(16));
-		self::occWithEnv(['OC_PASS' => $password], 'user:add', '--password-from-env', $name);
-		self::$people[$name] = $password;
+		self::occWithEnv(['OC_PASS' => bin2hex(random_bytes(16))], 'user:add', '--password-from-env', $name);
+		self::$people[$name] = null;
 		return $name;
+	}
+
+	/**
+	 * The person's app password, made on their first call, as a desktop client signs in: Nextcloud
+	 * checks it by a lookup, where a login password costs a slow hash on every call and the first
+	 * one copies the default files into the person's Files.
+	 */
+	private static function appPassword(string $person): string {
+		$created = self::occ('user:auth-tokens:add', $person);
+		if (preg_match('/^app password:\s*(\S+)/m', $created, $token) !== 1) {
+			throw new RuntimeException("occ user:auth-tokens:add made no app password: $created");
+		}
+		return $token[1];
 	}
 
 	/**
@@ -261,7 +273,7 @@ abstract class SeamTestCase extends TestCase {
 			CURLOPT_HTTPHEADER => ['OCS-APIRequest: true', 'Accept: application/json', ...$headers],
 		]);
 		if ($person !== null) {
-			curl_setopt($curl, CURLOPT_USERPWD, $person . ':' . self::$people[$person]);
+			curl_setopt($curl, CURLOPT_USERPWD, $person . ':' . (self::$people[$person] ??= self::appPassword($person)));
 		}
 		$text = curl_exec($curl);
 		if ($text === false) {
