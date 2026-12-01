@@ -180,9 +180,11 @@ class ReceiptsTest extends SeamTestCase {
 	 * drawn, joined by one space, so a line the page wrapped reads whole.
 	 */
 	private static function text(string $pdf): string {
-		preg_match_all('/<<([^<>]*)>>\s*stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams, PREG_SET_ORDER);
+		preg_match_all('/<<([^<>]*\/Length (\d+)[^<>]*)>>\s*stream\r?\n/', $pdf, $streams, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
 		$runs = [];
-		foreach ($streams as [, $dictionary, $stream]) {
+		foreach ($streams as [$opening, [$dictionary], [$length]]) {
+			// A stream's bytes are as many as its dictionary's /Length says: compressed ones may end in a line break.
+			$stream = substr($pdf, $opening[1] + strlen($opening[0]), (int)$length);
 			$content = str_contains($dictionary, '/FlateDecode') ? (string)gzuncompress($stream) : $stream;
 			preg_match_all('/\[\(((?:\\\\.|[^\\\\)])*)\)\] TJ/s', $content, $found);
 			foreach ($found[1] as $run) {
