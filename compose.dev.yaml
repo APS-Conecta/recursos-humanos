@@ -1,4 +1,5 @@
-# Throwaway Nextcloud 34 + PostgreSQL 18 for developing and testing «Recursos Humanos», on 8094.
+# Throwaway Nextcloud 34 + PostgreSQL 18 for developing and testing «Recursos Humanos», on 8094
+# unless DEV_PORT says otherwise (the Makefile sets it, with the project name).
 #
 # NOT the suite: it shares none of its .env, provisioning or data. Throw it away whenever it
 # gets in the way (`make instance-clean`). The images are «IA»'s and Estadística's. The memory
@@ -28,7 +29,7 @@ services:
     restart: "no"
     mem_limit: 1536m
     ports:
-      - "127.0.0.1:8094:80"
+      - "127.0.0.1:${DEV_PORT:-8094}:80"
     depends_on:
       db:
         condition: service_healthy

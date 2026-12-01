@@ -1,7 +1,7 @@
 # Local dev and test for «Recursos Humanos»: «IA»'s harness, which is Estadística's (README, «Desarrollo»).
 #
 #   `make test`       the static gates in a bare PHP container, no Nextcloud.
-#   `make instance-*` a throwaway Nextcloud 34 + PostgreSQL 18 (compose.dev.yaml), on 8094.
+#   `make instance-*` a throwaway Nextcloud 34 + PostgreSQL 18 (compose.dev.yaml), on DEV_PORT (8094 by default).
 #   `make test-seam`  the one seam (recursos-humanos#1): the app's OCS API and occ against that
 #                     instance, as a person or an operator sees it.
 #   `make aps-sync`   copy aps-common (a sibling checkout at ../aps-common) into its committed homes.
@@ -9,7 +9,13 @@
 IMG := recursos-humanos-test
 APS ?= $(CURDIR)/../aps-common
 DOCKER := docker run --rm -v "$(CURDIR)":/app -v "$(APS)":/aps-common -w /app $(IMG)
-COMPOSE := docker compose -f compose.dev.yaml
+# The instance's compose project and host port. A second instance runs beside the first when
+# both are set: make instance-up DEV_PROJECT=recursos-humanos-dev-b DEV_PORT=8095
+DEV_PROJECT ?= recursos-humanos-dev
+DEV_PORT ?= 8094
+# compose.dev.yaml reads DEV_PORT, scripts/openapi.sh reads DEV_PROJECT.
+export DEV_PROJECT DEV_PORT
+COMPOSE := docker compose -f compose.dev.yaml -p $(DEV_PROJECT)
 OCC := $(COMPOSE) exec --user www-data nextcloud php occ
 
 .PHONY: test bundles build-test-image deps instance-up instance-occ instance-down instance-clean test-seam openapi aps-sync aps-drift clean
@@ -49,7 +55,7 @@ instance-up:
 	# in APCu, and occ cannot invalidate it (Estadística's Makefile, farmacia d4b7e43).
 	$(COMPOSE) restart nextcloud
 	$(COMPOSE) up -d --wait
-	@echo "Instance ready at http://localhost:8094 (admin / admin)"
+	@echo "Instance ready at http://localhost:$(DEV_PORT) (admin / admin)"
 
 # Run any occ command:  make instance-occ CMD="app:list"
 instance-occ:
