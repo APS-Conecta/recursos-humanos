@@ -117,3 +117,5 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
   con que lee HTML y fuentes, y las fuentes de la suite que usa el comprobante; el resultado se versiona, pues el
   paquete de la versión solo lleva lo que está en git.
 - `make instance-clean`: borra la instancia y su base de datos.
+- Una segunda instancia corre junto a la primera si cada `make` recibe otro proyecto y otro puerto, por ejemplo
+  `make instance-up DEV_PROJECT=recursos-humanos-dev-b DEV_PORT=8095`.

@@ -8,10 +8,10 @@
 # that Application maps, and the Receipt's libraries under lib/Vendor (scripts/vendor-receipt.sh),
 # which Nextcloud's autoloader for the app loads; there is no composer autoloader at runtime.
 #
-# Usage: scripts/openapi.sh     (override with RH_CONTAINER=…)
+# Usage: scripts/openapi.sh     (the instance of compose project DEV_PROJECT; override with RH_CONTAINER=…)
 set -euo pipefail
 
-CONTAINER="${RH_CONTAINER:-recursos-humanos-dev-nextcloud-1}"
+CONTAINER="${RH_CONTAINER:-${DEV_PROJECT:-recursos-humanos-dev}-nextcloud-1}"
 APP=/var/www/html/custom_apps/recursos_humanos
 
 # Root, not www-data: this writes tools/ and openapi.json in the repo bind mount, which the
