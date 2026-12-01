@@ -16,7 +16,9 @@ its tickets live in this repo.
   arrive with app updates, never in code.
 - **Deploy:** the suite must run a `background-job:worker` for
   `OCA\RecursosHumanos\BackgroundJob\RecordSheetRewrite` at least once a minute, as the `WORKER` in the `Makefile`
-  does, so the Record sheet shows a change within a minute (recursos-humanos#1).
+  does, so the Record sheet shows a change within a minute (recursos-humanos#1). It must enable Nextcloud's
+  admin_audit app and let its info lines through, as `instance-up` in the `Makefile` does, so each line `Audit::log`
+  writes reaches the audit log.
 - **Privacy:** a Sick leave is dates only, and everyone but the person and HR sees «Ausente»; «IA» never reads this
   app's data (ADR 0004). No personal data in logs.
 - **Tests at the one seam** (recursos-humanos#1, Testing Decisions): `tests/seam/` reaches the app only through its

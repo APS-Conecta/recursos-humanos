@@ -8,6 +8,7 @@ namespace OCA\RecursosHumanos\RuleBook;
 
 use APS\Common\Text;
 use OCA\RecursosHumanos\Access\Access;
+use OCA\RecursosHumanos\Audit;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\RuleVersion;
 use OCA\RecursosHumanos\Forbidden;
@@ -60,6 +61,7 @@ class LocalLeaveTypes {
 		private Grants $grants,
 		private Access $access,
 		private ITimeFactory $time,
+		private Audit $audit,
 	) {
 	}
 
@@ -111,6 +113,7 @@ class LocalLeaveTypes {
 		$version->setStartsOn($today);
 		$this->write($version);
 		$this->grants->dueForEveryone($today);
+		$this->audit->log('Local leave type %s added', $version->getRuleId());
 		return $this->view($this->local($version->getRuleId()));
 	}
 
@@ -143,6 +146,7 @@ class LocalLeaveTypes {
 		$version->setValue(json_encode(['perYear' => $perYear] + $latest->value(), JSON_THROW_ON_ERROR));
 		$version->setStartsOn($from);
 		$this->write($version);
+		$this->audit->log('Local leave type %s changed', $id);
 		return $this->view($this->local($id));
 	}
 

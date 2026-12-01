@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Access;
 
 use OCA\RecursosHumanos\AppInfo\Application;
+use OCA\RecursosHumanos\Audit;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\StandInMapper;
@@ -50,6 +51,7 @@ class Access {
 		private StandInMapper $standIns,
 		private ITimeFactory $time,
 		private TeamFolder $folder,
+		private Audit $audit,
 	) {
 	}
 
@@ -100,6 +102,7 @@ class Access {
 		}
 		$this->config->setValueArray(Application::APP_ID, self::OVERVIEW_GROUPS, $ids);
 		$this->folder->keepGroups($ids);
+		$this->audit->log('Overview groups set');
 		return $this->overviewGroups($actor);
 	}
 
