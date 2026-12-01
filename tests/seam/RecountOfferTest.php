@@ -254,8 +254,7 @@ class RecountOfferTest extends SeamTestCase {
 		$uid = self::person();
 		self::completes(self::$officer, $uid, $change);
 		$shown = $name . ' ' . bin2hex(random_bytes(2));
-		// NC 34's occ has no user:modify: the person sets their own name, as in their personal settings.
-		self::assertSame(200, self::ocs($uid, 'PUT', "/cloud/users/$uid", ['key' => 'displayname', 'value' => $shown])['status']);
+		self::occ('user:setting', $uid, 'settings', 'display_name', $shown);
 		return [$uid, $shown];
 	}
 
