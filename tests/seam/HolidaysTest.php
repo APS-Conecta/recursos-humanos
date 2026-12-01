@@ -267,7 +267,12 @@ class HolidaysTest extends SeamTestCase {
 	}
 
 	public function testTheBackgroundJobRefreshesOnItsFirstRun(): void {
-		self::serves(['status' => 'success', 'data' => [['date' => self::$year . '-01-01', 'title' => 'Año Nuevo']]]);
+		// The holiday refresh reads this year's online list, or the next year's in December: only that year's
+		// list is valid, so a job that reads the other year fails.
+		$due = self::$year + (substr(self::today(), 5, 2) === '12' ? 1 : 0);
+		$other = $due === self::$year ? self::$year + 1 : self::$year;
+		self::serves(['status' => 'success', 'data' => [['date' => $due . '-01-01', 'title' => 'Año Nuevo']]], $due);
+		self::serves('not a list', $other);
 		foreach (['holiday_checked_on', 'holiday_failed_on'] as $key) {
 			self::occ('config:app:delete', 'recursos_humanos', $key);
 		}
@@ -341,14 +346,15 @@ class HolidaysTest extends SeamTestCase {
 
 	/**
 	 * «Ajustes» shows the holiday refresh's state $expected within REFRESH_DEADLINE seconds: the web server keeps its own
-	 * copy of the app config for a few seconds, so a change occ makes reaches the API late.
+	 * copy of the app config for a few seconds, so a change occ makes reaches the API late. It reads the list once a
+	 * second, so a wait to the deadline stays far below the route's 120 reads a minute.
 	 *
 	 * @param array{checkedOn: ?string, failedOn: ?string} $expected
 	 */
 	private static function assertRefreshShows(array $expected, string $message = ''): void {
 		$deadline = microtime(true) + self::REFRESH_DEADLINE;
 		while (($state = self::holidays(self::$officer, self::$year)['refresh']) !== $expected && microtime(true) < $deadline) {
-			usleep(200_000);
+			sleep(1);
 		}
 		self::assertSame($expected, $state, $message);
 	}
@@ -364,14 +370,13 @@ class HolidaysTest extends SeamTestCase {
 	}
 
 	/**
-	 * The stub answers $body, JSON unless it is a string, for this year and the next.
+	 * The stub answers $body, JSON unless it is a string, for $year (this year by default).
 	 *
 	 * @param array<string, mixed>|string $body
 	 */
-	private static function serves(array|string $body): void {
-		foreach ([self::$year, self::$year + 1] as $year) {
-			file_put_contents(self::$stubDir . "/list/$year.json", is_string($body) ? $body : json_encode($body, JSON_THROW_ON_ERROR));
-		}
+	private static function serves(array|string $body, ?int $year = null): void {
+		$year ??= self::$year;
+		file_put_contents(self::$stubDir . "/list/$year.json", is_string($body) ? $body : json_encode($body, JSON_THROW_ON_ERROR));
 	}
 
 	/** A TCP port on the instance nothing listens on. */
