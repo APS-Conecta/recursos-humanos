@@ -267,10 +267,12 @@ class HolidaysTest extends SeamTestCase {
 	}
 
 	public function testTheBackgroundJobRefreshesOnItsFirstRun(): void {
-		// The job reads this year's list, or the next year's in December: each list names its own year's day.
-		foreach ([self::$year, self::$year + 1] as $year) {
-			self::serves(['status' => 'success', 'data' => [['date' => $year . '-01-01', 'title' => 'Año Nuevo']]], $year);
-		}
+		// The holiday refresh reads this year's online list, or the next year's in December: only that year's
+		// list is valid, so a job that reads the other year fails.
+		$due = self::$year + (substr(self::today(), 5, 2) === '12' ? 1 : 0);
+		$other = $due === self::$year ? self::$year + 1 : self::$year;
+		self::serves(['status' => 'success', 'data' => [['date' => $due . '-01-01', 'title' => 'Año Nuevo']]], $due);
+		self::serves('not a list', $other);
 		foreach (['holiday_checked_on', 'holiday_failed_on'] as $key) {
 			self::occ('config:app:delete', 'recursos_humanos', $key);
 		}
