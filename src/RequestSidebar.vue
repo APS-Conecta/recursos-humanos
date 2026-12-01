@@ -84,6 +84,17 @@
 					Pedir anulación
 				</NcButton>
 			</div>
+			<div v-if="request.folio !== null" class="rh-actions">
+				<p class="rh-hint">
+					El comprobante en PDF, con el recorrido y las líneas para firmar, para la carpeta de personal.
+				</p>
+				<p v-if="receiptError" class="rh-error">
+					{{ receiptError }}
+				</p>
+				<NcButton variant="secondary" :disabled="downloading" @click="receipt">
+					Comprobante
+				</NcButton>
+			</div>
 			<h3>Normativa aplicada</h3>
 			<ul class="rh-norms">
 				<li v-for="rule in request.ruleVersions" :key="`${rule.rule}/${rule.version}`">
@@ -125,7 +136,7 @@ import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { ocsPost, refusal } from './api.js'
+import { ocsDownload, ocsPost, refusal } from './api.js'
 import { asDay, longDay, number, quantityWord, runs } from './days.js'
 import { stamp } from './people.js'
 import { CANCELLATIONS, LATE, RELATIONSHIPS, STATES, afterwards, askedMarks, cancellable, cancellationRefusal, deciderText, delegationText, rangeText, rejection, stepText, typeName } from './requests.js'
@@ -134,7 +145,8 @@ import { CANCELLATIONS, LATE, RELATIONSHIPS, STATES, afterwards, askedMarks, can
  * A Request's sidebar (recursos-humanos#6): its state and its Cancellation's, the reason of a
  * rejection or of a Cancellation not confirmed, its days and those HR adjusted, its folio, who
  * decides it, the Rule versions it was counted with and its trail. The person Withdraws it
- * («Desistir») or asks for its Cancellation («Pedir anulación») here (recursos-humanos#8).
+ * («Desistir») or asks for its Cancellation («Pedir anulación») here (recursos-humanos#8), and
+ * whoever reads a Registered Request downloads its Receipt («Comprobante», #21).
  */
 export default {
 	name: 'RequestSidebar',
@@ -150,6 +162,9 @@ export default {
 		busy: false,
 		/** The last refusal of «Desistir» or «Pedir anulación». */
 		error: '',
+		downloading: false,
+		/** Why «Comprobante» did not download. */
+		receiptError: '',
 	}),
 	computed: {
 		rejected() {
@@ -166,6 +181,18 @@ export default {
 		},
 	},
 	methods: {
+		/** «Comprobante»: the Receipt PDF of a Registered Request (recursos-humanos#21). */
+		async receipt() {
+			this.downloading = true
+			this.receiptError = ''
+			try {
+				await ocsDownload(`requests/${this.request.id}/receipt`, `Comprobante folio ${this.request.folio}.pdf`)
+			} catch (error) {
+				this.receiptError = refusal(error) ?? 'No se pudo descargar el comprobante. Inténtalo de nuevo.'
+			} finally {
+				this.downloading = false
+			}
+		},
 		/** «Desistir» or «Pedir anulación»: the Request as it is after it. */
 		async act(path) {
 			this.busy = true

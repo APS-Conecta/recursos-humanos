@@ -26,8 +26,6 @@ class DecidersTest extends SeamTestCase {
 
 	private static string $officer;
 	private static int $year;
-	/** @var list<array{string, string}> each account this test put in a cargo group, and the group */
-	private array $cargos = [];
 
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
@@ -35,13 +33,6 @@ class DecidersTest extends SeamTestCase {
 		self::$year = self::thisYear();
 		$recorded = self::ocs(self::$officer, 'POST', self::API . '/settings/delegation', ['number' => '77', 'date' => self::$year . '-01-01']);
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
-	}
-
-	protected function tearDown(): void {
-		foreach ($this->cargos as [$uid, $group]) {
-			self::occ('group:removeuser', $group, $uid);
-		}
-		$this->cargos = [];
 	}
 
 	public function testAnActiveStandInDecidesTheJefaturasPeoplesRequestsAsSubroganteAndHearsOfTheNaming(): void {
@@ -234,13 +225,5 @@ class DecidersTest extends SeamTestCase {
 		$next = self::$year + 1;
 		self::assertSame(201, self::names(self::$officer, $rut, ['standIn' => $standIn, 'from' => "$next-01-01", 'to' => "$next-01-31"])['status']);
 		self::assertSame(['delegation', [$jefatura], null], self::decider($person), 'a Stand-in named for later does not decide today');
-	}
-
-	/** An account in a cargo group, taken out of it when the test ends. */
-	private function inCargo(string $group): string {
-		$uid = self::person();
-		self::joins($uid, $group);
-		$this->cargos[] = [$uid, $group];
-		return $uid;
 	}
 }

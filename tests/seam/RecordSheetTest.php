@@ -22,7 +22,6 @@ class RecordSheetTest extends SeamTestCase {
 		tearDownAfterClass as removeWorkbooks;
 	}
 
-	private const FOLDER = 'Unidades/Recursos Humanos';
 	private const FILE = self::FOLDER . '/Planilla de respaldo.xlsx';
 	private const HR = 'role-recursos-humanos';
 	private const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';
@@ -254,15 +253,6 @@ class RecordSheetTest extends SeamTestCase {
 	/** An administrator picks the Overview groups. */
 	private static function picks(array $groups): void {
 		self::assertSame(200, self::ocs(self::$admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => $groups])['status']);
-	}
-
-	/**
-	 * What the person's WebDAV answers for the folder, as Files reaches it: their Files first, as
-	 * Unidades is no folder but where team folders mount, then the folder.
-	 */
-	private static function opens(string $person): int {
-		self::dav($person, 'PROPFIND', '');
-		return self::dav($person, 'PROPFIND', self::FOLDER)['status'];
 	}
 
 	/** @return array<string, int> the team folder's groups and what each may do, as Team folders lists them */

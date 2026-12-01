@@ -16,7 +16,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
  */
 final class Day {
 	/** The establishment's day, as the Year close reads it (recursos-humanos#1, Limits). */
-	private const ZONE = 'America/Santiago';
+	public const ZONE = 'America/Santiago';
 	/** A range's refusals. */
 	public const FROM = 'Elige la fecha de inicio.';
 	private const TO = 'Elige la fecha de término.';

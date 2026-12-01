@@ -93,13 +93,24 @@ class MetadataTest extends TestCase {
 		$files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(self::APP_DIR . '/lib', \FilesystemIterator::SKIP_DOTS));
 		$checked = 0;
 		foreach ($files as $file) {
-			if ($file->getExtension() === 'php') {
+			// lib/Vendor holds the Receipt's libraries under their own licences (scripts/vendor-receipt.sh).
+			if ($file->getExtension() === 'php' && !str_starts_with($file->getPathname(), self::APP_DIR . '/lib/Vendor/')) {
 				$checked++;
 				self::assertStringContainsString('SPDX-License-Identifier: AGPL-3.0-or-later',
 					(string)file_get_contents($file->getPathname(), length: 4096), "{$file->getPathname()} must carry the SPDX header");
 			}
 		}
 		self::assertGreaterThan(0, $checked);
+	}
+
+	/**
+	 * Each vendored library and font ships its licence beside it, and the NOTICE names the change
+	 * made to them (scripts/vendor-receipt.sh).
+	 */
+	public function testEveryVendoredLibraryShipsItsLicence(): void {
+		foreach (['NOTICE', 'Dompdf/LICENSE.LGPL', 'FontLib/LICENSE', 'Masterminds/LICENSE.txt', 'Fonts/NunitoSans-OFL.txt', 'Fonts/Fraunces-OFL.txt'] as $file) {
+			self::assertFileExists(self::APP_DIR . "/lib/Vendor/$file");
+		}
 	}
 
 	/** Every person asks for days and sees their own: the page is open to every signed-in person. */

@@ -23,16 +23,27 @@ abstract class SeamTestCase extends TestCase {
 	private const DAV = 'http://localhost/remote.php/dav/files/';
 	private const OCC = '/var/www/html/occ';
 	protected const APP = '/apps/recursos_humanos/api/v1';
+	/** The restricted folder, the team folder the suite's Provisionador makes, as a person's Files reach it. */
+	protected const FOLDER = 'Unidades/Recursos Humanos';
 	private const NOTIFICATIONS = '/apps/notifications/api/v2/notifications';
 
 	/** @var array<string, string> each account this class made, with its password */
 	private static array $people = [];
+	/** @var list<array{string, string}> each account this test put in a cargo group, and the group */
+	private array $cargos = [];
 
 	public static function tearDownAfterClass(): void {
 		foreach (array_keys(self::$people) as $name) {
 			self::occ('user:delete', $name);
 		}
 		self::$people = [];
+	}
+
+	protected function tearDown(): void {
+		foreach ($this->cargos as [$uid, $group]) {
+			self::occ('group:removeuser', $group, $uid);
+		}
+		$this->cargos = [];
 	}
 
 	/** A fresh account, unique to this run, and its login name. */
@@ -42,6 +53,17 @@ abstract class SeamTestCase extends TestCase {
 		self::occWithEnv(['OC_PASS' => $password], 'user:add', '--password-from-env', $name);
 		self::$people[$name] = $password;
 		return $name;
+	}
+
+	/**
+	 * An account in a cargo group, taken out of it when the test ends, so each test reads only its
+	 * own Director or Subdirector.
+	 */
+	protected function inCargo(string $group): string {
+		$uid = self::person();
+		self::joins($uid, $group);
+		$this->cargos[] = [$uid, $group];
+		return $uid;
 	}
 
 	/** The person joins a Nextcloud group, such as a cargo group the Provisionador creates. */
@@ -168,6 +190,15 @@ abstract class SeamTestCase extends TestCase {
 	 */
 	protected static function dav(string $person, string $method, string $path): array {
 		return self::http($person, $method, rawurlencode($person) . '/' . implode('/', array_map('rawurlencode', explode('/', $path))), null, ['Depth: 1'], self::DAV);
+	}
+
+	/**
+	 * What the person's WebDAV answers for the restricted folder, as Files reaches it: their Files
+	 * first, as Unidades is no folder but where team folders mount, then the folder.
+	 */
+	protected static function opens(string $person): int {
+		self::dav($person, 'PROPFIND', '');
+		return self::dav($person, 'PROPFIND', self::FOLDER)['status'];
 	}
 
 	/**

@@ -182,6 +182,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   <año>.». API v1: `POST people/{rut}/corrections`, `GET people/{rut}/start-date/recount`,
   `POST people/{rut}/start-date` and `GET people/{rut}/regimes/recount`; `POST people/{rut}/regimes` writes its
   Recount; a Movement's `kind` adds `correction`, and a trail step adds `startDate`.
+- The Receipt (#21). Registering a Request, the Director's with its outside document too, renders its Receipt PDF:
+  the establishment, the person's legal name, RUT and cargo, the Leave type, the dates, the days counted and the days
+  skipped, the Balance after, the full trail with each decision's capacity («como subrogante de», «(S)») and
+  Delegation, «Ingresada por» and «Ingresada después» when they apply, the outside document, and lines for the
+  signatures of the Funcionario/a, the Jefatura directa and the Director/a, in the suite's fonts. The Request sidebar's
+  «Comprobante» downloads it for whoever reads the Request, and the restricted folder holds a copy as «Comprobante
+  folio N.pdf». The operator sets the establishment's name in the app config key `establishment`. dompdf 3.1.6, with
+  php-font-lib 1.0.2 and html5-php 2.12.0, ships under `lib/Vendor` with its namespace prefixed
+  (`scripts/vendor-receipt.sh`). API v1: `GET requests/{id}/receipt`.
 
 ### Fixed
 

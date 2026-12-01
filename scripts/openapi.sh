@@ -4,8 +4,9 @@
 # script, cloned): the contract is generated and committed, never hand-edited.
 #
 # The generator is a dev dependency, fetched into tools/ and gitignored there, and pinned because
-# its output is CI's drift gate. The app's one PHP dependency, aps-common, ships as a committed
-# subtree that Application maps; there is no composer autoloader at runtime.
+# its output is CI's drift gate. The app's PHP dependencies ship committed: aps-common as a subtree
+# that Application maps, and the Receipt's libraries under lib/Vendor (scripts/vendor-receipt.sh),
+# which Nextcloud's autoloader for the app loads; there is no composer autoloader at runtime.
 #
 # Usage: scripts/openapi.sh     (override with RH_CONTAINER=…)
 set -euo pipefail

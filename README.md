@@ -54,6 +54,15 @@ corregida vuelve en «Ajustes › Planilla de respaldo» por la misma revisión 
 e `InitialLoad::apply` sobre la hoja Saldos): una fila de una ficha debe conservar sus datos, cada saldo que cambia se
 muestra antes de guardar y «Guardar», con la ficha bloqueada, lo revisa de nuevo y escribe lo que difiere del saldo de
 ese momento como una corrección (`People::correctBalanceTo`); una fila sin cambios queda fuera.
+Al registrar una solicitud, también la del Director/a con su documento externo, la app genera su comprobante en PDF
+(`Receipts::file`, desde `Requests::register` y `Requests::registerOutside`): el establecimiento, el nombre legal, el
+RUT y el cargo de la persona, el tipo de permiso, las fechas, los días contados y los que no se cuentan, el saldo
+después del registro, el recorrido completo con la calidad en que decidió cada persona y la delegación, «Ingresada
+por» e «Ingresada después» cuando corresponden, el documento externo y las líneas para las firmas del Funcionario/a,
+la jefatura directa y el Director/a, con las fuentes de la suite. «Comprobante», en la solicitud, lo descarga para
+quien la lee (`Requests::receipt`), y la carpeta restringida guarda una copia «Comprobante folio N.pdf»
+(`TeamFolder::write`). El nombre del establecimiento lo fija el operador en la clave `establishment` de la
+configuración de la app (`occ config:app:set recursos_humanos establishment --value "…"`).
 Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
 (`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
 anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por
@@ -104,4 +113,7 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
   trabajador que corre la reescritura de la planilla de respaldo (`WORKER` en el `Makefile`).
 - `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS y occ.
 - `make openapi`: regenera `openapi.json`.
+- `scripts/vendor-receipt.sh`: copia en `lib/Vendor`, con su espacio de nombres prefijado, dompdf y las bibliotecas
+  con que lee HTML y fuentes, y las fuentes de la suite que usa el comprobante; el resultado se versiona, pues el
+  paquete de la versión solo lleva lo que está en git.
 - `make instance-clean`: borra la instancia y su base de datos.
