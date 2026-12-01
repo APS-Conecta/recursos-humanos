@@ -353,11 +353,16 @@ abstract class SeamTestCase extends TestCase {
 			->modify(sprintf('+%d day', ($week - 1) * 7 + $offset))->format('Y-m-d');
 	}
 
+	/** @return array<string, mixed> the year's list and the refresh's state, as $viewer reads them */
+	protected static function holidays(string $viewer, int $year): array {
+		$answer = self::ocs($viewer, 'GET', self::APP . '/holidays?year=' . $year);
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		return $answer['data'];
+	}
+
 	/** The first weekday from $from to $to that its year's list of Public holidays, as $viewer reads it, does not have. */
 	protected static function freeDay(string $viewer, string $from, string $to): string {
-		$year = self::ocs($viewer, 'GET', self::APP . '/holidays?year=' . substr($from, 0, 4));
-		self::assertSame(200, $year['status'], json_encode($year['data']));
-		$taken = array_column($year['data']['holidays'], 'date');
+		$taken = array_column(self::holidays($viewer, (int)substr($from, 0, 4))['holidays'], 'date');
 		for ($day = $from; $day <= $to; $day = date('Y-m-d', strtotime("$day +1 day"))) {
 			if ((int)date('N', strtotime($day)) < 6 && !in_array($day, $taken, true)) {
 				return $day;

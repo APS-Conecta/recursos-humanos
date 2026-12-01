@@ -117,7 +117,7 @@ class HolidaysTest extends SeamTestCase {
 		self::assertSame($before, self::balance($person, 'annualLeave')['balance'], 'the day returned is taken again');
 		self::assertSame([-1, 1], array_column(self::movements($person, 'kind', 'holidayReturn'), 'quantity'), 'newest first: taken back, then returned');
 		self::assertStringStartsWith('Día feriado quitado: folio ', self::movements($person, 'kind', 'holidayReturn')[0]['reason']);
-		self::assertNotContains($added['data']['holiday']['date'], array_column(self::holidays(self::$year)['holidays'], 'date'));
+		self::assertNotContains($added['data']['holiday']['date'], array_column(self::holidays(self::$officer, self::$year)['holidays'], 'date'));
 	}
 
 	public function testARequestInFlightIsRecountedSoItsDaysStayTheSumOfItsYears(): void {
@@ -176,7 +176,7 @@ class HolidaysTest extends SeamTestCase {
 		$output = self::occ('recursos_humanos:holidays', '--year=' . self::$year);
 
 		self::assertStringContainsString(sprintf('1 Public holidays added to %d', self::$year), $output);
-		$list = self::holidays(self::$year);
+		$list = self::holidays(self::$officer, self::$year);
 		self::assertSame(['date' => $election, 'name' => 'Elecciones Presidenciales y Parlamentarias', 'scope' => 'national', 'source' => 'online'],
 			array_diff_key(array_column($list['holidays'], null, 'date')[$election], ['id' => 0]));
 		self::assertSame(1, count(array_keys(array_column($list['holidays'], 'date'), self::$year . '-01-01')), 'a day the list has is not added twice');
@@ -202,7 +202,7 @@ class HolidaysTest extends SeamTestCase {
 		self::occ('recursos_humanos:holidays', '--year=' . self::$year);
 
 		self::assertSame(['scope' => 'national', 'source' => 'online', 'id' => $id],
-			array_intersect_key(array_column(self::holidays(self::$year)['holidays'], null, 'date')[$day], ['scope' => 0, 'source' => 0, 'id' => 0]));
+			array_intersect_key(array_column(self::holidays(self::$officer, self::$year)['holidays'], null, 'date')[$day], ['scope' => 0, 'source' => 0, 'id' => 0]));
 		self::assertSame([422, ['message' => 'Solo se quitan los días feriados regionales y locales que agregó Recursos Humanos.']],
 			self::answer(self::ocs(self::$officer, 'POST', self::HOLIDAYS . "/$id/removal")));
 		self::assertSame($balance, self::balance($person, 'annualLeave')['balance'], 'the day stays returned: nothing recounts it');
@@ -231,7 +231,7 @@ class HolidaysTest extends SeamTestCase {
 	public function testAFailedRefreshKeepsTheLastListAndShowsAWarning(): void {
 		self::serves(['status' => 'success', 'data' => [['date' => self::$year . '-01-01', 'title' => 'Año Nuevo']]]);
 		self::occ('recursos_humanos:holidays', '--year=' . self::$year);
-		$last = self::holidays(self::$year)['holidays'];
+		$last = self::holidays(self::$officer, self::$year)['holidays'];
 		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null]);
 		$day = self::$year . '-10-01';
 		$failures = [
@@ -256,7 +256,7 @@ class HolidaysTest extends SeamTestCase {
 
 			self::assertNotSame(0, $code, "$case fails the refresh: $output");
 			self::assertStringContainsString(sprintf('The online Public holiday list for %d could not be read', self::$year), $output, $case);
-			self::assertSame($last, self::holidays(self::$year)['holidays'], "$case keeps the last list");
+			self::assertSame($last, self::holidays(self::$officer, self::$year)['holidays'], "$case keeps the last list");
 		}
 		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => self::today()], '«Ajustes» shows the warning');
 
@@ -280,7 +280,7 @@ class HolidaysTest extends SeamTestCase {
 	}
 
 	public function testTheYearListsEachHolidayWithItsScopeAndSource(): void {
-		$list = self::holidays(self::$year);
+		$list = self::holidays(self::$officer, self::$year);
 
 		self::assertContains(['date' => self::$year . '-01-01', 'name' => 'Año Nuevo', 'scope' => 'national', 'source' => 'shipped', 'id' => null], $list['holidays']);
 		self::assertSame(array_values(array_unique(array_column($list['holidays'], 'date'))), array_column($list['holidays'], 'date'), 'one entry per day, by date');
@@ -290,7 +290,7 @@ class HolidaysTest extends SeamTestCase {
 	public function testOnlyHrChangesTheListAndEachRefusalSaysWhy(): void {
 		$staff = self::person();
 		$day = self::freeDay(self::$officer, ...self::week(5));
-		$online = array_values(array_filter(self::holidays(self::$year)['holidays'], static fn (array $holiday): bool => $holiday['source'] === 'online'));
+		$online = array_values(array_filter(self::holidays(self::$officer, self::$year)['holidays'], static fn (array $holiday): bool => $holiday['source'] === 'online'));
 		$refusals = [
 			'a national day' => [['date' => $day, 'name' => 'Feriado', 'scope' => 'national'], 'Elige si el día feriado es regional o local: los nacionales vienen con la aplicación.'],
 			'another scope' => [['date' => $day, 'name' => 'Feriado', 'scope' => 'comunal'], 'Elige si el día feriado es regional o local: los nacionales vienen con la aplicación.'],
@@ -309,7 +309,7 @@ class HolidaysTest extends SeamTestCase {
 			self::assertSame([422, ['message' => $message]], self::answer(self::ocs(self::$officer, 'POST', self::HOLIDAYS, $fields)), $case);
 		}
 		self::assertSame(100, mb_strlen(self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => $day, 'name' => str_repeat('ñ', 100), 'scope' => 'local'])['data']['holiday']['name']), '100 characters are allowed');
-		$id = array_column(self::holidays(self::$year)['holidays'], 'id', 'date')[$day];
+		$id = array_column(self::holidays(self::$officer, self::$year)['holidays'], 'id', 'date')[$day];
 
 		self::assertSame(403, self::ocs($staff, 'POST', self::HOLIDAYS . "/$id/removal")['status']);
 		self::removes($id);
@@ -339,13 +339,6 @@ class HolidaysTest extends SeamTestCase {
 		return self::ocs($person, 'GET', self::APP . "/requests/$id")['data']['request'];
 	}
 
-	/** @return array<string, mixed> the year's list and the refresh's state, as anyone signed in reads them */
-	private static function holidays(int $year): array {
-		$answer = self::ocs(self::$officer, 'GET', self::HOLIDAYS . "?year=$year");
-		self::assertSame(200, $answer['status'], json_encode($answer['data']));
-		return $answer['data'];
-	}
-
 	/**
 	 * «Ajustes» shows the holiday refresh's state $expected within REFRESH_DEADLINE seconds: the web server keeps its own
 	 * copy of the app config for a few seconds, so a change occ makes reaches the API late.
@@ -354,7 +347,7 @@ class HolidaysTest extends SeamTestCase {
 	 */
 	private static function assertRefreshShows(array $expected, string $message = ''): void {
 		$deadline = microtime(true) + self::REFRESH_DEADLINE;
-		while (($state = self::holidays(self::$year)['refresh']) !== $expected && microtime(true) < $deadline) {
+		while (($state = self::holidays(self::$officer, self::$year)['refresh']) !== $expected && microtime(true) < $deadline) {
 			usleep(200_000);
 		}
 		self::assertSame($expected, $state, $message);

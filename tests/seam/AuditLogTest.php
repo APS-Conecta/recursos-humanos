@@ -95,7 +95,7 @@ class AuditLogTest extends SeamTestCase {
 		$named = self::names(self::$officer, $jefaturaRut, ['standIn' => $standIn, 'from' => self::march(1, 0), 'to' => self::march(1, 4)]);
 		self::assertSame(201, $named['status'], json_encode($named['data']));
 		self::assertSame([[self::$officer, self::AUDIT_LINE . 'Stand-in ' . $named['data']['person']['standIns'][0]['id'] . ' named']], self::audited($end));
-		$recorded = self::after(self::$officer, 'POST', '/settings/delegation', ['number' => '4321', 'date' => self::$year . '-01-02']);
+		$recorded = self::after(self::$officer, 'POST', '/settings/delegation', ['number' => '4321', 'date' => self::today()]);
 		self::assertCount(1, $recorded);
 		self::assertMatchesRegularExpression('/^Recursos Humanos: Delegation \d+ recorded$/', $recorded[0][1]);
 	}
