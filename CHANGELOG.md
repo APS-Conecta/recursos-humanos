@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 ### Added
 
 - «Recursos Humanos» in the suite menu, opening on «Mis días» and «Mis solicitudes», both empty for now.
