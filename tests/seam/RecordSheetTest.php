@@ -11,8 +11,9 @@ use ZipArchive;
 /**
  * The Record sheet and the restricted folder (recursos-humanos#20): after a change the app
  * rewrites «Planilla de respaldo.xlsx», with its sheets Saldos, Solicitudes, Movimientos and
- * Totales, in the team folder at Unidades/Recursos Humanos, which only HR's cargo group and the
- * Overview groups open; a corrected copy comes back through the Initial load's checked upload.
+ * Totales, in the team folder at Unidades/Recursos Humanos, which the app grants to HR's cargo group
+ * and the Overview groups, leaving every other group's grant as it is; a corrected copy comes back
+ * through the Initial load's checked upload.
  *
  * The folder is made here as the suite's Provisionador makes it, and the sheet is read over
  * WebDAV, as Files reaches it, and as a spreadsheet program reads and fills it (Workbooks).
@@ -29,8 +30,11 @@ class RecordSheetTest extends SeamTestCase {
 	private const BALANCES = 'Saldos';
 	private const REWRITE = 'OCA\\RecursosHumanos\\BackgroundJob\\RecordSheetRewrite';
 	private const RECORD_CHANGED = 'Los datos de la ficha se corrigen en «Personal»: en la planilla de respaldo corrige solo los saldos.';
-	/** What a group may do in a team folder: everything (31), or read alone (1). */
+	/** What a group may do in a team folder: everything (31), all but share (15), or read alone (1). */
 	private const EVERYTHING = 31;
+	private const MANAGE = 15;
+	/** The permissions Team folders' occ names for MANAGE. */
+	private const MANAGING = ['read', 'write', 'delete'];
 	private const READ = 1;
 
 	private static string $officer;
@@ -128,34 +132,43 @@ class RecordSheetTest extends SeamTestCase {
 		self::assertStringNotContainsString('Licencia médica', implode(' ', $request));
 	}
 
-	public function testOnlyHrAndTheOverviewGroupsOpenTheFolderAsTheOverviewPickChanges(): void {
+	public function testThePickGrantsAndTakesTheOverviewGroupsAndLeavesTheDirectoratesGrantAsItIs(): void {
 		$outsider = self::staff(self::$officer);
 		$member = self::person();
-		$group = 'overview-' . bin2hex(random_bytes(4));
-		self::occ('group:add', $group);
+		$director = self::person();
+		$group = self::group('overview');
+		$directorate = self::granted('directorate', ...self::MANAGING);
 		self::joins($member, $group);
-		$opens = static fn (): array => array_map(self::opens(...), [self::$officer, $member, $outsider]);
+		self::joins($director, $directorate);
+		$opens = static fn (): array => array_map(self::opens(...), [self::$officer, $member, $director, $outsider]);
 
-		self::picks([$group]);
+		self::picks([$group, self::HR]);
 
-		self::assertEquals([self::HR => self::EVERYTHING, $group => self::READ], self::folderGroups());
-		self::assertSame([207, 207, 404], $opens());
+		self::assertEquals([self::HR => self::EVERYTHING, $group => self::READ, $directorate => self::MANAGE], self::folderGroups());
+		self::assertSame([207, 207, 207, 404], $opens());
 
 		self::picks([]);
 
-		self::assertSame([self::HR => self::EVERYTHING], self::folderGroups());
-		self::assertSame([207, 404, 404], $opens());
-		self::occ('group:delete', $group);
+		self::assertEquals([self::HR => self::EVERYTHING, $directorate => self::MANAGE], self::folderGroups());
+		self::assertSame([207, 404, 207, 404], $opens());
+		self::ungroup($directorate);
+		self::ungroup($group);
 	}
 
-	public function testTheRewriteGivesTheFolderBackToHrAndTheOverviewGroupsAlone(): void {
-		self::occ('groupfolders:group', self::$folder, 'admin', 'read');
+	public function testTheRewriteGivesHrAndTheOverviewGroupsTheirGrantsBackAndLeavesTheDirectoratesGrantAsItIs(): void {
+		$group = self::group('overview');
+		$directorate = self::granted('directorate', ...self::MANAGING);
+		self::picks([$group]);
 		self::occ('groupfolders:group', self::$folder, self::HR, 'read');
+		self::occ('groupfolders:group', self::$folder, $group, 'read', 'write');
 
 		$staff = self::staff(self::$officer);
 
 		self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff]));
-		self::assertSame([self::HR => self::EVERYTHING], self::folderGroups());
+		self::assertEquals([self::HR => self::EVERYTHING, $group => self::READ, $directorate => self::MANAGE], self::folderGroups());
+		self::picks([]);
+		self::ungroup($directorate);
+		self::ungroup($group);
 	}
 
 	public function testACorrectedRecordSheetPreviewsEachChangedBalanceAndSavesItAsACorrectionOnlyOnGuardar(): void {
@@ -272,6 +285,19 @@ class RecordSheetTest extends SeamTestCase {
 	/** An administrator picks the Overview groups. */
 	private static function picks(array $groups): void {
 		self::assertSame(200, self::ocs(self::$admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => $groups])['status']);
+	}
+
+	/** A group() the team folder grants $permissions, as the Provisionador grants the directorate's cargos. */
+	private static function granted(string $prefix, string ...$permissions): string {
+		$group = self::group($prefix);
+		self::occ('groupfolders:group', self::$folder, $group, ...$permissions);
+		return $group;
+	}
+
+	/** Takes the team folder from the group group() made, then deletes the group. */
+	private static function ungroup(string $group): void {
+		self::occExit('groupfolders:group', '--delete', self::$folder, $group);
+		self::occ('group:delete', $group);
 	}
 
 	/** @return array<string, int> the team folder's groups and what each may do, as Team folders lists them */
