@@ -65,8 +65,10 @@ después del registro, el recorrido completo con la calidad en que decidió cada
 por» e «Ingresada después» cuando corresponden, el documento externo y las líneas para las firmas del Funcionario/a,
 la jefatura directa y el Director/a, con las fuentes de la suite. «Comprobante», en la solicitud, lo descarga para
 quien la lee (`Requests::receipt`), y la carpeta restringida guarda una copia «Comprobante folio N.pdf»
-(`TeamFolder::write`). El nombre del establecimiento lo fija el operador en la clave `establishment` de la
-configuración de la app (`occ config:app:set recursos_humanos establishment --value "…"`).
+(`TeamFolder::write`). El nombre del establecimiento va en la clave `establishment` de la configuración de la app: el
+Provisionador de la suite la fija con el nombre corto del establecimiento al instalar y en cada actualización (su paso
+«Establecimiento en las aplicaciones», `aps/provisionador/steps/establishment.py` en gestion-aio), y en un servidor
+instalado de otro modo la fija el operador (`occ config:app:set recursos_humanos establishment --value "…"`).
 Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
 (`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
 anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por
