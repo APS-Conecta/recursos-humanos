@@ -78,6 +78,13 @@ abstract class SeamTestCase extends TestCase {
 		return $name;
 	}
 
+	/** A Nextcloud group unique to this run, and its id, which begins with $prefix. */
+	protected static function group(string $prefix): string {
+		$group = $prefix . '-' . bin2hex(random_bytes(4));
+		self::occ('group:add', $group);
+		return $group;
+	}
+
 	/**
 	 * The person's app password, made on their first call, as a desktop client signs in: Nextcloud
 	 * checks it by a lookup, where a login password costs a slow hash on every call and the first

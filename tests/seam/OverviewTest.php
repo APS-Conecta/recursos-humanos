@@ -33,8 +33,7 @@ class OverviewTest extends SeamTestCase {
 		self::joins(self::$officer, 'role-recursos-humanos');
 		self::$admin = self::person();
 		self::joins(self::$admin, 'admin');
-		self::$group = 'vista-general-' . bin2hex(random_bytes(4));
-		self::occ('group:add', self::$group);
+		self::$group = self::group('vista-general');
 		self::$member = self::person();
 		self::joins(self::$member, self::$group);
 		self::assertSame(200, self::ocs(self::$admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => [self::$group]])['status']);

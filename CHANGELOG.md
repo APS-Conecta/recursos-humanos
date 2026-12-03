@@ -7,6 +7,13 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The Record sheet rewrite and an Overview-group pick change only the grants «Recursos Humanos» owns on
+  «Unidades/Recursos Humanos»: HR's cargo group's and the Overview groups'. Every other group keeps its grant, such as
+  the one the suite's install gives the directorate's cargos, and a group taken out of the Overview groups loses its
+  grant (#65).
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

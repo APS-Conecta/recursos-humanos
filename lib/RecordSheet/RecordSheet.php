@@ -54,7 +54,7 @@ class RecordSheet {
 	}
 
 	/**
-	 * Keeps the folder's groups to HR's cargo group and the Overview groups, then writes the sheet
+	 * Grants the folder to HR's cargo group and the Overview groups again, then writes the sheet
 	 * into it; nothing when there is no folder or no HR officer.
 	 */
 	public function rewrite(): void {

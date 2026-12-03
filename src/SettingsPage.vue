@@ -230,7 +230,7 @@
 			template />
 		<InitialLoadSection v-if="roles.hrOfficer"
 			title="Planilla de respaldo"
-			hint="La app reescribe la planilla de respaldo en la carpeta «Unidades/Recursos Humanos» después de cada cambio, y solo Recursos Humanos y los grupos con vista general la abren. Si corriges saldos en una copia, súbela aquí: la app revisa cada fila y te muestra los saldos que cambian y las filas rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
+			hint="La app reescribe la planilla de respaldo en la carpeta «Unidades/Recursos Humanos» después de cada cambio. La app le da la carpeta a Recursos Humanos y a los grupos con vista general, y cualquier otro grupo al que el Provisionador se la dio, como los cargos de la dirección, conserva su acceso. Si corriges saldos en una copia, súbela aquí: la app revisa cada fila y te muestra los saldos que cambian y las filas rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
 			route="record-sheet" />
 	</div>
 </template>
