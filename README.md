@@ -50,10 +50,12 @@ Después de cada cambio, la app reescribe la planilla de respaldo «Planilla de 
 Solicitudes, Movimientos y Totales, en la carpeta de grupo que el Provisionador crea en «Unidades/Recursos Humanos»
 (`RecordSheet::rewrite`, por el trabajo en segundo plano `RecordSheetRewrite`, que encolan cada llamada a la API v1 que
 no es un GET ni un rechazo y cada movimiento escrito). Saldos tiene las columnas de la carga inicial, y la licencia
-médica figura en Solicitudes como «Ausente», solo con sus fechas. La carpeta la abren solo el grupo de cargo de
-Recursos Humanos, con todos los permisos, y los grupos con vista general, solo para leer: la app los fija al reescribir
-la planilla y cada vez que un administrador cambia los grupos con vista general (`TeamFolder::keepGroups`, con el
-FolderManager de la app Carpetas de equipo, pues Nextcloud 34 no ofrece una interfaz pública para ellas). Una copia
+médica figura en Solicitudes como «Ausente», solo con sus fechas. La app da la carpeta al grupo de cargo de Recursos
+Humanos, con todos los permisos, y a los grupos con vista general, solo para leer, al reescribir la planilla y cada vez
+que un administrador cambia los grupos con vista general, y se la quita al grupo que el administrador saca de ellos
+(`TeamFolder::keepGroups`, con el FolderManager de la app Carpetas de equipo, pues Nextcloud 34 no ofrece una interfaz
+pública para ellas); el acceso de cualquier otro grupo, como el que el Provisionador da a los cargos de la dirección,
+queda como estaba. Una copia
 corregida vuelve en «Ajustes › Planilla de respaldo» por la misma revisión de la carga inicial (`InitialLoad::preview`
 e `InitialLoad::apply` sobre la hoja Saldos): una fila de una ficha debe conservar sus datos, cada saldo que cambia se
 muestra antes de guardar y «Guardar», con la ficha bloqueada, lo revisa de nuevo y escribe lo que difiere del saldo de

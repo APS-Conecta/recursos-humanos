@@ -21,8 +21,9 @@ use Psr\Container\ContainerInterface;
 /**
  * The restricted folder (recursos-humanos#1, Nextcloud integration; #20): the team folder
  * «Recursos Humanos» the suite's Provisionador creates at Unidades/Recursos Humanos, which holds
- * the Record sheet. Only HR's cargo group and the Overview groups open it: HR's with every
- * permission, the Overview groups read-only, as they write nothing.
+ * the Record sheet. The app owns two of its grants: HR's cargo group's, with every permission, and
+ * the Overview groups', read-only, as they write nothing. Every other group keeps the grant the
+ * Provisionador or an administrator gave it, such as the directorate's cargos'.
  *
  * Nextcloud 34 has no public interface for team folders, so the groups are set through the Team
  * folders app's own FolderManager, the class its occ commands and admin page use. Without that
@@ -44,12 +45,14 @@ class TeamFolder {
 	}
 
 	/**
-	 * Gives the folder to HR's cargo group and the $overview groups alone; false when there is no
-	 * such folder.
+	 * Grants the folder to HR's cargo group, with every permission, and to the $overview groups,
+	 * read-only, and takes it from the $dropped groups; every other group keeps its grant as it is.
+	 * False when there is no such folder.
 	 *
 	 * @param list<string> $overview the Overview groups' ids
+	 * @param list<string> $dropped the ids of the groups an administrator took out of the Overview groups
 	 */
-	public function keepGroups(array $overview): bool {
+	public function keepGroups(array $overview, array $dropped = []): bool {
 		if (!$this->apps->isEnabledForAnyone(self::APP)) {
 			return false;
 		}
@@ -64,11 +67,10 @@ class TeamFolder {
 		$wanted = array_fill_keys($overview, Constants::PERMISSION_READ);
 		$wanted[Access::HR_OFFICER_GROUP] = Constants::PERMISSION_ALL;
 		$changed = false;
-		foreach (array_keys($folder->groups) as $group) {
-			if (!isset($wanted[(string)$group])) {
-				$manager->removeApplicableGroup($folder->id, (string)$group);
-				$changed = true;
-			}
+		// A dropped group the app still grants, such as HR's cargo group, keeps its grant.
+		foreach (array_diff($dropped, array_keys($wanted)) as $group) {
+			$manager->removeApplicableGroup($folder->id, $group);
+			$changed = true;
 		}
 		foreach ($wanted as $group => $permissions) {
 			$group = (string)$group;

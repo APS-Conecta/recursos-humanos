@@ -85,7 +85,8 @@ class Access {
 
 	/**
 	 * An administrator picks the Overview groups, replacing the earlier pick; none leaves HR alone
-	 * reading everyone. The restricted folder's groups follow the pick at once (TeamFolder).
+	 * reading everyone. The restricted folder's grants follow the pick at once: a picked group gains
+	 * one and a group taken out of the pick loses it (TeamFolder).
 	 *
 	 * @param list<string> $groups the groups' ids
 	 * @return array{groups: list<array{id: string, name: string}>, choices: list<array{id: string, name: string}>}
@@ -100,8 +101,9 @@ class Access {
 				throw new Refused(self::NO_GROUP);
 			}
 		}
+		$dropped = array_values(array_diff($this->picked(), $ids));
 		$this->config->setValueArray(Application::APP_ID, self::OVERVIEW_GROUPS, $ids);
-		$this->folder->keepGroups($ids);
+		$this->folder->keepGroups($ids, $dropped);
 		$this->audit->log('Overview groups set');
 		return $this->overviewGroups($actor);
 	}
