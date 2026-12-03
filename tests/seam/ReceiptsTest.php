@@ -12,8 +12,10 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * folio N.pdf», read back over WebDAV as Files reaches it. Its text is read out of the PDF as a
  * PDF reader extracts it (self::text()).
  *
- * The folder is made here as the suite's Provisionador makes it, and the establishment's name is
- * the operator's, set through occ.
+ * The folder is made here as the suite's Provisionador makes it. The establishment's name is the
+ * app's `establishment` key, which the suite's Provisionador sets on install and on every upgrade
+ * and the operator sets with occ on a server installed otherwise; the test sets it through occ, as
+ * either of them would.
  */
 class ReceiptsTest extends SeamTestCase {
 	private const DIRECTOR = 'role-director-cesfam';

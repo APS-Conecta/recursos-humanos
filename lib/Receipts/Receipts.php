@@ -44,7 +44,10 @@ use OCP\Template\ITemplateManager;
  */
 class Receipts {
 	public const FILE = 'Comprobante folio %d.pdf';
-	/** The establishment's name the Receipt is headed with, which the operator sets in the app's config. */
+	/**
+	 * The app's config key for the establishment's name the Receipt is headed with: the suite's Provisionador sets it
+	 * on install and on every upgrade, and the operator sets it with occ on a server installed otherwise.
+	 */
 	public const ESTABLISHMENT = 'establishment';
 	private const FOLDER = 'receipts';
 	private const FONTS = __DIR__ . '/../Vendor/Fonts';
