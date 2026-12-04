@@ -6,7 +6,7 @@
     <description><![CDATA[«Recursos Humanos» es el registro oficial del establecimiento para el feriado legal, los días administrativos y los demás permisos de su personal, según la Ley 19.378. Cada persona pide sus días y ve su saldo; su jefatura directa decide por delegación del Director/a, y Recursos Humanos registra: solo entonces cambia el saldo, con un movimiento fechado.
 
 La app mantiene una planilla de respaldo en Excel, un comprobante en PDF por cada permiso registrado y una API versionada para que otras aplicaciones se conecten.]]></description>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <licence>AGPL-3.0-or-later</licence>
     <author>APS Conecta</author>
     <namespace>RecursosHumanos</namespace>

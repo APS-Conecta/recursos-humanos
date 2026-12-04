@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
 ### Fixed
 
 - The Record sheet rewrite and an Overview-group pick change only the grants «Recursos Humanos» owns on

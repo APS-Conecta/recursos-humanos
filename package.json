@@ -1,6 +1,6 @@
 {
     "name": "recursos_humanos",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Feriado legal, días administrativos y permisos del personal del establecimiento, con su registro oficial.",
     "license": "AGPL-3.0-or-later",
     "private": true,
