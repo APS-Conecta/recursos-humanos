@@ -5,7 +5,8 @@
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudo cargar «Mi equipo». Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
-		<NcEmptyContent v-else-if="people.length === 0"
+		<NcEmptyContent
+			v-else-if="people.length === 0"
 			name="Sin equipo"
 			description="Cuando Recursos Humanos te asigne como jefatura directa de alguien, o te nombre subrogante de una jefatura, su equipo aparece aquí.">
 			<template #icon>
@@ -28,7 +29,8 @@
 						</tr>
 					</thead>
 					<tbody>
-						<tr v-for="person in people"
+						<tr
+							v-for="person in people"
 							:key="person.uid"
 							:class="{ 'rh-selected': person.uid === selected }"
 							tabindex="0"
@@ -99,6 +101,7 @@ export default {
 		/** Bumped after a change, to load the list again. */
 		version: { type: Number, default: 0 },
 	},
+
 	emits: ['open'],
 	setup: () => ({ TYPES, cargoLine, mdiAccountMultipleOutline, number, rangeText }),
 	data: () => ({ state: 'loading', people: [] }),
@@ -107,9 +110,11 @@ export default {
 			this.load()
 		},
 	},
+
 	mounted() {
 		this.load()
 	},
+
 	methods: {
 		async load() {
 			try {
@@ -119,6 +124,7 @@ export default {
 				this.state = 'failed'
 			}
 		},
+
 		balanceOf(person, type) {
 			return person.days.balances.find((balance) => balance.leaveType === type)
 		},

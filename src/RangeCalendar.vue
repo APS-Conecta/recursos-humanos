@@ -1,25 +1,39 @@
 <template>
 	<div class="rh-calendar" role="group" aria-label="Calendario para elegir las fechas">
 		<div class="rh-calendar__head">
-			<NcButton variant="tertiary" aria-label="Mes anterior" :disabled="!canShow(-1)" @click="move(-1)">
+			<NcButton
+				variant="tertiary"
+				aria-label="Mes anterior"
+				:disabled="!canShow(-1)"
+				@click="move(-1)">
 				<template #icon>
 					<NcIconSvgWrapper :path="mdiChevronLeft" />
 				</template>
 			</NcButton>
 			<span>{{ title }}</span>
-			<NcButton variant="tertiary" aria-label="Mes siguiente" :disabled="!canShow(1)" @click="move(1)">
+			<NcButton
+				variant="tertiary"
+				aria-label="Mes siguiente"
+				:disabled="!canShow(1)"
+				@click="move(1)">
 				<template #icon>
 					<NcIconSvgWrapper :path="mdiChevronRight" />
 				</template>
 			</NcButton>
 		</div>
 		<div class="rh-calendar__grid">
-			<span v-for="(letter, index) in WEEK" :key="`h${index}`" class="rh-calendar__weekday" aria-hidden="true">{{ letter }}</span>
+			<span
+				v-for="(letter, index) in WEEK"
+				:key="`h${index}`"
+				class="rh-calendar__weekday"
+				aria-hidden="true">{{ letter }}</span>
 			<span v-for="blank in lead" :key="`b${blank}`" />
-			<NcButton v-for="cell in cells"
+			<NcButton
+				v-for="cell in cells"
 				:key="cell.day"
 				variant="tertiary"
-				:class="['rh-calendar__day', cell.classes]"
+				class="rh-calendar__day"
+				:class="[cell.classes]"
 				:aria-label="cell.label"
 				:aria-pressed="cell.end ? 'true' : undefined"
 				:title="cell.holiday ?? undefined"
@@ -43,7 +57,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { ocsGet, refusal } from './api.js'
-import { MONTHS, addDays, asDay, fullDay, weekday } from './days.js'
+import { addDays, asDay, fullDay, MONTHS, weekday } from './days.js'
 import { mdiChevronLeft, mdiChevronRight } from './icons.js'
 
 const WEEK = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
@@ -68,6 +82,7 @@ export default {
 		/** How the Leave type counts: 'habiles' needs the year's holiday list, 'corridos' does not. */
 		unit: { type: String, default: 'habiles' },
 	},
+
 	emits: ['pick'],
 	setup: () => ({ WEEK, mdiChevronLeft, mdiChevronRight }),
 	data() {
@@ -81,25 +96,31 @@ export default {
 			reasons: {},
 		}
 	},
+
 	computed: {
 		year() {
 			return Number(this.month.slice(0, 4))
 		},
+
 		/** The shown month, 1 for January. */
 		monthNumber() {
 			return Number(this.month.slice(5))
 		},
+
 		title() {
 			const name = MONTHS[this.monthNumber - 1]
 			return `${name[0].toUpperCase()}${name.slice(1)} ${this.year}`
 		},
+
 		/** The empty cells before the 1st, Monday first. */
 		lead() {
 			return (weekday(`${this.month}-01`) + 6) % 7
 		},
+
 		missing() {
 			return this.unlisted(this.year) ? this.reasons[this.year] : ''
 		},
+
 		cells() {
 			const holidays = this.lists[this.year] ?? {}
 			const counted = new Set(this.counted ?? [])
@@ -132,12 +153,14 @@ export default {
 			return cells
 		},
 	},
+
 	watch: {
 		from(day) {
 			if (day && !day.startsWith(this.month)) {
 				this.month = day.slice(0, 7)
 			}
 		},
+
 		month: {
 			immediate: true,
 			handler() {
@@ -151,6 +174,7 @@ export default {
 			},
 		},
 	},
+
 	methods: {
 		async read(year) {
 			if (year in this.lists) {
@@ -165,18 +189,30 @@ export default {
 				this.lists[year] = null
 			}
 		},
-		/** The month $step months away. */
+
+		/**
+		 * The month $step months away.
+		 *
+		 * @param step
+		 */
 		shifted(step) {
 			const date = new Date(this.year, this.monthNumber - 1 + step, 1)
 			return asDay(date).slice(0, 7)
 		},
+
 		canShow(step) {
 			return !this.unlisted(Number(this.shifted(step).slice(0, 4)))
 		},
-		/** Whether $year cannot be picked: días hábiles, and the app has no holiday list for it. */
+
+		/**
+		 * Whether $year cannot be picked: días hábiles, and the app has no holiday list for it.
+		 *
+		 * @param year
+		 */
 		unlisted(year) {
 			return this.unit === 'habiles' && this.lists[year] === null
 		},
+
 		move(step) {
 			this.month = this.shifted(step)
 		},

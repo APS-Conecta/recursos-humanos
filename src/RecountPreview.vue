@@ -29,6 +29,7 @@ export default {
 		/** The API's Recount lines, oldest year first. */
 		lines: { type: Array, required: true },
 	},
+
 	setup: () => ({ recountText }),
 }
 </script>

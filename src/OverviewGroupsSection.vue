@@ -9,8 +9,9 @@
 			No se pudieron cargar los grupos. Recarga la página.
 		</NcNoteCard>
 		<form v-else class="rh-overview" @submit.prevent="save">
-			<NcSelect v-model="picked"
-				input-label="Grupos"
+			<NcSelect
+				v-model="picked"
+				inputLabel="Grupos"
 				:options="choices"
 				label="name"
 				:reduce="(group) => group.id"
@@ -52,6 +53,7 @@ export default {
 		saving: false,
 		saved: false,
 	}),
+
 	async mounted() {
 		try {
 			this.show(await ocsGet('settings/overview-groups'))
@@ -60,11 +62,13 @@ export default {
 			this.state = 'failed'
 		}
 	},
+
 	methods: {
 		show({ groups, choices }) {
 			this.choices = choices
 			this.picked = groups.map((group) => group.id)
 		},
+
 		async save() {
 			this.saving = true
 			this.error = ''

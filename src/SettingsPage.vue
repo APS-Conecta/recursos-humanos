@@ -19,7 +19,7 @@
 						<div class="rh-rule__title">
 							<strong>{{ rule.title }}</strong>
 							<span class="rh-hint">versión {{ rule.version }}</span>
-							<NcChip v-if="rule.establishmentRule" text="Regla del establecimiento" no-close />
+							<NcChip v-if="rule.establishmentRule" text="Regla del establecimiento" noClose />
 						</div>
 						<div>{{ rule.summary }}</div>
 						<div class="rh-hint">
@@ -45,23 +45,25 @@
 						<div>
 							<div class="rh-rule__title">
 								<strong>{{ type.name }}</strong>
-								<NcChip v-if="!type.needsApproval" text="Sin aprobación" no-close />
+								<NcChip v-if="!type.needsApproval" text="Sin aprobación" noClose />
 							</div>
 							<div>{{ localTerms(type) }}</div>
 							<div class="rh-hint">
 								{{ versionsText(type) }}
 							</div>
 							<form v-if="changing === type.id" class="rh-delegation" @submit.prevent="change(type)">
-								<NcTextField v-model="perYear"
+								<NcTextField
+									v-model="perYear"
 									:label="type.measure === 'hours' ? 'Horas por año' : 'Días por año'"
 									type="number"
 									min="0.5"
 									step="0.5" />
-								<NcDateTimePickerNative id="rh-local-from"
+								<NcDateTimePickerNative
+									id="rh-local-from"
 									label="Vigente desde"
 									type="date"
-									:model-value="asDate(from)"
-									@update:model-value="from = asDay($event)" />
+									:modelValue="asDate(from)"
+									@update:modelValue="from = asDay($event)" />
 								<p v-if="changeError" class="rh-error">
 									{{ changeError }}
 								</p>
@@ -82,17 +84,20 @@
 				</ul>
 				<form class="rh-delegation" @submit.prevent="add">
 					<NcTextField v-model="draft.name" label="Nombre" />
-					<NcSelect v-model="draft.measure"
-						input-label="Se cuenta en"
+					<NcSelect
+						v-model="draft.measure"
+						inputLabel="Se cuenta en"
 						:options="[{ id: 'days', label: 'Días' }, { id: 'hours', label: 'Horas' }]"
 						:reduce="(option) => option.id"
 						:clearable="false" />
-					<NcSelect v-model="draft.unit"
-						input-label="Días que toma"
+					<NcSelect
+						v-model="draft.unit"
+						inputLabel="Días que toma"
 						:options="[{ id: 'habiles', label: 'Días hábiles' }, { id: 'corridos', label: 'Días corridos' }]"
 						:reduce="(option) => option.id"
 						:clearable="false" />
-					<NcTextField v-model="draft.perYear"
+					<NcTextField
+						v-model="draft.perYear"
 						:label="draft.measure === 'hours' ? 'Horas por año' : 'Días por año'"
 						type="number"
 						min="0.5"
@@ -122,12 +127,13 @@
 			<p class="rh-hint">
 				Los días feriados nacionales, regionales y locales, que nunca son días hábiles. Al agregar o quitar uno, la app recalcula de inmediato las solicitudes que lo cubren: si ya estaban registradas, el día vuelve al saldo con un movimiento, y la persona y Recursos Humanos reciben un aviso.
 			</p>
-			<NcSelect v-model="holidayYear"
+			<NcSelect
+				v-model="holidayYear"
 				class="rh-holidays__year"
-				input-label="Año"
+				inputLabel="Año"
 				:options="holidayYears"
 				:clearable="false"
-				@update:model-value="loadHolidays" />
+				@update:modelValue="loadHolidays" />
 			<NcLoadingIcon v-if="holidayState === 'loading'" />
 			<NcNoteCard v-else-if="holidayState === 'missing'" type="info">
 				Todavía no está la lista de días feriados de {{ holidayYear }}: llega con una actualización de la aplicación o con la revisión en línea.
@@ -149,23 +155,29 @@
 							<div class="rh-rule__title">
 								<strong>{{ longDay(holiday.date) }}</strong>
 								<span>{{ holiday.name }}</span>
-								<NcChip v-if="holiday.scope !== 'national'" :text="holiday.scope === 'regional' ? 'Regional' : 'Local'" no-close />
+								<NcChip v-if="holiday.scope !== 'national'" :text="holiday.scope === 'regional' ? 'Regional' : 'Local'" noClose />
 							</div>
-							<NcButton v-if="holiday.source === 'hr'" variant="tertiary" :disabled="saving" @click="removeHoliday(holiday)">
+							<NcButton
+								v-if="holiday.source === 'hr'"
+								variant="tertiary"
+								:disabled="saving"
+								@click="removeHoliday(holiday)">
 								Quitar
 							</NcButton>
 						</div>
 					</li>
 				</ul>
 				<form class="rh-delegation" @submit.prevent="addHoliday">
-					<NcDateTimePickerNative id="rh-holiday-date"
+					<NcDateTimePickerNative
+						id="rh-holiday-date"
 						label="Día"
 						type="date"
-						:model-value="asDate(holidayDraft.date)"
-						@update:model-value="holidayDraft.date = asDay($event)" />
+						:modelValue="asDate(holidayDraft.date)"
+						@update:modelValue="holidayDraft.date = asDay($event)" />
 					<NcTextField v-model="holidayDraft.name" label="Nombre" />
-					<NcSelect v-model="holidayDraft.scope"
-						input-label="Alcance"
+					<NcSelect
+						v-model="holidayDraft.scope"
+						inputLabel="Alcance"
 						:options="[{ id: 'regional', label: 'Regional' }, { id: 'local', label: 'Local' }]"
 						:reduce="(option) => option.id"
 						:clearable="false" />
@@ -207,11 +219,12 @@
 				</dl>
 				<form class="rh-delegation" @submit.prevent="record">
 					<NcTextField v-model="number" label="N° de resolución" />
-					<NcDateTimePickerNative id="rh-delegation-date"
+					<NcDateTimePickerNative
+						id="rh-delegation-date"
 						label="Fecha"
 						type="date"
-						:model-value="asDate(date)"
-						@update:model-value="date = asDay($event)" />
+						:modelValue="asDate(date)"
+						@update:modelValue="date = asDay($event)" />
 					<p v-if="error" class="rh-error">
 						{{ error }}
 					</p>
@@ -223,12 +236,14 @@
 				</form>
 			</template>
 		</section>
-		<InitialLoadSection v-if="roles.hrOfficer"
+		<InitialLoadSection
+			v-if="roles.hrOfficer"
 			title="Carga inicial"
 			hint="Carga de una vez, desde Excel, las fichas y los saldos de hoy. Descarga la planilla, que trae una fila por cada cuenta que aún no tiene ficha, complétala y súbela: la app revisa cada fila y te muestra las aceptadas y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
 			route="initial-load"
 			template />
-		<InitialLoadSection v-if="roles.hrOfficer"
+		<InitialLoadSection
+			v-if="roles.hrOfficer"
 			title="Planilla de respaldo"
 			hint="La app reescribe la planilla de respaldo en la carpeta «Unidades/Recursos Humanos» después de cada cambio. La app le da la carpeta a Recursos Humanos y a los grupos con vista general, y cualquier otro grupo al que el Provisionador se la dio, como los cargos de la dirección, conserva su acceso. Si corriges saldos en una copia, súbela aquí: la app revisa cada fila y te muestra los saldos que cambian y las filas rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
 			route="record-sheet" />
@@ -245,12 +260,12 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import { ocsGet, ocsPost, refusal } from './api.js'
-import { asDate, asDay, longDay, number, quantityWord } from './days.js'
-import { mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance } from './icons.js'
 import InitialLoadSection from './InitialLoadSection.vue'
 import OverviewGroupsSection from './OverviewGroupsSection.vue'
 import RecountOfferSection from './RecountOfferSection.vue'
+import { ocsGet, ocsPost, refusal } from './api.js'
+import { asDate, asDay, longDay, number, quantityWord } from './days.js'
+import { mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance } from './icons.js'
 import { stamp } from './people.js'
 import { delegationText } from './requests.js'
 
@@ -275,11 +290,12 @@ const THIS_YEAR = new Date().getFullYear()
 export default {
 	name: 'SettingsPage',
 	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, InitialLoadSection, OverviewGroupsSection, RecountOfferSection },
-	emits: ['settled'],
 	props: {
 		/** The viewer's roles (GET me): an HR officer sees HR's sections, an administrator «Grupos con vista general». */
 		roles: { type: Object, required: true },
 	},
+
+	emits: ['settled'],
 	setup: () => ({ asDate, asDay, delegationText, holidayYears: [THIS_YEAR, THIS_YEAR + 1], longDay, mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance, stamp }),
 	data: () => ({
 		state: 'loading',
@@ -313,6 +329,7 @@ export default {
 		/** How many Requests the last change to the list recounted; null before one. */
 		recounted: null,
 	}),
+
 	mounted() {
 		if (this.roles.hrOfficer) {
 			this.loadRules()
@@ -321,6 +338,7 @@ export default {
 			this.loadDelegation()
 		}
 	},
+
 	methods: {
 		async loadRules() {
 			try {
@@ -330,6 +348,7 @@ export default {
 				this.state = 'failed'
 			}
 		},
+
 		async loadLocalTypes() {
 			try {
 				this.localTypes = (await ocsGet('local-leave-types')).localLeaveTypes
@@ -338,17 +357,25 @@ export default {
 				this.localState = 'failed'
 			}
 		},
-		/** A Local leave type's terms in a line: «2 días hábiles por año · con medios días · caduca al cierre del año». */
+
+		/**
+		 * A Local leave type's terms in a line: «2 días hábiles por año · con medios días · caduca al cierre del año».
+		 *
+		 * @param type
+		 */
 		localTerms(type) {
-			return [`${number(type.perYear)} ${quantityWord(type.perYear, type.unit, type.measure)} por año`,
-				type.measure === 'hours' && (type.unit === 'habiles' ? 'en días hábiles' : 'en días corridos'),
-				type.halfDays && 'con medios días',
-				type.lapses && 'caduca al cierre del año'].filter(Boolean).join(' · ')
+			return [`${number(type.perYear)} ${quantityWord(type.perYear, type.unit, type.measure)} por año`, type.measure === 'hours' && (type.unit === 'habiles' ? 'en días hábiles' : 'en días corridos'), type.halfDays && 'con medios días', type.lapses && 'caduca al cierre del año'].filter(Boolean).join(' · ')
 		},
-		/** Its versions in a line: «versión 1: 2 desde el 29 nov 2026 · versión 2: 4 desde el 1 ene 2027». */
+
+		/**
+		 * Its versions in a line: «versión 1: 2 desde el 29 nov 2026 · versión 2: 4 desde el 1 ene 2027».
+		 *
+		 * @param type
+		 */
 		versionsText(type) {
 			return type.versions.map((version) => `versión ${version.version}: ${number(version.perYear)} desde el ${longDay(version.from)}`).join(' · ')
 		},
+
 		async add() {
 			this.saving = true
 			this.addError = ''
@@ -363,12 +390,14 @@ export default {
 				this.saving = false
 			}
 		},
+
 		startChange(type) {
 			this.changing = type.id
 			this.perYear = String(type.perYear)
 			this.from = ''
 			this.changeError = ''
 		},
+
 		async change(type) {
 			this.saving = true
 			this.changeError = ''
@@ -383,6 +412,7 @@ export default {
 				this.saving = false
 			}
 		},
+
 		async loadHolidays() {
 			this.holidayState = 'loading'
 			try {
@@ -392,6 +422,7 @@ export default {
 				this.holidayState = error?.response?.status === 404 ? 'missing' : 'failed'
 			}
 		},
+
 		async addHoliday() {
 			this.saving = true
 			this.holidayError = ''
@@ -405,6 +436,7 @@ export default {
 				this.saving = false
 			}
 		},
+
 		async removeHoliday(holiday) {
 			this.saving = true
 			this.holidayError = ''
@@ -417,6 +449,7 @@ export default {
 				this.saving = false
 			}
 		},
+
 		async loadDelegation() {
 			try {
 				this.delegation = (await ocsGet('settings/delegation')).delegation
@@ -425,6 +458,7 @@ export default {
 				this.delegationState = 'failed'
 			}
 		},
+
 		async record() {
 			this.saving = true
 			this.error = ''

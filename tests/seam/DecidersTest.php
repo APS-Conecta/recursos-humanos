@@ -54,7 +54,7 @@ class DecidersTest extends SeamTestCase {
 		self::assertSame($standIns, self::ocs($jefatura, 'GET', self::API . '/me')['data']['person']['standIns'], 'the Jefatura reads who stands in for them');
 		$notice = self::notifications($standIn, $standIns[0]['id'], 'standIn')[0] ?? null;
 		self::assertSame("Te nombraron subrogante de $jefatura", $notice['subject'] ?? null);
-		self::assertStringContainsString("31 de diciembre de " . self::$year, $notice['message']);
+		self::assertStringContainsString('31 de diciembre de ' . self::$year, $notice['message']);
 		self::assertTrue(self::ocs($standIn, 'GET', self::API . '/me')['data']['roles']['standIn'], 'the menu shows «Por decidir»');
 
 		self::assertSame(['standIn', [$standIn], $jefatura], self::decider($person));

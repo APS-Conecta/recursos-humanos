@@ -5,13 +5,18 @@
 			{{ hint }}
 		</p>
 		<div class="rh-actions">
-			<NcButton v-if="template" variant="secondary" :disabled="downloading" @click="download">
+			<NcButton
+				v-if="template"
+				variant="secondary"
+				:disabled="downloading"
+				@click="download">
 				Descargar planilla
 			</NcButton>
 			<NcButton variant="secondary" :disabled="checking || saving" @click="$refs.file.click()">
 				Subir planilla
 			</NcButton>
-			<input ref="file"
+			<input
+				ref="file"
 				class="rh-file"
 				type="file"
 				accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -72,6 +77,7 @@ export default {
 		/** Whether the section offers `<route>/template`, «Descargar planilla». */
 		template: { type: Boolean, default: false },
 	},
+
 	data: () => ({
 		/** The picked workbook, sent again on «Guardar». */
 		file: null,
@@ -84,11 +90,13 @@ export default {
 		checking: false,
 		saving: false,
 	}),
+
 	computed: {
 		accepted() {
 			return this.rows.filter((row) => row.reason === null).length
 		},
 	},
+
 	methods: {
 		async download() {
 			this.downloading = true
@@ -101,6 +109,7 @@ export default {
 				this.downloading = false
 			}
 		},
+
 		async pick(event) {
 			this.file = event.target.files[0] ?? null
 			// The same file picked again after a fix must reach change once more.
@@ -120,6 +129,7 @@ export default {
 				this.checking = false
 			}
 		},
+
 		async save() {
 			this.saving = true
 			this.error = ''
@@ -133,11 +143,13 @@ export default {
 				this.saving = false
 			}
 		},
+
 		form() {
 			const form = new window.FormData()
 			form.append('file', this.file)
 			return form
 		},
+
 		balancesText(row) {
 			return row.balances.map((balance) => ` · ${balance.leaveTypeTitle} ${balance.period}: ${number(balance.balance)}`).join('')
 		},

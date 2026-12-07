@@ -14,10 +14,18 @@ const ICONS = {
 	birth: mdiBabyCarriage,
 }
 
-/** A Leave type's icon: a Legal one's own, a calendar for every Local one. */
+/**
+ * A Leave type's icon: a Legal one's own, a calendar for every Local one.
+ *
+ * @param leaveType
+ */
 export const typeIcon = (leaveType) => ICONS[leaveType] ?? mdiCalendarAccountOutline
 
-/** Where a Leave type comes in a list: the Legal ones in the app's order, then the Local ones. */
+/**
+ * Where a Leave type comes in a list: the Legal ones in the app's order, then the Local ones.
+ *
+ * @param leaveType
+ */
 export const typeRank = (leaveType) => (leaveType in ICONS ? Object.keys(ICONS).indexOf(leaveType) : Object.keys(ICONS).length)
 
 /** What each kind of Movement is called. */
@@ -31,7 +39,11 @@ export const MOVEMENT_KINDS = {
 	correction: 'Corrección',
 }
 
-/** A quantity with its sign: +15, −0,5. */
+/**
+ * A quantity with its sign: +15, −0,5.
+ *
+ * @param quantity
+ */
 export const signed = (quantity) => (quantity > 0 ? `+${number(quantity)}` : quantity < 0 ? `−${number(-quantity)}` : '0')
 
 /**
@@ -46,10 +58,18 @@ export function recountText(line) {
 	return line.closed ? `${text} (año cerrado: se escribe en el año en curso como «Corrección de ${line.year}»)` : text
 }
 
-/** Who wrote a Movement: its account, or the app on its own. */
+/**
+ * Who wrote a Movement: its account, or the app on its own.
+ *
+ * @param movement
+ */
 export const author = (movement) => movement.actor?.name ?? 'Automático (la app)'
 
-/** 179 → 14 años y 11 meses. */
+/**
+ * 179 → 14 años y 11 meses.
+ *
+ * @param months
+ */
 export function serviceText(months) {
 	const years = Math.floor(months / 12)
 	const rest = months % 12

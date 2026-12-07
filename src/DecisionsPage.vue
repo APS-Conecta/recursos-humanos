@@ -12,7 +12,8 @@
 			<NcNoteCard v-if="delegates && !delegation" type="warning" heading="Falta la delegación">
 				Recursos Humanos todavía no registra la delegación del Director/a. Sin ella no puedes aprobar ni rechazar: avísale.
 			</NcNoteCard>
-			<NcEmptyContent v-if="requests.length === 0"
+			<NcEmptyContent
+				v-if="requests.length === 0"
 				name="Nada por decidir"
 				description="Cuando alguien de tu equipo pida días, aparece aquí y te llega un aviso.">
 				<template #icon>
@@ -24,7 +25,11 @@
 				<p class="rh-hint">
 					{{ requests.length === 1 ? '1 solicitud' : `${requests.length} solicitudes` }}, la más antigua primero.
 				</p>
-				<article v-for="request in requests" :key="request.id" class="rh-card" :aria-label="`Solicitud de ${request.person.name}`">
+				<article
+					v-for="request in requests"
+					:key="request.id"
+					class="rh-card"
+					:aria-label="`Solicitud de ${request.person.name}`">
 					<div class="rh-card__head">
 						<div>
 							<strong>{{ request.person.name }}</strong>
@@ -32,9 +37,21 @@
 								{{ cargoLine(request.person.cargos) }}
 							</div>
 						</div>
-						<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
-						<NcChip v-if="request.cancellation === 'asked'" :text="CANCELLATIONS.asked.name" :variant="CANCELLATIONS.asked.variant" no-close />
-						<NcChip v-else :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
+						<NcChip
+							v-if="request.late"
+							:text="LATE.name"
+							:variant="LATE.variant"
+							noClose />
+						<NcChip
+							v-if="request.cancellation === 'asked'"
+							:text="CANCELLATIONS.asked.name"
+							:variant="CANCELLATIONS.asked.variant"
+							noClose />
+						<NcChip
+							v-else
+							:text="STATES[request.state].name"
+							:variant="STATES[request.state].variant"
+							noClose />
 					</div>
 					<dl class="rh-record">
 						<dt>Tipo de permiso</dt>
@@ -76,16 +93,18 @@
 						</div>
 					</NcNoteCard>
 					<div v-if="rejecting === request.id && request.cancellation === 'asked'" class="rh-form">
-						<NcTextArea v-model="reason"
+						<NcTextArea
+							v-model="reason"
 							label="Motivo (obligatorio)"
 							placeholder="Por ejemplo: esa semana ya está cubierta con tu reemplazo."
-							:helper-text="`${request.person.name} lo ve en su solicitud, que sigue como estaba.`" />
+							:helperText="`${request.person.name} lo ve en su solicitud, que sigue como estaba.`" />
 					</div>
 					<div v-else-if="rejecting === request.id" class="rh-form">
-						<NcTextArea v-model="reason"
+						<NcTextArea
+							v-model="reason"
 							label="Motivo del rechazo (obligatorio)"
 							placeholder="Por ejemplo: ese día el vacunatorio queda sin personal. ¿Puedes pedir otra fecha?"
-							:helper-text="`${request.person.name} lo ve en su solicitud. El rechazo siempre lleva motivo, también en el feriado legal (regla del establecimiento).`" />
+							:helperText="`${request.person.name} lo ve en su solicitud. El rechazo siempre lleva motivo, también en el feriado legal (regla del establecimiento).`" />
 					</div>
 					<p v-if="errors[request.id]" class="rh-error">
 						{{ errors[request.id] }}
@@ -152,7 +171,7 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { number, quantityWord, runs } from './days.js'
 import { mdiAccountCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CANCELLATIONS, LATE, STATES, afterwards, capacityText, delegationText, rangeText, typeName } from './requests.js'
+import { afterwards, CANCELLATIONS, capacityText, delegationText, LATE, rangeText, STATES, typeName } from './requests.js'
 
 /**
  * «Por decidir» (recursos-humanos#6): the pending Requests the viewer decides, oldest first, each
@@ -182,11 +201,13 @@ export default {
 		errors: {},
 		busy: false,
 	}),
+
 	computed: {
 		/** Whether the viewer decides some Request by the Director's Delegation. */
 		delegates() {
 			return this.requests.some((request) => ['delegation', 'standIn'].includes(request.decider?.capacity))
 		},
+
 		subtitle() {
 			if (this.delegates) {
 				return this.delegation
@@ -196,14 +217,21 @@ export default {
 			return this.requests.length > 0 ? 'Solicitudes de las personas sin jefatura directa, de las que eres jefatura o de las jefaturas ausentes.' : ''
 		},
 	},
+
 	mounted() {
 		this.load()
 	},
+
 	methods: {
-		/** The years in which a pending Request asks more than Available, as a correction of the Balance after the ask can leave it (#18). */
+		/**
+		 * The years in which a pending Request asks more than Available, as a correction of the Balance after the ask can leave it (#18).
+		 *
+		 * @param request
+		 */
 		aboveAvailable(request) {
 			return request.cancellation === 'asked' ? [] : afterwards(request).filter((line) => line.after < 0).map((line) => line.year)
 		},
+
 		async load() {
 			try {
 				const queue = await ocsGet('decisions')
@@ -215,29 +243,41 @@ export default {
 				this.state = 'failed'
 			}
 		},
-		/** The teammates away on the Request's dates, soonest first. */
+
+		/**
+		 * The teammates away on the Request's dates, soonest first.
+		 *
+		 * @param request
+		 */
 		awayDuring(request) {
 			return this.away.filter((line) => line.request === request.id).map((line) => line.absence)
 		},
+
 		startRejecting(request) {
 			this.rejecting = request.id
 			this.reason = ''
 		},
+
 		async approve(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/approval`))
 		},
+
 		async reject(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/rejection`, { reason: this.reason }))
 		},
+
 		async acknowledge(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/acknowledgement`))
 		},
+
 		async confirm(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/cancellation/confirmation`))
 		},
+
 		async notConfirm(request) {
 			await this.decide(request, () => ocsPost(`requests/${request.id}/cancellation/non-confirmation`, { reason: this.reason }))
 		},
+
 		async decide(request, call) {
 			this.busy = true
 			this.errors = { ...this.errors, [request.id]: '' }

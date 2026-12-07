@@ -83,17 +83,21 @@ export default {
 		error: '',
 		saving: false,
 	}),
+
 	computed: {
 		open() {
 			return this.offers.find((offer) => offer.state === 'open') ?? null
 		},
+
 		settled() {
 			return this.offers.filter((offer) => offer.state !== 'open')
 		},
 	},
+
 	mounted() {
 		this.load()
 	},
+
 	methods: {
 		async load() {
 			try {
@@ -112,7 +116,12 @@ export default {
 				}
 			}
 		},
-		/** «Confirmar recálculo» or «Descartar», each with the reason. */
+
+		/**
+		 * «Confirmar recálculo» or «Descartar», each with the reason.
+		 *
+		 * @param how
+		 */
 		async settle(how) {
 			this.saving = true
 			this.error = ''
@@ -127,7 +136,12 @@ export default {
 				this.saving = false
 			}
 		},
-		/** The versions a Recount offer covers in a line: «Capacitación (versión 2, desde el 1 ene 2027)». */
+
+		/**
+		 * The versions a Recount offer covers in a line: «Capacitación (versión 2, desde el 1 ene 2027)».
+		 *
+		 * @param offer
+		 */
 		versionsText(offer) {
 			return offer.versions.map((version) => `${version.title} (versión ${version.version}, desde el ${longDay(version.from)})`).join(', ')
 		},

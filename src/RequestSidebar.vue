@@ -2,12 +2,17 @@
 	<NcAppSidebar :name="typeName(request)" :subname="rangeText(request)" @close="$emit('close')">
 		<div class="rh-sidebar">
 			<p class="rh-chips">
-				<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
-				<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
-				<NcChip v-if="request.cancellation && request.state !== 'cancelled'"
+				<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" noClose />
+				<NcChip
+					v-if="request.late"
+					:text="LATE.name"
+					:variant="LATE.variant"
+					noClose />
+				<NcChip
+					v-if="request.cancellation && request.state !== 'cancelled'"
 					:text="CANCELLATIONS[request.cancellation].name"
 					:variant="CANCELLATIONS[request.cancellation].variant"
-					no-close />
+					noClose />
 			</p>
 			<NcNoteCard v-if="rejected" type="error" :heading="`Rechazada por ${rejected.actor.name}`">
 				{{ rejected.note }}
@@ -77,10 +82,18 @@
 				<p v-if="error" class="rh-error">
 					{{ error }}
 				</p>
-				<NcButton v-if="withdrawable" variant="secondary" :disabled="busy" @click="act('withdrawal')">
+				<NcButton
+					v-if="withdrawable"
+					variant="secondary"
+					:disabled="busy"
+					@click="act('withdrawal')">
 					Desistir
 				</NcButton>
-				<NcButton v-else variant="secondary" :disabled="busy" @click="act('cancellation')">
+				<NcButton
+					v-else
+					variant="secondary"
+					:disabled="busy"
+					@click="act('cancellation')">
 					Pedir anulación
 				</NcButton>
 			</div>
@@ -139,7 +152,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsDownload, ocsPost, refusal } from './api.js'
 import { asDay, longDay, number, quantityWord, runs } from './days.js'
 import { stamp } from './people.js'
-import { CANCELLATIONS, LATE, RELATIONSHIPS, STATES, afterwards, askedMarks, cancellable, cancellationRefusal, deciderText, delegationText, rangeText, rejection, stepText, typeName } from './requests.js'
+import { afterwards, askedMarks, cancellable, cancellationRefusal, CANCELLATIONS, deciderText, delegationText, LATE, rangeText, rejection, RELATIONSHIPS, STATES, stepText, typeName } from './requests.js'
 
 /**
  * A Request's sidebar (recursos-humanos#6): its state and its Cancellation's, the reason of a
@@ -156,6 +169,7 @@ export default {
 		/** The signed-in account, which reads «Persona» only on someone else's Request. */
 		viewer: { type: String, required: true },
 	},
+
 	emits: ['close', 'changed'],
 	setup: () => ({ CANCELLATIONS, LATE, RELATIONSHIPS, STATES, afterwards, askedMarks, deciderText, delegationText, longDay, number, quantityWord, rangeText, runs, stamp, stepText, typeName }),
 	data: () => ({
@@ -166,20 +180,25 @@ export default {
 		/** Why «Comprobante» did not download. */
 		receiptError: '',
 	}),
+
 	computed: {
 		rejected() {
 			return rejection(this.request)
 		},
+
 		notConfirmed() {
 			return cancellationRefusal(this.request)
 		},
+
 		withdrawable() {
 			return this.request.person.uid === this.viewer && this.request.state === 'pending'
 		},
+
 		canCancel() {
 			return this.request.person.uid === this.viewer && cancellable(this.request, asDay(new Date()))
 		},
 	},
+
 	methods: {
 		/** «Comprobante»: the Receipt PDF of a Registered Request (recursos-humanos#21). */
 		async receipt() {
@@ -193,7 +212,12 @@ export default {
 				this.downloading = false
 			}
 		},
-		/** «Desistir» or «Pedir anulación»: the Request as it is after it. */
+
+		/**
+		 * «Desistir» or «Pedir anulación»: the Request as it is after it.
+		 *
+		 * @param path
+		 */
 		async act(path) {
 			this.busy = true
 			this.error = ''

@@ -444,7 +444,6 @@ class InitialLoad {
 			self::JEFATURA => $values[self::JEFATURA][0], self::REGIME => $values[self::REGIME][0]];
 	}
 
-
 	/**
 	 * Each Balance column's Leave type and period, by its header: $year's of every Leave type that
 	 * keeps a Balance, and the previous period's Annual leave after this year's.
