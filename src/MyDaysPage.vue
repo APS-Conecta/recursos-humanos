@@ -197,7 +197,7 @@ export default {
 
 .rh-card__balance {
 	margin-inline-end: var(--default-grid-baseline);
-	font-size: 28px;
+	font-size: 1.875rem;
 	font-weight: bold;
 }
 

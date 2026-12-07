@@ -302,7 +302,7 @@ export default {
 		},
 		/** Whether the type's rule sets its days, so the app finds its last day. */
 		fixed() {
-			return this.terms?.days != null
+			return (this.terms?.days ?? null) !== null
 		},
 		/** Whether the type counts hours, on one day. */
 		inHours() {
@@ -504,7 +504,7 @@ export default {
 .rh-count__days {
 	margin-inline-end: var(--default-grid-baseline);
 	color: var(--color-primary-element-light-text);
-	font-size: 28px;
+	font-size: 1.875rem;
 	font-weight: bold;
 }
 

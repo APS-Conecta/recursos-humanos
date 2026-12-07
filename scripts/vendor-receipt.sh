@@ -93,6 +93,7 @@ patch_path Dompdf/Cpdf.php "__DIR__ . '/fonts/" "__DIR__ . '/lib/fonts/"
 patch_path Dompdf/Cpdf.php "__DIR__ . '/res/" "__DIR__ . '/lib/res/"
 patch_path FontLib/AdobeFontMetrics.php '"/../../maps/' '"/maps/'
 # font-lib names a font's type by the second part of its class name, the fifth once prefixed.
+# shellcheck disable=SC2016 # the single-quoted PHP keeps its $ for PHP
 patch_path FontLib/TrueType/File.php 'return $class_parts[1];' 'return $class_parts[4];'
 
 cat > "$VENDOR/NOTICE" <<NOTICE

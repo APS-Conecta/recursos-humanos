@@ -152,7 +152,7 @@ export function deciderText(decider) {
  * @param {object} counted a Request or a preview: its {years, adjustedDays}
  */
 function taken(counted) {
-	return counted.adjustedDays == null
+	return (counted.adjustedDays ?? null) === null
 		? Object.fromEntries(counted.years.map((line) => [line.year, line.days]))
 		: { [counted.years[0].year]: counted.adjustedDays }
 }

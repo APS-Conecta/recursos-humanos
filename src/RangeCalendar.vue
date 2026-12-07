@@ -16,9 +16,9 @@
 		<div class="rh-calendar__grid">
 			<span v-for="(letter, index) in WEEK" :key="`h${index}`" class="rh-calendar__weekday" aria-hidden="true">{{ letter }}</span>
 			<span v-for="blank in lead" :key="`b${blank}`" />
-			<button v-for="cell in cells"
+			<NcButton v-for="cell in cells"
 				:key="cell.day"
-				type="button"
+				variant="tertiary"
 				:class="['rh-calendar__day', cell.classes]"
 				:aria-label="cell.label"
 				:aria-pressed="cell.end ? 'true' : undefined"
@@ -26,7 +26,7 @@
 				:disabled="cell.disabled"
 				@click="$emit('pick', cell.day)">
 				{{ cell.date }}
-			</button>
+			</NcButton>
 		</div>
 		<p v-if="missing" class="rh-hint rh-calendar__note">
 			{{ missing }}
@@ -213,7 +213,10 @@ export default {
 	text-align: center;
 }
 
+/* A day fills its column, where NcButton fits its content; NcButton's text reads its weight from
+   --font-weight-element. */
 .rh-calendar__grid .rh-calendar__day {
+	width: auto;
 	height: var(--default-clickable-area);
 	min-width: 0;
 	min-height: 0;
@@ -222,15 +225,23 @@ export default {
 	border: 0;
 	border-radius: var(--border-radius-element);
 	background: none;
-	font-weight: normal;
+	--font-weight-element: normal;
 	font-variant-numeric: tabular-nums;
 	cursor: pointer;
 }
 
-/* Core styles every focused or hovered button; the grid's days keep their own marks, and hover
-   marks only a day outside the range. */
+/* NcButton colours every hovered button; the grid's days keep their own marks, and hover marks
+   only a day outside the range. */
 .rh-calendar__grid .rh-calendar__day:enabled:not(.rh-calendar__day--in, .rh-calendar__day--end):hover {
 	background: var(--color-background-hover);
+}
+
+.rh-calendar__grid .rh-calendar__day.rh-calendar__day--in:enabled:hover {
+	background-color: var(--color-primary-element-light);
+}
+
+.rh-calendar__grid .rh-calendar__day.rh-calendar__day--end:enabled:hover {
+	background-color: var(--color-primary-element);
 }
 
 .rh-calendar__grid .rh-calendar__day--weekend {
@@ -239,7 +250,7 @@ export default {
 
 .rh-calendar__grid .rh-calendar__day--holiday {
 	color: var(--color-text-error);
-	font-weight: bold;
+	--font-weight-element: bold;
 }
 
 .rh-calendar__grid .rh-calendar__day--in {
