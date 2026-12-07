@@ -1,7 +1,8 @@
 # «Recursos Humanos»' CI, «IA»'s shape: the static gates in a bare PHP container after the
 # aps-common drift gate, the frontend's lint and bundle, and the one seam (recursos-humanos#1)
 # in its two parts, each against its own real throwaway instance. The release workflow packs the tarball on every pull
-# request (release.yml).
+# request (release.yml). The static gates start with the code style (make style), and the job style runs the org's
+# shared style check.
 name: CI
 
 on:
@@ -21,6 +22,12 @@ jobs:
       - uses: actions/checkout@v4
       # aps-common is public: the sibling the Makefile and composer.json read.
       - run: git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
+      # make style runs ESLint on the host.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
       # Drift BEFORE the tests: `make test` runs in a root container whose composer install
       # copies aps-common into vendor/aps/common root-owned, and aps-sync then dies with
       # "Permission denied" (farmacia 773d0bf).
@@ -40,6 +47,13 @@ jobs:
       - run: npm ci
       - run: npm run lint-js
       - run: make bundles
+
+  # The org's shared style check, the only theme check (spec APS-Conecta/ia#110): style-check.yml's opening comment
+  # says what it flags. Pinned by commit SHA, as that comment asks.
+  style:
+    uses: APS-Conecta/.github/.github/workflows/style-check.yml@03da17339fc00acc905379dc9afc27f1a44f4060 # 2026-12-07
+    permissions:
+      contents: read
 
   # Each part of the seam suite (phpunit.seam.xml) on its own throwaway instance, at once.
   seam:

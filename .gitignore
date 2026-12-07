@@ -13,3 +13,4 @@
 /.phpunit.cache/
 /tools/composer.phar
 /tools/openapi/
+/.php-cs-fixer.cache
