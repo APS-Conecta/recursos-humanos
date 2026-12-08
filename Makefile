@@ -1,4 +1,4 @@
-# Local dev and test for «Recursos Humanos»: «IA»'s harness, which is Estadística's (README, «Desarrollo»).
+# Local dev and test for «Recursos Humanos»: «IA»'s harness, which is Estadística's (README, «Inicio rápido de desarrollo»).
 #
 #   `make test`       the static gates in a bare PHP container, no Nextcloud, after `make style`.
 #   `make style`      rule 13 of «Estándares de código»: each language's standard tool, as shipped.

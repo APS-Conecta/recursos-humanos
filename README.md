@@ -1,143 +1,122 @@
-# «Recursos Humanos»
+# Recursos Humanos
 
-Aplicación de Nextcloud 34 para APS Conecta Gestión: el registro oficial del establecimiento para el feriado legal, los
-días administrativos y los demás permisos de su personal, según la Ley 19.378.
+«Recursos Humanos»: el registro oficial del feriado legal, los días administrativos y los demás permisos del personal, según la Ley 19.378.
 
-## Qué es
+[![Estado de CI](https://github.com/APS-Conecta/recursos-humanos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/APS-Conecta/recursos-humanos/actions/workflows/ci.yml)
+[![Última versión](https://img.shields.io/github/v/release/APS-Conecta/recursos-humanos)](https://github.com/APS-Conecta/recursos-humanos/releases/latest)
+[![Licencia AGPL-3.0-or-later](https://img.shields.io/badge/licencia-AGPL--3.0--or--later-blue)](LICENSE)
 
-Cada persona pide sus días y ve su saldo y lo disponible. Su jefatura directa decide por delegación del Director/a, y
-Recursos Humanos registra: solo entonces cambia el saldo, con un movimiento fechado que nunca se borra. La app mantiene
-una planilla de respaldo en Excel, un comprobante en PDF por cada permiso registrado y una API versionada (v1) para que
-otras aplicaciones se conecten. La interfaz está en español; todo lo demás, en inglés. Licencia AGPL-3.0-or-later.
+![Captura de pantalla de Recursos Humanos](https://aps-conecta.github.io/documentation/_images/recursos-humanos.png)
 
-**Estado:** en construcción. Recursos Humanos completa las fichas en «Personal»; con la ficha completa, «Mis días»
-muestra los saldos del año (feriado legal, días administrativos y capacitación), cada uno la suma de sus movimientos.
-«Nueva solicitud» cuenta los días hábiles con los días feriados nacionales, regionales y locales, también medios días
-de los permisos que los admiten (`Requests::half`) y solicitudes que cruzan el 31 de diciembre, cada día de su año
-(`Requests::takes`), avisa cuando el feriado legal queda sin un bloque de 10 días (`Requests::blockWarnings`), pide la
-acumulación del feriado legal (`Requests::askAccumulation`) y envía la solicitud a quien la decide;
-Recursos Humanos registra las aprobadas en «Por registrar», y solo entonces cambia el saldo. Antes de la decisión, la
-persona puede desistir de su solicitud (`Requests::withdraw`); antes de su primer día, pedir la anulación de una
-aprobada (`Requests::askCancellation`), que confirma quien la decide y registra Recursos Humanos
-(`Requests::registerCancellation`), devolviendo los días con un movimiento de anulación si ya estaba registrada.
-También se piden capacitación, sin goce de remuneraciones (hasta 90 días corridos en el año), matrimonio o unión
-civil, fallecimiento según el parentesco y nacimiento (`Requests::ask`); en los de días fijos, la app calcula el último
-día. Recursos Humanos, o la jefatura directa de la persona, ingresa la solicitud en su nombre, y la que empieza en días
-ya pasados queda «Ingresada después». Recursos Humanos asigna la jefatura directa (`People::assignJefatura`) y nombra
-quien la subroga por un rango de fechas (`People::nameStandIn`); una jefatura ausente pasa al Director/a, y un
-Director/a ausente al Subdirector/a «(S)» (`Deciders::of`). Las solicitudes del Director/a se deciden fuera de la app,
-y Recursos Humanos las registra con el número y la fecha del documento externo (`Requests::registerOutside`).
-En «Mi equipo», la jefatura, o quien la subroga mientras corre su rango, ve a sus personas con el saldo y el disponible
-del año, sus solicitudes por decidir y sus próximas ausencias (`People::team`), y abre la ficha de cada una con sus
-movimientos (`People::one`); en «Por decidir», cada solicitud lista a quienes del equipo están ausentes en esas fechas
-(`Requests::toDecide`), con la licencia médica como «Ausente».
-Las jefaturas (`cat-jefaturas`), el Director/a y el Subdirector/a ven en Calendario el calendario de solo lectura
-«Ausencias del personal» (`Access::opensAbsencesCalendar`): un evento de día completo por cada ausencia registrada,
-«Nombre – Ausente», también la licencia médica, que no los marca como ocupados (`AbsenceEvents::search`,
-`AbsencesCalendar`).
-Un administrador de Nextcloud elige los grupos con vista general en «Ajustes» (`Access::pickOverviewGroups`); sus
-integrantes leen, como Recursos Humanos, las fichas y las solicitudes de todas las personas sin cambiar nada
-(`Access::readsEveryone`). «Personal» muestra los años de servicio, el saldo y el disponible del año de cada persona
-(`People::listFor`) y los totales de días por tipo de permiso del mes o del año, por jefatura (`Requests::totals`).
-«Mis días» lista los movimientos de la persona (`People::mine`).
-Para empezar, Recursos Humanos descarga en «Ajustes › Carga inicial» la planilla Excel de las cuentas sin ficha
-(`InitialLoad::template`), la completa con las fichas y los saldos del día, también el del feriado legal que la persona
-acumuló del año anterior, y la sube: la app revisa cada fila y muestra las aceptadas y las rechazadas con su motivo sin
-guardar nada (`InitialLoad::preview`), y solo «Guardar» escribe cada ficha aceptada con un movimiento «Carga inicial»
-por cada saldo distinto de lo que su año le concede (`InitialLoad::apply`). El feriado legal del año anterior queda en
-su propio período, que la ficha muestra aparte (`Ledger::open`).
-Después de cada cambio, la app reescribe la planilla de respaldo «Planilla de respaldo.xlsx», con las hojas Saldos,
-Solicitudes, Movimientos y Totales, en la carpeta de grupo que el Provisionador crea en «Unidades/Recursos Humanos»
-(`RecordSheet::rewrite`, por el trabajo en segundo plano `RecordSheetRewrite`, que encolan cada llamada a la API v1 que
-no es un GET ni un rechazo y cada movimiento escrito). Saldos tiene las columnas de la carga inicial, y la licencia
-médica figura en Solicitudes como «Ausente», solo con sus fechas. La app da la carpeta al grupo de cargo de Recursos
-Humanos, con todos los permisos, y a los grupos con vista general, solo para leer, al reescribir la planilla y cada vez
-que un administrador cambia los grupos con vista general, y se la quita al grupo que el administrador saca de ellos
-(`TeamFolder::keepGroups`, con el FolderManager de la app Carpetas de equipo, pues Nextcloud 34 no ofrece una interfaz
-pública para ellas); el acceso de cualquier otro grupo, como el que el Provisionador da a los cargos de la dirección,
-queda como estaba. Una copia
-corregida vuelve en «Ajustes › Planilla de respaldo» por la misma revisión de la carga inicial (`InitialLoad::preview`
-e `InitialLoad::apply` sobre la hoja Saldos): una fila de una ficha debe conservar sus datos, cada saldo que cambia se
-muestra antes de guardar y «Guardar», con la ficha bloqueada, lo revisa de nuevo y escribe lo que difiere del saldo de
-ese momento como una corrección (`People::correctBalanceTo`); una fila sin cambios queda fuera.
-Al registrar una solicitud, también la del Director/a con su documento externo, la app genera su comprobante en PDF
-(`Receipts::file`, desde `Requests::register` y `Requests::registerOutside`): el establecimiento, el nombre legal, el
-RUT y el cargo de la persona, el tipo de permiso, las fechas, los días contados y los que no se cuentan, el saldo
-después del registro, el recorrido completo con la calidad en que decidió cada persona y la delegación, «Ingresada
-por» e «Ingresada después» cuando corresponden, el documento externo y las líneas para las firmas del Funcionario/a,
-la jefatura directa y el Director/a, con las fuentes de la suite. «Comprobante», en la solicitud, lo descarga para
-quien la lee (`Requests::receipt`), y la carpeta restringida guarda una copia «Comprobante folio N.pdf»
-(`TeamFolder::write`). El nombre del establecimiento va en la clave `establishment` de la configuración de la app: el
-Provisionador de la suite la fija con el nombre corto del establecimiento al instalar y en cada actualización (su paso
-«Establecimiento en las aplicaciones», `aps/provisionador/steps/establishment.py` en gestion-aio), y en un servidor
-instalado de otro modo la fija el operador (`occ config:app:set recursos_humanos establishment --value "…"`).
-Recursos Humanos agrega y quita los días feriados regionales y locales en «Ajustes › Días feriados»
-(`PublicHolidays::add`, `PublicHolidays::remove`), y la revisión en línea suma a la lista nacional los días que se
-anuncian tarde (`PublicHolidays::refresh`, por el trabajo en segundo plano `HolidayRefresh` o por
-`occ recursos_humanos:holidays`). Cada cambio recalcula de inmediato las solicitudes que cubren el día
-(`Requests::recount`), salvo las licencias médicas, las de horas, las de días ajustados por Recursos Humanos y las ya
-terminadas (`Requests::recounts`). Si una de ellas ya estaba registrada y su tipo de permiso lleva saldo, el día vuelve
-con un movimiento al período del que lo descontó su registro, o se descuenta de nuevo cuando se quita un día feriado.
-El 1 de enero, el trabajo en segundo plano `YearClose` hace el cierre del año anterior (`YearClose::close`): vencen los
-días administrativos, la capacitación y los permisos locales que caducan sin usar, y el feriado legal, salvo que la
-persona tenga registrada la acumulación de ese año; nunca quedan más de dos períodos, así que uno más antiguo vence.
-Los días que retienen las solicitudes en curso de ese año pasan al año nuevo en su propio período, y su registro los
-descuenta de ahí (`YearClose::lines`, `Ledger::write`).
-El período que se guarda sigue aparte en el año nuevo, su disponible lo suma y cada registro lo descuenta primero
-(`Requests::register`). Un año cerrado no recibe movimientos: lo que cae en él se escribe como «Corrección de <año>» en
-el año siguiente, en su propio período si el cierre lo guardó (`Ledger::write`). El 2 de noviembre, el 1 y el 21 de diciembre, cada persona con días que vencerían
-recibe un aviso con ellos (`YearClose::warn`). `occ recursos_humanos:year-close` y `occ recursos_humanos:lapse-warnings`
-los corren para una `--date` dada, una sola vez.
-Recursos Humanos corrige un saldo con un motivo obligatorio, como un movimiento de corrección nuevo
-(`People::correctBalance`). Al corregir la fecha de ingreso (`People::correctStartDate`) o cambiar el régimen
-(`People::changeRegime`), primero ve el recálculo de las concesiones año a año sin que nada se escriba
-(`People::startDateRecount`, `People::regimeRecount`, `Recount::differences`); al confirmar, cada diferencia queda como
-un movimiento con su motivo, sin notificar a nadie, y la de un año cerrado se escribe en el año en curso como
-«Corrección de <año>» (`Recount::apply`). Una solicitud que pide más de lo disponible después de una corrección no se
-aprueba, y «Por decidir» lo dice (`Requests::approve`).
-Cada cambio de estado de una solicitud (enviada, decidida, conocida, desistida, anulación pedida, confirmada o no
-confirmada, registrada, anulación registrada y recalculada) y cada movimiento escrito es un evento de Nextcloud que la
-app de webhooks reenvía a otros sistemas (`Events::request`, `Events::movement`): lleva los identificadores, el RUT, el
-tipo de permiso, las fechas, los días y el estado, y la licencia médica va como «Ausente», solo con sus fechas. Cada
-decisión, registro, corrección, recálculo, jefatura asignada, subrogante, delegación y cambio de ajustes deja una línea
-en el registro de auditoría de Nextcloud, solo con identificadores (`Audit::log`).
-La especificación es [#1](https://github.com/APS-Conecta/recursos-humanos/issues/1), y el trabajo pendiente está en sus
-subtareas. La primera versión trae los permisos; las calificaciones y la carrera funcionaria vienen después.
+## Qué hace
 
-## Documentos
+- Una persona pide su feriado legal, sus días administrativos y los demás permisos de la Ley 19.378; su jefatura directa decide la solicitud por delegación del Director/a, y Recursos Humanos registra la aprobada: solo entonces cambia el saldo.
+- El saldo es la suma de movimientos fechados que no se borran; un año cerrado no recibe movimientos, y lo que cae en él se escribe en el año siguiente.
+- Cuenta los días hábiles sin los fines de semana ni los días feriados nacionales, regionales y locales; la lista nacional viaja con la aplicación, y la revisión en línea le suma los días que se anuncian tarde.
+- Después de una escritura por la API v1 o de un movimiento escrito, reescribe la planilla de respaldo «Planilla de respaldo.xlsx» en la carpeta de equipo `Unidades/Recursos Humanos`; al registrar una solicitud, genera su comprobante en PDF.
+- Ofrece a otras aplicaciones la API OCS v1, descrita en `openapi.json`, y emite eventos de Nextcloud en los cambios de estado de una solicitud y en los movimientos escritos, que la aplicación `webhook_listeners` de Nextcloud puede reenviar a otros sistemas.
 
-- [`CONTEXT.md`](CONTEXT.md): el vocabulario (solicitud, saldo, disponible, movimiento, jefatura, subrogante), en
-  inglés con su nombre en español.
-- [`docs/adr/`](docs/adr/): las decisiones.
-- [`docs/research/aps-hr-law.md`](docs/research/aps-hr-law.md): las reglas de la Ley 19.378 y sus fuentes.
-- [`openapi.json`](openapi.json): la API OCS, generada por `make openapi` desde el controlador, nunca a mano.
-- [`CHANGELOG.md`](CHANGELOG.md): qué cambió y cuándo.
-- La maqueta aprobada está enlazada desde la especificación.
+## Estructura
 
-## Desarrollo
+```text
+.github/            flujos de CI y de publicación de versiones
+appinfo/            manifiesto de la aplicación (info.xml)
+docs/               decisiones (ADR), reglas de la Ley 19.378 con sus fuentes y guías para agentes
+img/                íconos de la aplicación
+lib/                servidor en PHP: API OCS, solicitudes, movimientos, planilla de respaldo y comprobante
+scripts/            generador de openapi.json y copia de las bibliotecas del comprobante
+seeds/              versiones de la norma y días feriados nacionales que viajan con la aplicación
+src/                interfaz en Vue
+templates/          plantillas PHP de la página y del comprobante
+tests/              compuertas estáticas (unit/) y batería contra la instancia desechable (seam/)
+vendor/             copia de aps-common
+AGENTS.md           reglas de trabajo del repositorio, en inglés
+CHANGELOG.md        registro de cambios, en inglés
+CONTEXT.md          vocabulario del dominio, en inglés con su nombre en español
+Makefile            pruebas, estilo, instancia de desarrollo y openapi.json
+compose.dev.yaml    instancia desechable de Nextcloud 34 y PostgreSQL 18
+openapi.json        descripción de la API OCS, generada desde el controlador
+```
 
-El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make` y
-[aps-common](https://github.com/APS-Conecta/aps-common) clonado junto a este repositorio:
+## Requisitos
 
-- `npm ci && npm run build`: el paquete de `js/`, que no se versiona.
-- `make aps-drift`: prueba que las copias de aps-common (`vendor/aps/common/src`, `src/aps`) son iguales al paquete.
-- `make test`: las compuertas estáticas, en un contenedor PHP sin Nextcloud, después de `make style`.
-- `make style`: un estilo de código por lenguaje, el de su herramienta estándar (ESLint de Nextcloud, su estándar de
-  PHP con php-cs-fixer y ShellCheck); `make format` escribe lo que esas herramientas corrigen. El tema lo comprueba el
-  chequeo de estilo compartido de la organización (`style` en `.github/workflows/ci.yml`).
-- `make deps && make instance-up`: una instancia desechable de Nextcloud 34 con PostgreSQL 18 en
-  http://localhost:8094 (admin / admin), con los grupos de cargo y la categoría `cat-jefaturas` que crea la suite, la
-  app Carpetas de equipo, el registro de auditoría (`instance-up` en el `Makefile`), un trabajador que corre la
-  reescritura de la planilla de respaldo (`WORKER` en el `Makefile`) y un receptor de webhooks para la batería (`sink`
-  en `compose.dev.yaml`).
-- `make test-seam`: la batería que ve la app como la ve una persona o un operador: su API OCS, occ
-  y el DAV que leen Archivos y Calendario de una persona. Tiene dos partes (`phpunit.seam.xml`), que CI corre a la vez,
-  cada una en su instancia (`seam` en `.github/workflows/ci.yml`); `make test-seam PART=part-1` corre solo una. Antes deja
-  que la batería escriba `seeds/rule-versions.json`, como lo traería una actualización (`test-seam` en el `Makefile`).
-- `make openapi`: regenera `openapi.json`.
-- `scripts/vendor-receipt.sh`: copia en `lib/Vendor`, con su espacio de nombres prefijado, dompdf y las bibliotecas
-  con que lee HTML y fuentes, y las fuentes de la suite que usa el comprobante; el resultado se versiona, pues el
-  paquete de la versión solo lleva lo que está en git.
-- `make instance-clean`: borra la instancia y su base de datos.
-- Una segunda instancia corre junto a la primera si cada `make` recibe otro proyecto y otro puerto, por ejemplo
-  `make instance-up DEV_PROJECT=recursos-humanos-dev-b DEV_PORT=8095`.
+- Nextcloud 34 con PHP 8.2 a 8.5, que declara `appinfo/info.xml`.
+- La aplicación Carpetas de equipo y una carpeta de equipo montada en `Unidades/Recursos Humanos`, para la planilla de respaldo y la copia de los comprobantes.
+- Los grupos de cargo `role-recursos-humanos`, `role-director-cesfam` y `role-subdirector-jefe-tecnico`, y el grupo `cat-jefaturas`, que crea el Provisionador de la suite.
+- Para instalar a mano: `curl`, `signify-openbsd` (en otras distribuciones, `signify`) y `sha256sum`.
+- Para desarrollar: Docker con Compose, GNU Make y Node.js 20, 22 o 24 con npm (`engines` de `package.json`); las pruebas estáticas corren en un contenedor con PHP 8.2 (`Dockerfile.test`).
+
+## Instalación
+
+**En la suite:** [gestion-aio](https://github.com/APS-Conecta/gestion-aio) instala «Recursos Humanos» cuando se marca en el paso «Revisar» de su asistente, que la ofrece desactivada; su Provisionador crea los grupos y la carpeta de equipo, y escribe el nombre del establecimiento.
+
+**En un Nextcloud 34 existente**, desde la última versión firmada:
+
+```bash
+base=https://github.com/APS-Conecta/recursos-humanos/releases/latest/download
+curl -fsSL -O "$base/recursos_humanos.tar.gz" -O "$base/info.xml" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.minisig"
+curl -fsSL -O https://raw.githubusercontent.com/APS-Conecta/gestion-aio/main/aps/provisionador/apps.pub
+signify-openbsd -V -p apps.pub -m SHA256SUMS -x SHA256SUMS.minisig
+sha256sum -c SHA256SUMS
+nc=/var/www/nextcloud    # la carpeta de Nextcloud
+sudo tar -xzf recursos_humanos.tar.gz -C "$nc/apps"
+sudo chown -R www-data:www-data "$nc/apps/recursos_humanos"
+sudo -u www-data php "$nc/occ" app:enable recursos_humanos
+sudo systemctl restart apache2    # o el servicio PHP-FPM que sirva Nextcloud
+```
+
+El servicio web se reinicia porque, donde APCu es la caché local, sus procesos guardan ahí las rutas y las aplicaciones habilitadas, y `occ` no las renueva. El comprobante lleva el nombre del establecimiento:
+
+```bash
+sudo -u www-data php "$nc/occ" config:app:set recursos_humanos establishment --value="<nombre del establecimiento>"
+```
+
+La planilla de respaldo, además, necesita un trabajador que corra su reescritura al menos una vez por minuto; la orden termina a los 30 segundos, y el servicio que la corre la vuelve a lanzar:
+
+```bash
+sudo -u www-data php "$nc/occ" background-job:worker -t 30 'OCA\RecursosHumanos\BackgroundJob\RecordSheetRewrite'
+```
+
+## Inicio rápido de desarrollo
+
+1. Clonar `aps-common` junto a este repositorio: `git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common`.
+2. Comprobar que las copias de `aps-common` están al día: `make aps-drift`.
+3. Instalar las dependencias de JavaScript: `npm ci`.
+4. Revisar el estilo del JavaScript y de Vue: `npm run lint-js`.
+5. Compilar el paquete de `js/` y comprobar que existe: `make bundles`.
+6. Revisar el estilo del código y correr las compuertas estáticas: `make test`.
+7. Levantar la instancia desechable en `http://localhost:8094`: `make deps && make instance-up`.
+8. Correr la batería contra la instancia: `make test-seam`.
+9. Regenerar `openapi.json` y comprobar que no cambia: `make openapi && git diff --exit-code openapi.json`.
+10. Eliminar la instancia y sus volúmenes: `make instance-clean`.
+
+## Publicación de versiones
+
+1. Fijar la versión nueva, por ejemplo `0.2.0`, en `appinfo/info.xml` y en `package.json`:
+
+   ```bash
+   sed -i 's|<version>[^<]*</version>|<version>0.2.0</version>|' appinfo/info.xml
+   npm version 0.2.0 --no-git-tag-version
+   ```
+
+2. Regenerar `openapi.json` con la instancia levantada: `make openapi`.
+3. Pasar las entradas de `[Unreleased]` de `CHANGELOG.md` a una sección `[0.2.0]` con la fecha, y fusionar el cambio en `main` por pull request.
+4. Crear y subir la etiqueta:
+
+   ```bash
+   git tag -a v0.2.0 -m 'Recursos Humanos 0.2.0'
+   git push origin v0.2.0
+   ```
+
+5. Aprobar la ejecución que espera en el entorno `release`. `.github/workflows/release.yml` comprueba que la etiqueta sea `v` más la versión de `info.xml`, firma `SHA256SUMS` y publica `recursos_humanos.tar.gz`, `info.xml`, `SHA256SUMS` y `SHA256SUMS.minisig`.
+
+## Documentación
+
+- [Referencia para desarrollo](https://aps-conecta.github.io/documentation/desarrollo/recursos-humanos.html): la API OCS, sus rechazos, los eventos y los límites.
+- [Guía de uso](https://aps-conecta.github.io/documentation/usuario/recursos-humanos.html): las vistas, con las palabras de la pantalla.
+- [Guía de administración](https://aps-conecta.github.io/documentation/administracion/recursos-humanos.html): los requisitos, los grupos, los trabajos en segundo plano, los comandos `occ` y el registro de auditoría.
+- [Novedades](https://aps-conecta.github.io/documentation/proyecto/novedades/recursos-humanos.html): los cambios de las versiones que ve quien usa la aplicación.
+
+## Licencia
+
+AGPL-3.0-or-later ([`LICENSE`](LICENSE)). Las bibliotecas y fuentes que el comprobante trae en `lib/Vendor` tienen sus avisos en `lib/Vendor/NOTICE`, y los de la organización están en el [aviso legal](https://aps-conecta.github.io/documentation/aviso.html).
