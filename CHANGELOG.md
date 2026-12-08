@@ -7,7 +7,16 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-04
+## [0.1.1] - 2026-12-08
+
+### Changed
+
+- One code style per language, each language's standard tool as shipped: JavaScript and Vue with Nextcloud's ESLint
+  config, on the host after `npm ci`; PHP with Nextcloud's coding standard through php-cs-fixer and shell with
+  ShellCheck, both in the test image. `make style` runs every check before it fails, so one run names every line to
+  change, and `make test` runs it first. `make format` writes what the tools fix; ShellCheck fixes nothing, so what it
+  finds is changed by hand. One reformat commit brings the code to that style, and `.git-blame-ignore-revs` lists it
+  for `git blame` to skip (#69).
 
 ### Fixed
 
