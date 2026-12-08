@@ -48,8 +48,8 @@ jobs:
       - run: npm run lint-js
       - run: make bundles
 
-  # The org's shared style check, the only theme check (spec APS-Conecta/ia#110): style-check.yml's opening comment
-  # says what it flags. Pinned by commit SHA, as that comment asks.
+  # The org's shared style check over the whole app (APS-Conecta/gestion-aio#158). What it refuses is
+  # listed in the header of style-check.yml at the pinned commit, which asks for the pin by commit SHA.
   style:
     uses: APS-Conecta/.github/.github/workflows/style-check.yml@03da17339fc00acc905379dc9afc27f1a44f4060 # 2026-12-07
     permissions:
