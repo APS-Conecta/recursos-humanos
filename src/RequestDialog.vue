@@ -4,23 +4,26 @@
 			{{ loadError }}
 		</p>
 		<div class="rh-choices">
-			<NcSelect v-if="people.length > 0 && leaveType !== ACCUMULATION"
+			<NcSelect
+				v-if="people.length > 0 && leaveType !== ACCUMULATION"
 				v-model="rut"
 				class="rh-type"
-				input-label="En nombre de"
+				inputLabel="En nombre de"
 				placeholder="Tú"
 				:options="people.map((person) => ({ id: person.rut, label: person.name }))"
 				:reduce="(option) => option.id" />
-			<NcSelect v-model="leaveType"
+			<NcSelect
+				v-model="leaveType"
 				class="rh-type"
-				input-label="Tipo de permiso"
+				inputLabel="Tipo de permiso"
 				:options="options"
 				:reduce="(option) => option.id"
 				:clearable="false" />
-			<NcSelect v-if="chosen && chosen.relationships.length > 0"
+			<NcSelect
+				v-if="chosen && chosen.relationships.length > 0"
 				v-model="relationship"
 				class="rh-type"
-				input-label="Parentesco con la persona fallecida"
+				inputLabel="Parentesco con la persona fallecida"
 				:options="chosen.relationships.map((kin) => ({ id: kin.id, label: `${kin.title} · ${number(kin.days)} ${daysWord(kin.days, kin.unit)}` }))"
 				:reduce="(option) => option.id"
 				:clearable="false" />
@@ -55,14 +58,20 @@
 			</p>
 		</div>
 		<div v-else class="rh-picker">
-			<RangeCalendar :from="from"
+			<RangeCalendar
+				:from="from"
 				:to="lastDay"
 				:counted="count?.counted ?? null"
 				:unit="count?.unit ?? terms?.unit ?? 'habiles'"
 				@pick="pick" />
 			<div class="rh-stack">
-				<div v-if="halves" class="rh-halves" role="radiogroup" aria-label="Día completo o medio día">
-					<NcCheckboxRadioSwitch v-for="option in HALF_OPTIONS"
+				<div
+					v-if="halves"
+					class="rh-halves"
+					role="radiogroup"
+					aria-label="Día completo o medio día">
+					<NcCheckboxRadioSwitch
+						v-for="option in HALF_OPTIONS"
 						:key="option.id"
 						v-model="half"
 						type="radio"
@@ -72,21 +81,24 @@
 					</NcCheckboxRadioSwitch>
 				</div>
 				<div class="rh-dates">
-					<NcDateTimePickerNative id="rh-from"
+					<NcDateTimePickerNative
+						id="rh-from"
 						:label="half ? 'Día' : 'Desde'"
 						type="date"
-						:model-value="asDate(from)"
-						@update:model-value="from = asDay($event)" />
-					<NcDateTimePickerNative v-if="!half"
+						:modelValue="asDate(from)"
+						@update:modelValue="from = asDay($event)" />
+					<NcDateTimePickerNative
+						v-if="!half"
 						id="rh-to"
 						label="Hasta"
 						type="date"
-						:model-value="asDate(lastDay)"
+						:modelValue="asDate(lastDay)"
 						:min="asDate(from)"
 						:disabled="fixed || inHours"
-						@update:model-value="to = asDay($event)" />
+						@update:modelValue="to = asDay($event)" />
 				</div>
-				<NcTextField v-if="inHours"
+				<NcTextField
+					v-if="inHours"
 					v-model="hours"
 					label="Horas"
 					type="number"
@@ -206,9 +218,9 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import RangeCalendar from './RangeCalendar.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, number, quantityWord, runs, shortDay } from './days.js'
-import RangeCalendar from './RangeCalendar.vue'
 import { afterwards, deciderText } from './requests.js'
 
 /** The Absence notice's Leave type. */
@@ -245,6 +257,7 @@ export default {
 		/** The viewer's Balances this year, from their record; each says whether its Leave type is taken by halves. */
 		balances: { type: Array, default: () => [] },
 	},
+
 	emits: ['close', 'sent'],
 	setup: () => ({ ACCUMULATION, HALF_OPTIONS, NOTICE, afterwards, asDate, asDay, daysWord, deciderText, number, quantityWord, runs }),
 	data() {
@@ -279,20 +292,24 @@ export default {
 			asked: 0,
 		}
 	},
+
 	computed: {
 		/** The Leave types the picker offers: for someone else, all; for the viewer, the Absence notice alone on honorarios, and every other type otherwise. */
 		offered() {
 			return this.rut === null ? this.types.filter((type) => (type.id === NOTICE) === this.honorarios) : this.types
 		},
+
 		/** The picker's options: the offered Leave types and, for the viewer under the Estatuto APS, «Pedir acumulación del feriado legal». */
 		options() {
 			const types = this.offered.map((type) => ({ id: type.id, label: type.title }))
 			return this.rut === null && !this.honorarios ? [...types, { id: ACCUMULATION, label: 'Pedir acumulación del feriado legal' }] : types
 		},
+
 		/** The chosen Leave type as the API lists it; null until the list arrives. */
 		chosen() {
 			return this.types.find((type) => type.id === this.leaveType) ?? null
 		},
+
 		/** The chosen type's unit and days: a bereavement's, those of its relationship. */
 		terms() {
 			if (this.chosen === null || this.chosen.relationships.length === 0) {
@@ -300,14 +317,17 @@ export default {
 			}
 			return this.chosen.relationships.find((kin) => kin.id === this.relationship) ?? null
 		},
+
 		/** Whether the type's rule sets its days, so the app finds its last day. */
 		fixed() {
-			return this.terms?.days != null
+			return (this.terms?.days ?? null) !== null
 		},
+
 		/** Whether the type counts hours, on one day. */
 		inHours() {
 			return this.chosen?.measure === 'hours'
 		},
+
 		/** The range's last day as the form shows it: a fixed-length type's from the preview, an hour-based type's its first. */
 		lastDay() {
 			if (this.fixed) {
@@ -315,14 +335,17 @@ export default {
 			}
 			return this.inHours ? this.from : this.to
 		},
+
 		sendable() {
 			const preview = this.leaveType === ACCUMULATION ? this.accumulation : this.count
 			return preview !== null && preview.errors.length === 0 && !this.sending
 		},
+
 		/** Whether the Leave type is taken by halves, as its Balance says. */
 		halves() {
 			return this.balances.find((balance) => balance.leaveType === this.leaveType)?.halves === true
 		},
+
 		/** The skipped days as the count box writes them: each holiday by name, then the weekends. */
 		skipped() {
 			const holidays = this.count.skipped.filter((day) => day.name !== null)
@@ -331,6 +354,7 @@ export default {
 			return [...holidays, ...(weekends.length > 0 ? [`fin de semana: ${runs(weekends)}`] : [])].join(' · ')
 		},
 	},
+
 	watch: {
 		leaveType() {
 			this.relationship = ''
@@ -339,6 +363,7 @@ export default {
 			}
 			this.recount()
 		},
+
 		relationship: 'recount',
 		hours: 'recount',
 		rut: 'recount',
@@ -348,6 +373,7 @@ export default {
 			}
 			this.recount()
 		},
+
 		to: 'recount',
 		half() {
 			if (this.half) {
@@ -356,6 +382,7 @@ export default {
 			this.recount()
 		},
 	},
+
 	async created() {
 		try {
 			const [{ leaveTypes }, { people }] = await Promise.all([ocsGet('leave-types'), ocsGet('requests/on-behalf')])
@@ -365,8 +392,13 @@ export default {
 			this.loadError = refusal(error) ?? 'No se pudieron leer los tipos de permiso. Recarga la página.'
 		}
 	},
+
 	methods: {
-		/** A day picked in the calendar starts a new range, or ends the one started; a half day is that one day, and a fixed-length or hour-based type takes only its first day. */
+		/**
+		 * A day picked in the calendar starts a new range, or ends the one started; a half day is that one day, and a fixed-length or hour-based type takes only its first day.
+		 *
+		 * @param day
+		 */
 		pick(day) {
 			if (this.half) {
 				this.from = day
@@ -381,6 +413,7 @@ export default {
 				this.to = day
 			}
 		},
+
 		async recount() {
 			const asked = ++this.asked
 			this.error = ''
@@ -406,6 +439,7 @@ export default {
 				}
 			}
 		},
+
 		async previewAccumulation(asked) {
 			try {
 				const accumulation = await ocsGet('requests/accumulation/preview')
@@ -419,6 +453,7 @@ export default {
 				}
 			}
 		},
+
 		/** What the preview and the send read: a fixed-length or hour-based type's last day is the app's, and the relationship, the hours, the half day and the RUT go only when they apply. */
 		query() {
 			return {
@@ -431,6 +466,7 @@ export default {
 				rut: this.rut ?? undefined,
 			}
 		},
+
 		async send() {
 			this.sending = true
 			this.sendError = ''
@@ -504,7 +540,7 @@ export default {
 .rh-count__days {
 	margin-inline-end: var(--default-grid-baseline);
 	color: var(--color-primary-element-light-text);
-	font-size: 28px;
+	font-size: 1.875rem;
 	font-weight: bold;
 }
 

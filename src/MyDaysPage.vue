@@ -5,7 +5,8 @@
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudieron cargar tus días. Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
-		<NcEmptyContent v-else-if="person === null"
+		<NcEmptyContent
+			v-else-if="person === null"
 			name="Tus días aparecerán aquí"
 			description="Cuando Recursos Humanos complete tu ficha, verás tu feriado legal, tus días administrativos y tus otros permisos.">
 			<template #icon>
@@ -30,7 +31,7 @@
 						Tendrás feriado legal desde el <strong>{{ longDay(days.annualLeaveFrom) }}</strong>, al cumplir más de un año de servicio.
 					</p>
 					<template v-else-if="balance.leaveType === 'administrativeDay' && days.missing.includes('administrativeDays')">
-						<NcChip text="Falta completar" variant="warning" no-close />
+						<NcChip text="Falta completar" variant="warning" noClose />
 						<p class="rh-hint">
 							Recursos Humanos fija tus días administrativos de {{ days.year }}: ingresaste a mitad de año y no hay un número por defecto.
 						</p>
@@ -96,11 +97,11 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import MovementList from './MovementList.vue'
 import { ocsGet } from './api.js'
 import { longDay, number, quantityWord } from './days.js'
 import { mdiCalendarAccountOutline, mdiHistory } from './icons.js'
 import { serviceText, typeIcon } from './ledger.js'
-import MovementList from './MovementList.vue'
 import { REGIMES } from './people.js'
 import { deciderText, rangeText } from './requests.js'
 
@@ -118,13 +119,16 @@ export default {
 		/** The caller's record, null until HR completes it. */
 		person: null,
 	}),
+
 	computed: {
 		days() {
 			return this.person.days
 		},
+
 		honorarios() {
 			return this.person.regime === 'honorarios'
 		},
+
 		/** Where Years of service come from, and what they bring next. */
 		serviceLine() {
 			const prior = this.person.priorMonths > 0 ? `, más ${serviceText(this.person.priorMonths)} de servicio público anterior` : ''
@@ -141,6 +145,7 @@ export default {
 				: since
 		},
 	},
+
 	async mounted() {
 		try {
 			this.person = (await ocsGet('me')).person
@@ -149,8 +154,15 @@ export default {
 			this.state = 'failed'
 		}
 	},
+
 	methods: {
-		/** How much of the granted days is left, for the meter. */
+		/**
+		 * How much of the granted days is left, for the meter.
+		 *
+		 * @param root0
+		 * @param root0.balance
+		 * @param root0.granted
+		 */
 		share({ balance, granted }) {
 			return granted > 0 ? Math.max(0, Math.min(100, Math.round((balance / granted) * 100))) : 0
 		},
@@ -197,7 +209,7 @@ export default {
 
 .rh-card__balance {
 	margin-inline-end: var(--default-grid-baseline);
-	font-size: 28px;
+	font-size: 1.875rem;
 	font-weight: bold;
 }
 

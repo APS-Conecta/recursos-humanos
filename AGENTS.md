@@ -41,7 +41,9 @@ its tickets live in this repo.
 - **Strings:** what a person reads (templates, pages, messages) is Spanish, written as literals, in tú as the mockup
   writes it; this app uses no `t()` / `$l->t()`, like its siblings. Code, comments, commits and PR text are English.
 - **Theme only:** `src/` reads Nextcloud's CSS variables and never writes a colour or a font; the suite's theme gives
-  the APS palette, Fraunces and Nunito Sans (`eslint.config.mjs` enforces it).
+  the APS palette, Fraunces and Nunito Sans (the org's shared style check, the job `style` in `ci.yml`, enforces it).
+- **Code style:** one per language, each language's standard tool as shipped (rule 13 of «Estándares de código»):
+  `make style` checks it and `make test` runs it first; `make format` writes what the tools fix (the `Makefile`).
 - **One ticket per PR**, and it contains every change its description claims.
 
 ## Agent skills

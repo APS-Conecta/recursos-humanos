@@ -37,8 +37,8 @@ use OCA\RecursosHumanos\Forbidden;
 use OCA\RecursosHumanos\Ledger\Absence;
 use OCA\RecursosHumanos\Ledger\Grants;
 use OCA\RecursosHumanos\Ledger\LeaveType;
-use OCA\RecursosHumanos\Ledger\LegalLeaveType;
 use OCA\RecursosHumanos\Ledger\Ledger;
+use OCA\RecursosHumanos\Ledger\LegalLeaveType;
 use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\Ledger\Relationship;
@@ -1169,7 +1169,6 @@ class Requests {
 		}
 		return $request;
 	}
-
 
 	/**
 	 * Writes a Movement of the Request's on $first, the first day of its range in one year, by the

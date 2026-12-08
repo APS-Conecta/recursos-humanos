@@ -8,7 +8,8 @@
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudieron cargar tus solicitudes. Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
-		<NcEmptyContent v-else-if="requests.length === 0"
+		<NcEmptyContent
+			v-else-if="requests.length === 0"
 			name="Todavía no tienes solicitudes"
 			description="Cuando pidas días, aquí verás cada solicitud y en qué va.">
 			<template #icon>
@@ -16,8 +17,9 @@
 			</template>
 		</NcEmptyContent>
 		<template v-else>
-			<NcRadioGroup v-model="filter" label="Mostrar" hide-label>
-				<NcRadioGroupButton v-for="option in FILTERS"
+			<NcRadioGroup v-model="filter" label="Mostrar" hideLabel>
+				<NcRadioGroupButton
+					v-for="option in FILTERS"
 					:key="option.id"
 					:value="option.id"
 					:label="option.name" />
@@ -26,7 +28,8 @@
 				Ninguna solicitud en «{{ FILTERS.find((option) => option.id === filter).name }}».
 			</p>
 			<ul v-else class="rh-requests">
-				<NcListItem v-for="request in shown"
+				<NcListItem
+					v-for="request in shown"
 					:key="request.id"
 					:name="typeName(request)"
 					:active="request.id === selected"
@@ -38,8 +41,12 @@
 						{{ rangeText(request) }} · {{ number(request.days) }} {{ quantityWord(request.days, request.unit, request.measure) }}
 					</template>
 					<template #details>
-						<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
-						<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
+						<NcChip
+							v-if="request.late"
+							:text="LATE.name"
+							:variant="LATE.variant"
+							noClose />
+						<NcChip :text="STATES[request.state].name" :variant="STATES[request.state].variant" noClose />
 					</template>
 				</NcListItem>
 			</ul>
@@ -60,7 +67,7 @@ import { ocsGet } from './api.js'
 import { number, quantityWord } from './days.js'
 import { mdiFormatListBulleted } from './icons.js'
 import { typeIcon } from './ledger.js'
-import { FILTERS, LATE, STATES, rangeText, typeName } from './requests.js'
+import { FILTERS, LATE, rangeText, STATES, typeName } from './requests.js'
 
 /**
  * «Mis solicitudes» (recursos-humanos#6): the person's own Requests, newest first, filtered by
@@ -75,6 +82,7 @@ export default {
 		/** Bumped when a Request changes, to read the list again. */
 		version: { type: Number, default: 0 },
 	},
+
 	emits: ['open'],
 	setup: () => ({ FILTERS, LATE, STATES, mdiFormatListBulleted, number, quantityWord, rangeText, typeIcon, typeName }),
 	data: () => ({
@@ -83,18 +91,22 @@ export default {
 		/** The FILTERS option shown. */
 		filter: 'all',
 	}),
+
 	computed: {
 		shown() {
 			const states = FILTERS.find((option) => option.id === this.filter).states
 			return states === null ? this.requests : this.requests.filter((request) => states.includes(request.state))
 		},
 	},
+
 	watch: {
 		version: 'load',
 	},
+
 	mounted() {
 		this.load()
 	},
+
 	methods: {
 		async load() {
 			try {

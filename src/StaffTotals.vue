@@ -5,13 +5,15 @@
 			Los días de cada tipo de permiso según las fechas de cada solicitud: pedidos (todas menos las desistidas), aprobados (con los registrados), registrados y pendientes de decisión. Las licencias médicas no se cuentan.
 		</p>
 		<div class="rh-filters">
-			<NcSelect v-model="period"
-				input-label="Periodo"
+			<NcSelect
+				v-model="period"
+				inputLabel="Periodo"
 				:options="PERIODS"
 				:reduce="(option) => option.id"
 				:clearable="false" />
-			<NcSelect v-model="jefatura"
-				input-label="Jefatura directa"
+			<NcSelect
+				v-model="jefatura"
+				inputLabel="Jefatura directa"
 				:options="jefaturas"
 				label="name"
 				:reduce="(option) => option.uid"
@@ -79,6 +81,7 @@ export default {
 		/** «Personal»'s entries, whose Jefaturas the filter offers. */
 		people: { type: Array, required: true },
 	},
+
 	setup: () => ({ PERIODS, longDay, number }),
 	data: () => ({
 		state: 'loading',
@@ -88,6 +91,7 @@ export default {
 		range: { from: '', to: '' },
 		totals: [],
 	}),
+
 	computed: {
 		/** Every Jefatura someone in «Personal» has, by name. */
 		jefaturas() {
@@ -100,17 +104,21 @@ export default {
 			return [...jefaturas.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'))
 		},
 	},
+
 	watch: {
 		period() {
 			this.load()
 		},
+
 		jefatura() {
 			this.load()
 		},
 	},
+
 	mounted() {
 		this.load()
 	},
+
 	methods: {
 		async load() {
 			this.state = 'loading'

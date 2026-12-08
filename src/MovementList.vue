@@ -16,7 +16,7 @@
 
 <script>
 import { longDay } from './days.js'
-import { MOVEMENT_KINDS, author, signed } from './ledger.js'
+import { author, MOVEMENT_KINDS, signed } from './ledger.js'
 
 /**
  * A person's Movements, newest first, as the API lists them: each with its date, kind, Leave type
@@ -28,6 +28,7 @@ export default {
 	props: {
 		movements: { type: Array, required: true },
 	},
+
 	setup: () => ({ MOVEMENT_KINDS, author, longDay, signed }),
 }
 </script>

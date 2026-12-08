@@ -1,6 +1,8 @@
 # Local dev and test for «Recursos Humanos»: «IA»'s harness, which is Estadística's (README, «Desarrollo»).
 #
-#   `make test`       the static gates in a bare PHP container, no Nextcloud.
+#   `make test`       the static gates in a bare PHP container, no Nextcloud, after `make style`.
+#   `make style`      rule 13 of «Estándares de código»: each language's standard tool, as shipped.
+#   `make format`     writes what those tools fix.
 #   `make instance-*` a throwaway Nextcloud 34 + PostgreSQL 18 (compose.dev.yaml), on DEV_PORT (8094 by default).
 #   `make test-seam`  the one seam (recursos-humanos#1): the app's OCS API and occ against that
 #                     instance, as a person or an operator sees it.
@@ -21,7 +23,7 @@ OCC := $(COMPOSE) exec --user www-data nextcloud php occ
 # the app's code afresh («IA»'s WORKER).
 WORKER := while :; do php occ background-job:worker -t 30 'OCA\\RecursosHumanos\\BackgroundJob\\RecordSheetRewrite'; done
 
-.PHONY: test bundles build-test-image deps instance-up instance-occ instance-down instance-clean test-seam openapi aps-sync aps-drift clean
+.PHONY: test style format bundles build-test-image deps instance-up instance-occ instance-down instance-clean test-seam openapi aps-sync aps-drift clean
 
 build-test-image:
 	docker build -q -f Dockerfile.test -t $(IMG) . >/dev/null
@@ -31,8 +33,27 @@ build-test-image:
 deps: build-test-image
 	$(DOCKER) composer install --no-interaction --no-progress
 
-test: build-test-image
-	$(DOCKER) sh -c "composer install --no-interaction --no-progress -q && vendor/bin/phpunit --configuration phpunit.xml --testdox"
+test: style
+	$(DOCKER) vendor/bin/phpunit --configuration phpunit.xml --testdox
+
+# One code style per language (rule 13): JS and Vue with Nextcloud's ESLint config (eslint.config.mjs, on the host:
+# npm ci first), PHP with Nextcloud's coding standard through php-cs-fixer (.php-cs-fixer.dist.php) and shell with
+# shellcheck, the last two in the test image. Every check runs before the target fails, so one run names every line to
+# change.
+STYLE := status=0; \
+	vendor/bin/php-cs-fixer check --diff || status=1; \
+	shellcheck scripts/*.sh || status=1; \
+	exit $$status
+
+style: deps
+	npm run lint-js; status=$$?; \
+	$(DOCKER) sh -c '$(STYLE)' || status=1; \
+	exit $$status
+
+# shellcheck fixes nothing: what it finds is changed by hand.
+format: deps
+	-npm run lint-js -- --fix
+	$(DOCKER) vendor/bin/php-cs-fixer fix
 
 # js/ is built, not committed: the release builds it before packing. This asserts the bundle
 # and its licence file exist, the failure pack-app itself cannot see.

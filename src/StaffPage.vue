@@ -23,7 +23,8 @@
 						</tr>
 					</thead>
 					<tbody>
-						<tr v-for="person in shown"
+						<tr
+							v-for="person in shown"
 							:key="person.uid"
 							:class="{ 'rh-selected': person.uid === selected }"
 							tabindex="0"
@@ -35,16 +36,21 @@
 								<div v-if="person.cargos.length > 0" class="rh-hint">
 									{{ cargoLine(person.cargos) }}
 								</div>
-								<NcChip v-if="!person.complete" text="Falta completar" variant="warning" no-close />
+								<NcChip
+									v-if="!person.complete"
+									text="Falta completar"
+									variant="warning"
+									noClose />
 							</td>
 							<td class="rh-number">
 								{{ person.rut ? dottedRut(person.rut) : '—' }}
 							</td>
 							<td>
-								<NcChip v-if="person.regime"
+								<NcChip
+									v-if="person.regime"
 									:text="REGIMES[person.regime]"
 									:variant="person.regime === 'honorarios' ? 'warning' : 'secondary'"
-									no-close />
+									noClose />
 								<span v-else>—</span>
 							</td>
 							<td>
@@ -81,12 +87,12 @@ import NcChip from '@nextcloud/vue/components/NcChip'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import StaffTotals from './StaffTotals.vue'
 import { ocsGet } from './api.js'
 import { textMatches } from './aps/filters.js'
 import { number } from './days.js'
 import { serviceText } from './ledger.js'
-import { REGIMES, cargoLine, dottedRut } from './people.js'
-import StaffTotals from './StaffTotals.vue'
+import { cargoLine, dottedRut, REGIMES } from './people.js'
 
 /**
  * «Personal» for HR and the Overview groups (recursos-humanos#3, #15): every account and its
@@ -102,37 +108,47 @@ export default {
 		/** Bumped after a change, to load the list again. */
 		version: { type: Number, default: 0 },
 	},
+
 	emits: ['open', 'loaded'],
 	setup: () => ({ REGIMES, cargoLine, dottedRut, number, serviceText }),
 	data: () => ({ state: 'loading', people: [], query: '' }),
 	computed: {
 		shown() {
-			return this.people.filter((person) => textMatches(this.query,
-				[person.name, person.givenNames, person.surnames, person.rut, person.rut && dottedRut(person.rut), ...person.cargos]))
+			return this.people.filter((person) => textMatches(this.query, [person.name, person.givenNames, person.surnames, person.rut, person.rut && dottedRut(person.rut), ...person.cargos]))
 		},
+
 		/** The year the Balances are of: this one, as the API counts them. */
 		year() {
 			return this.people.find((person) => person.days)?.days.year ?? ''
 		},
+
 		summary() {
 			const incomplete = this.people.filter((person) => !person.complete).length
 			return `${this.people.length} ${this.people.length === 1 ? 'persona' : 'personas'} · el registro oficial del establecimiento`
 				+ (incomplete > 0 ? ` · ${incomplete} con «Falta completar»` : '')
 		},
 	},
+
 	watch: {
 		version() {
 			this.load()
 		},
 	},
+
 	mounted() {
 		this.load()
 	},
+
 	methods: {
-		/** The person's Balances of the Leave types they hold or were granted this year. */
+		/**
+		 * The person's Balances of the Leave types they hold or were granted this year.
+		 *
+		 * @param person
+		 */
 		held(person) {
 			return (person.days?.balances ?? []).filter((balance) => balance.granted !== 0 || balance.balance !== 0)
 		},
+
 		async load() {
 			try {
 				this.people = (await ocsGet('people')).people

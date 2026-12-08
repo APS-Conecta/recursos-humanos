@@ -1,5 +1,6 @@
 <template>
-	<NcAppSidebar v-model:active="tab"
+	<NcAppSidebar
+		v-model:active="tab"
 		:name="title"
 		:subname="subname"
 		@close="$emit('close')">
@@ -16,34 +17,40 @@
 				<form v-else-if="form === 'complete'" class="rh-form" @submit.prevent="complete">
 					<NcTextField v-model="draft.givenNames" label="Nombres" />
 					<NcTextField v-model="draft.surnames" label="Apellidos" />
-					<NcTextField v-model="draft.rut"
+					<NcTextField
+						v-model="draft.rut"
 						label="RUT"
 						placeholder="12.345.678-5"
-						helper-text="Con o sin puntos, y el dígito verificador después del guion." />
-					<NcDateTimePickerNative id="rh-start"
-						:model-value="asDate(draft.startDate)"
+						helperText="Con o sin puntos, y el dígito verificador después del guion." />
+					<NcDateTimePickerNative
+						id="rh-start"
+						:modelValue="asDate(draft.startDate)"
 						type="date"
 						label="Fecha de ingreso"
-						@update:model-value="draft.startDate = asDay($event)" />
-					<NcTextField v-model="draft.priorMonths"
+						@update:modelValue="draft.startDate = asDay($event)" />
+					<NcTextField
+						v-model="draft.priorMonths"
 						type="number"
 						min="0"
 						label="Servicio público anterior (meses)" />
-					<NcSelect v-model="draft.regime"
-						input-label="Régimen"
+					<NcSelect
+						v-model="draft.regime"
+						inputLabel="Régimen"
 						:options="regimes"
 						:reduce="(option) => option.id"
 						:clearable="false" />
-					<NcDateTimePickerNative id="rh-regime-from"
-						:model-value="asDate(draft.regimeFrom || draft.startDate)"
+					<NcDateTimePickerNative
+						id="rh-regime-from"
+						:modelValue="asDate(draft.regimeFrom || draft.startDate)"
 						type="date"
 						label="Régimen desde"
-						@update:model-value="draft.regimeFrom = asDay($event)" />
+						@update:modelValue="draft.regimeFrom = asDay($event)" />
 					<NcCheckboxRadioSwitch v-model="draft.shift" type="switch">
 						Trabaja en turnos: el feriado legal se cuenta de lunes a viernes
 					</NcCheckboxRadioSwitch>
-					<NcSelect v-model="draft.jefatura"
-						input-label="Jefatura directa"
+					<NcSelect
+						v-model="draft.jefatura"
+						inputLabel="Jefatura directa"
 						:placeholder="noJefatura"
 						:options="jefaturas"
 						:reduce="(option) => option.uid"
@@ -65,17 +72,20 @@
 				</form>
 
 				<form v-else-if="form === 'regime'" class="rh-form" @submit.prevent="changeRegime">
-					<NcSelect v-model="draft.regime"
-						input-label="Nuevo régimen"
+					<NcSelect
+						v-model="draft.regime"
+						inputLabel="Nuevo régimen"
 						:options="regimes"
 						:reduce="(option) => option.id"
 						:clearable="false" />
-					<NcDateTimePickerNative id="rh-regime-change"
-						:model-value="asDate(draft.regimeFrom)"
+					<NcDateTimePickerNative
+						id="rh-regime-change"
+						:modelValue="asDate(draft.regimeFrom)"
 						type="date"
 						label="Desde"
-						@update:model-value="draft.regimeFrom = asDay($event)" />
-					<NcTextArea v-model="draft.reason"
+						@update:modelValue="draft.regimeFrom = asDay($event)" />
+					<NcTextArea
+						v-model="draft.reason"
 						label="Motivo (obligatorio)"
 						placeholder="Por ejemplo: decreto de nombramiento N° 845."
 						resize="vertical" />
@@ -97,12 +107,14 @@
 				</form>
 
 				<form v-else-if="form === 'startDate'" class="rh-form" @submit.prevent="correctStartDate">
-					<NcDateTimePickerNative id="rh-start-date"
-						:model-value="asDate(draft.startDate)"
+					<NcDateTimePickerNative
+						id="rh-start-date"
+						:modelValue="asDate(draft.startDate)"
 						type="date"
 						label="Fecha de ingreso corregida"
-						@update:model-value="draft.startDate = asDay($event)" />
-					<NcTextArea v-model="draft.reason"
+						@update:modelValue="draft.startDate = asDay($event)" />
+					<NcTextArea
+						v-model="draft.reason"
 						label="Motivo (obligatorio)"
 						placeholder="Por ejemplo: certificado de relación de servicios."
 						resize="vertical" />
@@ -124,19 +136,23 @@
 				</form>
 
 				<form v-else-if="form === 'correction'" class="rh-form" @submit.prevent="correctBalance">
-					<NcSelect v-model="draft.leaveType"
-						input-label="Tipo de permiso"
+					<NcSelect
+						v-model="draft.leaveType"
+						inputLabel="Tipo de permiso"
 						:options="balanceTypes"
 						:reduce="(option) => option.id"
 						:clearable="false" />
-					<NcTextField v-model="draft.period"
+					<NcTextField
+						v-model="draft.period"
 						type="number"
 						label="Periodo (año)" />
-					<NcTextField v-model="draft.days"
+					<NcTextField
+						v-model="draft.days"
 						type="number"
 						step="0.5"
 						label="Días u horas: positivo suma, negativo resta" />
-					<NcTextArea v-model="draft.reason"
+					<NcTextArea
+						v-model="draft.reason"
 						label="Motivo (obligatorio)"
 						placeholder="Por ejemplo: día tomado antes de la app, folio en papel 112."
 						resize="vertical" />
@@ -157,8 +173,9 @@
 				</form>
 
 				<form v-else-if="form === 'jefatura'" class="rh-form" @submit.prevent="assignJefatura">
-					<NcSelect v-model="draft.jefatura"
-						input-label="Jefatura directa"
+					<NcSelect
+						v-model="draft.jefatura"
+						inputLabel="Jefatura directa"
 						:placeholder="noJefatura"
 						:options="jefaturas"
 						:reduce="(option) => option.uid"
@@ -180,23 +197,26 @@
 				</form>
 
 				<form v-else-if="form === 'standIn'" class="rh-form" @submit.prevent="nameStandIn">
-					<NcSelect v-model="draft.standIn"
-						input-label="Subrogante"
+					<NcSelect
+						v-model="draft.standIn"
+						inputLabel="Subrogante"
 						placeholder="Elige quién la subroga"
 						:options="jefaturas"
 						:reduce="(option) => option.uid"
 						label="name" />
-					<NcDateTimePickerNative id="rh-stand-in-from"
-						:model-value="asDate(draft.from)"
+					<NcDateTimePickerNative
+						id="rh-stand-in-from"
+						:modelValue="asDate(draft.from)"
 						type="date"
 						label="Desde"
-						@update:model-value="draft.from = asDay($event)" />
-					<NcDateTimePickerNative id="rh-stand-in-to"
-						:model-value="asDate(draft.to)"
+						@update:modelValue="draft.from = asDay($event)" />
+					<NcDateTimePickerNative
+						id="rh-stand-in-to"
+						:modelValue="asDate(draft.to)"
 						:min="asDate(draft.from)"
 						type="date"
 						label="Hasta"
-						@update:model-value="draft.to = asDay($event)" />
+						@update:modelValue="draft.to = asDay($event)" />
 					<NcNoteCard v-if="error" type="error">
 						{{ error }}
 					</NcNoteCard>
@@ -214,17 +234,19 @@
 				</form>
 
 				<form v-else-if="form === 'sickLeave'" class="rh-form" @submit.prevent="recordSickLeave">
-					<NcDateTimePickerNative id="rh-sick-from"
-						:model-value="asDate(draft.from)"
+					<NcDateTimePickerNative
+						id="rh-sick-from"
+						:modelValue="asDate(draft.from)"
 						type="date"
 						label="Desde"
-						@update:model-value="draft.from = asDay($event)" />
-					<NcDateTimePickerNative id="rh-sick-to"
-						:model-value="asDate(draft.to)"
+						@update:modelValue="draft.from = asDay($event)" />
+					<NcDateTimePickerNative
+						id="rh-sick-to"
+						:modelValue="asDate(draft.to)"
 						:min="asDate(draft.from)"
 						type="date"
 						label="Hasta"
-						@update:model-value="draft.to = asDay($event)" />
+						@update:modelValue="draft.to = asDay($event)" />
 					<NcNoteCard v-if="error" type="error">
 						{{ error }}
 					</NcNoteCard>
@@ -242,7 +264,8 @@
 				</form>
 
 				<form v-else-if="form === 'administrativeDays'" class="rh-form" @submit.prevent="setAdministrativeDays">
-					<NcTextField v-model="draft.days"
+					<NcTextField
+						v-model="draft.days"
 						type="number"
 						min="0"
 						step="0.5"
@@ -357,7 +380,11 @@
 				</template>
 			</div>
 		</NcAppSidebarTab>
-		<NcAppSidebarTab v-if="person" id="movements" name="Movimientos" :order="1">
+		<NcAppSidebarTab
+			v-if="person"
+			id="movements"
+			name="Movimientos"
+			:order="1">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiHistory" />
 			</template>
@@ -391,12 +418,12 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import MovementList from './MovementList.vue'
+import RecountPreview from './RecountPreview.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
-import MovementList from './MovementList.vue'
-import RecountPreview from './RecountPreview.vue'
-import { REGIMES, cargoLine, dottedRut, stamp } from './people.js'
+import { cargoLine, dottedRut, REGIMES, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
 const TITLES = {
@@ -421,8 +448,8 @@ const TITLES = {
  */
 export default {
 	name: 'PersonSidebar',
-	components: { MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect,
-		NcTextArea, NcTextField },
+	components: { MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextArea, NcTextField },
+
 	props: {
 		/** The person's entry in «Personal» or «Mi equipo». */
 		entry: { type: Object, required: true },
@@ -431,6 +458,7 @@ export default {
 		/** Whether the sidebar offers HR's actions, as «Personal» does. */
 		writes: { type: Boolean, default: false },
 	},
+
 	emits: ['close', 'saved'],
 	setup: () => ({
 		REGIMES,
@@ -446,6 +474,7 @@ export default {
 		rangeText,
 		stamp,
 	}),
+
 	data() {
 		return {
 			state: this.entry.rut ? 'loading' : 'ready',
@@ -462,26 +491,21 @@ export default {
 			recount: null,
 		}
 	},
-	watch: {
-		/** A changed field needs its Recount previewed again. */
-		draft: {
-			deep: true,
-			handler() {
-				this.recount = null
-			},
-		},
-	},
+
 	computed: {
 		title() {
 			return this.form ? `${TITLES[this.form]} · ${this.entry.name}` : this.entry.name
 		},
+
 		subname() {
 			return [cargoLine(this.entry.cargos), this.entry.rut && `RUT ${dottedRut(this.entry.rut)}`].filter(Boolean).join(' · ')
 		},
+
 		cargo() {
 			const cargo = cargoLine(this.entry.cargos) || '—'
 			return this.person.shift ? `${cargo} · trabaja en turnos (el feriado legal se cuenta de lunes a viernes)` : cargo
 		},
+
 		/** The Balance of every open period, as the API sums it, newest period first. */
 		totals() {
 			return [...this.person.days.periods].sort((a, b) => b.period - a.period).map((balance) => ({
@@ -491,18 +515,32 @@ export default {
 				balance: balance.balance,
 			}))
 		},
+
 		/** The Jefatura picker's placeholder: the Director's Requests are decided outside the app. */
 		noJefatura() {
 			return this.entry.director ? 'Decisión externa' : 'Sin jefatura directa (decide el Director/a)'
 		},
+
 		/** The Leave types with a Balance this year, for «Corregir saldo». */
 		balanceTypes() {
 			return this.person.days.balances.map((balance) => ({ id: balance.leaveType, label: balance.leaveTypeTitle }))
 		},
+
 		jefaturas() {
 			return this.people.filter((person) => person.uid !== this.entry.uid).map(({ uid, name }) => ({ uid, name }))
 		},
 	},
+
+	watch: {
+		/** A changed field needs its Recount previewed again. */
+		draft: {
+			deep: true,
+			handler() {
+				this.recount = null
+			},
+		},
+	},
+
 	async mounted() {
 		if (!this.entry.rut) {
 			return
@@ -514,6 +552,7 @@ export default {
 			this.state = 'failed'
 		}
 	},
+
 	methods: {
 		open(form) {
 			this.form = form
@@ -530,9 +569,11 @@ export default {
 				sickLeave: () => ({ from: '', to: '' }),
 			}[form]()
 		},
+
 		close() {
 			this.form = null
 		},
+
 		stepText(step) {
 			if (step.kind === 'startDate') {
 				return `Corrigió la fecha de ingreso: ${longDay(step.startDate)}`
@@ -543,6 +584,7 @@ export default {
 			const regime = `${REGIMES[step.regime]} desde el ${longDay(step.from)}`
 			return step.kind === 'completed' ? `Completó la ficha: ${regime}` : `Cambió el régimen: ${regime}`
 		},
+
 		async complete() {
 			await this.save(() => ocsPost('people', {
 				uid: this.entry.uid,
@@ -557,19 +599,23 @@ export default {
 				regimeFrom: this.draft.regimeFrom || this.draft.startDate,
 			}))
 		},
+
 		async setAdministrativeDays() {
 			await this.save(() => ocsPost(`people/${this.person.rut}/administrative-days`, {
 				days: Number(String(this.draft.days).replace(',', '.')),
 			}))
 		},
+
 		async changeRegime() {
 			const change = { regime: this.draft.regime, from: this.draft.regimeFrom }
 			await this.previewThenSave(`people/${this.person.rut}/regimes`, change, { ...change, reason: this.draft.reason })
 		},
+
 		async correctStartDate() {
 			const change = { startDate: this.draft.startDate }
 			await this.previewThenSave(`people/${this.person.rut}/start-date`, change, { ...change, reason: this.draft.reason })
 		},
+
 		async correctBalance() {
 			await this.save(() => ocsPost(`people/${this.person.rut}/corrections`, {
 				leaveType: this.draft.leaveType,
@@ -578,7 +624,14 @@ export default {
 				reason: this.draft.reason,
 			}))
 		},
-		/** The first send shows the Recount of the change; the next one, with nothing changed, confirms it. */
+
+		/**
+		 * The first send shows the Recount of the change; the next one, with nothing changed, confirms it.
+		 *
+		 * @param path
+		 * @param change
+		 * @param body
+		 */
 		async previewThenSave(path, change, body) {
 			if (this.recount) {
 				await this.save(() => ocsPost(path, body))
@@ -594,12 +647,15 @@ export default {
 				this.saving = false
 			}
 		},
+
 		async assignJefatura() {
 			await this.save(() => ocsPost(`people/${this.person.rut}/jefatura`, { jefatura: this.draft.jefatura ?? '' }))
 		},
+
 		async nameStandIn() {
 			await this.save(() => ocsPost(`people/${this.person.rut}/stand-ins`, { standIn: this.draft.standIn ?? '', from: this.draft.from, to: this.draft.to }))
 		},
+
 		async recordSickLeave() {
 			this.saving = true
 			this.error = ''
@@ -612,6 +668,7 @@ export default {
 				this.saving = false
 			}
 		},
+
 		async save(call) {
 			this.saving = true
 			this.error = ''

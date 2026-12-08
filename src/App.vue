@@ -1,5 +1,5 @@
 <template>
-	<NcContent app-name="recursos_humanos">
+	<NcContent appName="recursos_humanos">
 		<!-- Menu by task (recursos-humanos#1): everyone starts on «Mis días», and each role's pages
 			sit under its caption (PAGES). -->
 		<NcAppNavigation aria-label="Recursos Humanos">
@@ -11,7 +11,8 @@
 			<template #list>
 				<template v-for="section in sections" :key="section.caption">
 					<NcAppNavigationCaption v-if="section.caption" :name="section.caption" />
-					<NcAppNavigationItem v-for="entry in section.pages"
+					<NcAppNavigationItem
+						v-for="entry in section.pages"
 						:key="entry.id"
 						:name="entry.name"
 						:active="view === entry.id"
@@ -27,7 +28,7 @@
 			</template>
 		</NcAppNavigation>
 
-		<NcAppContent :page-heading="page.name">
+		<NcAppContent :pageHeading="page.name">
 			<!-- HR's banner while a Recount offer is open (#47), until it is settled. -->
 			<NcNoteCard v-if="recountOffered" type="warning" class="rh-page">
 				Llegó normativa con fecha pasada: revisa el recálculo que ofrece en «Ajustes › Normativa».
@@ -35,7 +36,8 @@
 					Revisar
 				</NcButton>
 			</NcNoteCard>
-			<component :is="page.component"
+			<component
+				:is="page.component"
 				v-bind="pageProps"
 				@open="opened = $event"
 				@loaded="people = $event"
@@ -43,20 +45,23 @@
 				@registered="countToRegister"
 				@settled="checkRecountOffer" />
 		</NcAppContent>
-		<PersonSidebar v-if="page.sidebar === 'person' && opened"
+		<PersonSidebar
+			v-if="page.sidebar === 'person' && opened"
 			:key="opened.uid"
 			:entry="opened"
 			:people="people"
 			:writes="page.id === 'staff' && roles.hrOfficer"
 			@close="opened = null"
 			@saved="version++" />
-		<RequestSidebar v-if="page.sidebar === 'request' && opened"
+		<RequestSidebar
+			v-if="page.sidebar === 'request' && opened"
 			:key="opened.id"
 			:request="opened"
 			:viewer="uid"
 			@close="opened = null"
 			@changed="changed" />
-		<RequestDialog v-if="requesting"
+		<RequestDialog
+			v-if="requesting"
 			:decider="person?.decider ?? null"
 			:honorarios="person?.regime === 'honorarios'"
 			:balances="person?.days?.balances ?? []"
@@ -76,10 +81,7 @@ import NcContent from '@nextcloud/vue/components/NcContent'
 import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { ocsGet } from './api.js'
 import DecisionsPage from './DecisionsPage.vue'
-import { mdiAccountCheckOutline, mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiCalendarAccountOutline, mdiClipboardCheckOutline, mdiCogOutline,
-	mdiFormatListBulleted, mdiPlus } from './icons.js'
 import MyDaysPage from './MyDaysPage.vue'
 import MyRequestsPage from './MyRequestsPage.vue'
 import PersonSidebar from './PersonSidebar.vue'
@@ -89,6 +91,8 @@ import RequestSidebar from './RequestSidebar.vue'
 import SettingsPage from './SettingsPage.vue'
 import StaffPage from './StaffPage.vue'
 import TeamPage from './TeamPage.vue'
+import { ocsGet } from './api.js'
+import { mdiAccountCheckOutline, mdiAccountGroupOutline, mdiAccountMultipleOutline, mdiCalendarAccountOutline, mdiClipboardCheckOutline, mdiCogOutline, mdiFormatListBulleted, mdiPlus } from './icons.js'
 
 /**
  * Every page, in the menu's order: its name (also its heading), its icon, the role that sees it
@@ -109,8 +113,8 @@ const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-de
 
 export default {
 	name: 'App',
-	components: { NcAppContent, NcAppNavigation, NcAppNavigationCaption, NcAppNavigationItem, NcAppNavigationNew, NcButton, NcContent, NcCounterBubble, NcIconSvgWrapper,
-		NcNoteCard, PersonSidebar, RequestDialog, RequestSidebar },
+	components: { NcAppContent, NcAppNavigation, NcAppNavigationCaption, NcAppNavigationItem, NcAppNavigationNew, NcButton, NcContent, NcCounterBubble, NcIconSvgWrapper, NcNoteCard, PersonSidebar, RequestDialog, RequestSidebar },
+
 	setup: () => ({ mdiPlus }),
 	data: () => ({
 		view: LINKS[window.location.hash.slice(1)] ?? 'my-days',
@@ -130,6 +134,7 @@ export default {
 		/** Whether a Recount offer is open, for HR's banner. */
 		recountOffered: false,
 	}),
+
 	computed: {
 		/**
 		 * Who sees each role's pages: everyone; a decider, who may decide someone's Requests (a
@@ -140,12 +145,13 @@ export default {
 		 */
 		sees() {
 			const { hrOfficer, director, subdirector, jefatura, standIn, overview, administrator } = this.roles
-			return { everyone: true, decider: jefatura || standIn || director || subdirector, jefatura: jefatura || standIn, hrOfficer,
-				readsEveryone: hrOfficer || overview, settings: hrOfficer || administrator }
+			return { everyone: true, decider: jefatura || standIn || director || subdirector, jefatura: jefatura || standIn, hrOfficer, readsEveryone: hrOfficer || overview, settings: hrOfficer || administrator }
 		},
+
 		page() {
 			return PAGES.find((page) => page.id === this.view) ?? PAGES[0]
 		},
+
 		/** What the open page takes: a page whose rows open a sidebar, the open row; «Ajustes», the viewer's roles. */
 		pageProps() {
 			if (this.page.sidebar) {
@@ -153,6 +159,7 @@ export default {
 			}
 			return this.page.id === 'settings' ? { roles: this.roles } : {}
 		},
+
 		/** The pages the viewer sees, in runs under their caption. */
 		sections() {
 			const sections = []
@@ -164,11 +171,13 @@ export default {
 			}
 			return sections
 		},
+
 		/** The open row, as its page marks it: a person by uid, a Request by id. */
 		selected() {
 			return this.opened === null ? null : (this.page.sidebar === 'person' ? this.opened.uid : this.opened.id)
 		},
 	},
+
 	async mounted() {
 		try {
 			const me = await ocsGet('me')
@@ -182,11 +191,13 @@ export default {
 		this.countToRegister()
 		this.checkRecountOffer()
 	},
+
 	methods: {
 		show(view) {
 			this.view = view
 			this.opened = null
 		},
+
 		async countToDecide() {
 			if (!this.sees.decider) {
 				return
@@ -197,6 +208,7 @@ export default {
 				// The counter is a hint; «Por decidir» itself says when it cannot load.
 			}
 		},
+
 		async countToRegister() {
 			if (!this.roles.hrOfficer) {
 				return
@@ -207,6 +219,7 @@ export default {
 				// The counter is a hint; «Por registrar» itself says when it cannot load.
 			}
 		},
+
 		async checkRecountOffer() {
 			if (!this.roles.hrOfficer) {
 				return
@@ -217,12 +230,22 @@ export default {
 				// The banner is a hint; «Ajustes › Normativa» itself says when it cannot load.
 			}
 		},
-		/** A Request its sidebar just withdrew or asked the Cancellation of: the sidebar and the list show it as it is now. */
+
+		/**
+		 * A Request its sidebar just withdrew or asked the Cancellation of: the sidebar and the list show it as it is now.
+		 *
+		 * @param request
+		 */
 		changed(request) {
 			this.opened = request
 			this.version++
 		},
-		/** A Request just sent opens in «Mis solicitudes», with its sidebar. */
+
+		/**
+		 * A Request just sent opens in «Mis solicitudes», with its sidebar.
+		 *
+		 * @param request
+		 */
 		sent(request) {
 			this.requesting = false
 			this.show('my-requests')

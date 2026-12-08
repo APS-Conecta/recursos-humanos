@@ -12,7 +12,8 @@
 			<NcNoteCard v-else-if="done" type="success">
 				Registrada con folio {{ done.folio }}: {{ typeName(done).toLowerCase() }} de {{ done.person.name }}, {{ rangeText(done) }}. Ya cambió su saldo y le llegó un aviso.
 			</NcNoteCard>
-			<NcEmptyContent v-if="requests.length === 0"
+			<NcEmptyContent
+				v-if="requests.length === 0"
 				name="Nada por registrar"
 				description="Cuando una jefatura o el Director/a apruebe una solicitud o confirme una anulación, aparece aquí.">
 				<template #icon>
@@ -23,7 +24,11 @@
 				<p class="rh-hint">
 					{{ requests.length === 1 ? '1 solicitud por registrar' : `${requests.length} solicitudes por registrar` }}: aprobadas, del Director/a con decisión externa o con anulación confirmada, la más antigua primero. El saldo cambia recién cuando la registras.
 				</p>
-				<article v-for="request in requests" :key="request.id" class="rh-card" :aria-label="`Solicitud de ${request.person.name}`">
+				<article
+					v-for="request in requests"
+					:key="request.id"
+					class="rh-card"
+					:aria-label="`Solicitud de ${request.person.name}`">
 					<div class="rh-card__head">
 						<div>
 							<strong>{{ request.person.name }}</strong>
@@ -32,10 +37,22 @@
 							</div>
 						</div>
 						<div>
-							<NcChip v-if="request.person.shift" text="Personal de turno" no-close />
-							<NcChip v-if="request.late" :text="LATE.name" :variant="LATE.variant" no-close />
-							<NcChip v-if="request.cancellation === 'confirmed'" :text="CANCELLATIONS.confirmed.name" :variant="CANCELLATIONS.confirmed.variant" no-close />
-							<NcChip v-else :text="STATES[request.state].name" :variant="STATES[request.state].variant" no-close />
+							<NcChip v-if="request.person.shift" text="Personal de turno" noClose />
+							<NcChip
+								v-if="request.late"
+								:text="LATE.name"
+								:variant="LATE.variant"
+								noClose />
+							<NcChip
+								v-if="request.cancellation === 'confirmed'"
+								:text="CANCELLATIONS.confirmed.name"
+								:variant="CANCELLATIONS.confirmed.variant"
+								noClose />
+							<NcChip
+								v-else
+								:text="STATES[request.state].name"
+								:variant="STATES[request.state].variant"
+								noClose />
 						</div>
 					</div>
 					<dl class="rh-record">
@@ -73,26 +90,30 @@
 						</template>
 					</dl>
 					<form v-if="request.state === 'pending'" class="rh-form" @submit.prevent="register(request, 'outside-registration')">
-						<NcTextField :model-value="documents[request.id]?.number ?? ''"
+						<NcTextField
+							:modelValue="documents[request.id]?.number ?? ''"
 							label="N° del documento externo"
 							placeholder="Por ejemplo: decreto alcaldicio N° 456."
-							@update:model-value="documents[request.id] = { ...documents[request.id], number: $event }" />
-						<NcDateTimePickerNative :id="`rh-document-${request.id}`"
-							:model-value="asDate(documents[request.id]?.date)"
+							@update:modelValue="documents[request.id] = { ...documents[request.id], number: $event }" />
+						<NcDateTimePickerNative
+							:id="`rh-document-${request.id}`"
+							:modelValue="asDate(documents[request.id]?.date)"
 							type="date"
 							label="Fecha del documento"
-							@update:model-value="documents[request.id] = { ...documents[request.id], date: asDay($event) }" />
+							@update:modelValue="documents[request.id] = { ...documents[request.id], date: asDay($event) }" />
 					</form>
 					<form v-else-if="adjusting === request.id" class="rh-form" @submit.prevent="adjust(request)">
-						<NcTextField v-model="days"
+						<NcTextField
+							v-model="days"
 							type="number"
 							min="0.5"
 							step="0.5"
 							label="Días del turno" />
-						<NcTextArea v-model="reason"
+						<NcTextArea
+							v-model="reason"
 							label="Motivo del ajuste (obligatorio)"
 							placeholder="Por ejemplo: turno 4x4, en esas fechas tiene cuatro días de turno."
-							:helper-text="`La app contó ${number(request.days)} de lunes a viernes. El motivo queda en el recorrido de la solicitud.`" />
+							:helperText="`La app contó ${number(request.days)} de lunes a viernes. El motivo queda en el recorrido de la solicitud.`" />
 					</form>
 					<p v-if="errors[request.id]" class="rh-error">
 						{{ errors[request.id] }}
@@ -120,7 +141,11 @@
 							</NcButton>
 						</template>
 						<template v-else>
-							<NcButton v-if="request.person.shift" variant="secondary" :disabled="busy" @click="startAdjusting(request)">
+							<NcButton
+								v-if="request.person.shift"
+								variant="secondary"
+								:disabled="busy"
+								@click="startAdjusting(request)">
 								Ajustar días
 							</NcButton>
 							<NcButton variant="primary" :disabled="busy" @click="register(request, 'registration')">
@@ -148,7 +173,7 @@ import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, number, quantityWord } from './days.js'
 import { mdiClipboardCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
-import { CANCELLATIONS, LATE, STATES, balanceAfter, capacityText, latestStep, rangeText, typeName } from './requests.js'
+import { balanceAfter, CANCELLATIONS, capacityText, LATE, latestStep, rangeText, STATES, typeName } from './requests.js'
 
 /**
  * «Por registrar» (recursos-humanos#7): the approved Requests, oldest first, each with the Balance
@@ -177,9 +202,11 @@ export default {
 		errors: {},
 		busy: false,
 	}),
+
 	mounted() {
 		this.load()
 	},
+
 	methods: {
 		async load() {
 			try {
@@ -189,15 +216,23 @@ export default {
 				this.state = 'failed'
 			}
 		},
+
 		startAdjusting(request) {
 			this.adjusting = request.id
 			this.days = String(request.adjustedDays ?? request.days)
 			this.reason = ''
 		},
+
 		async adjust(request) {
 			await this.save(request, () => ocsPost(`requests/${request.id}/adjustment`, { days: Number(this.days), reason: this.reason }))
 		},
-		/** «Registrar», with the outside document for the Director's Request, or «Registrar anulación», by the route under the Request. */
+
+		/**
+		 * «Registrar», with the outside document for the Director's Request, or «Registrar anulación», by the route under the Request.
+		 *
+		 * @param request
+		 * @param path
+		 */
 		async register(request, path) {
 			const { number = '', date = '' } = this.documents[request.id] ?? {}
 			const document = path === 'outside-registration' ? { documentNumber: number, documentDate: date } : undefined
@@ -208,6 +243,7 @@ export default {
 				this.$emit('registered')
 			}
 		},
+
 		async save(request, call) {
 			this.busy = true
 			this.errors = { ...this.errors, [request.id]: '' }

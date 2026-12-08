@@ -160,7 +160,7 @@ class Access {
 
 	/**
 	 * @return list<string> the enabled accounts in the group, sorted, as its members are now: a
-	 * background-job worker runs for long, and getUsers() keeps the members it read first.
+	 *                      background-job worker runs for long, and getUsers() keeps the members it read first.
 	 */
 	private function enabledIn(string $group): array {
 		$uids = [];

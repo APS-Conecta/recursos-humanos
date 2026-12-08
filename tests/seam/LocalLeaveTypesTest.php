@@ -6,7 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
-
 /**
  * Local leave types (recursos-humanos#11): an HR officer adds the establishment's own permisos,
  * counted in days or hours, in días hábiles or corridos; each grants its days or hours per year
@@ -210,7 +209,6 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		self::assertSame([422, ['message' => 'Ya hay un tipo de permiso con ese nombre.']],
 			self::answer(self::adds(self::$officer, ['name' => ' ' . mb_strtoupper($name) . ' '])));
 	}
-
 
 	/** A name no other run has used. */
 	private static function unique(string $name): string {

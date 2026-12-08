@@ -121,7 +121,10 @@ El arnés es el de «IA», que es el de Estadística. Con Docker, Node 24, `make
 
 - `npm ci && npm run build`: el paquete de `js/`, que no se versiona.
 - `make aps-drift`: prueba que las copias de aps-common (`vendor/aps/common/src`, `src/aps`) son iguales al paquete.
-- `make test`: las compuertas estáticas, en un contenedor PHP sin Nextcloud.
+- `make test`: las compuertas estáticas, en un contenedor PHP sin Nextcloud, después de `make style`.
+- `make style`: un estilo de código por lenguaje, el de su herramienta estándar (ESLint de Nextcloud, su estándar de
+  PHP con php-cs-fixer y ShellCheck); `make format` escribe lo que esas herramientas corrigen. El tema lo comprueba el
+  chequeo de estilo compartido de la organización (`style` en `.github/workflows/ci.yml`).
 - `make deps && make instance-up`: una instancia desechable de Nextcloud 34 con PostgreSQL 18 en
   http://localhost:8094 (admin / admin), con los grupos de cargo y la categoría `cat-jefaturas` que crea la suite, la
   app Carpetas de equipo, el registro de auditoría (`instance-up` en el `Makefile`), un trabajador que corre la

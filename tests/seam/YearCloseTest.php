@@ -285,7 +285,6 @@ class YearCloseTest extends SeamTestCase {
 		}
 	}
 
-
 	/**
 	 * The person asks to accumulate this year's Annual leave, the Director approves it and HR
 	 * registers it.

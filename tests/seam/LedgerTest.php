@@ -6,7 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
-
 /**
  * Rule versions, the Ledger and «Mis días» balances (recursos-humanos#5): the law's numbers as
  * dated Rule versions; a complete record under the Estatuto APS receives the year's Annual leave,
