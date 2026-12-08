@@ -11,7 +11,7 @@
 ## Qué hace
 
 - Una persona pide su feriado legal, sus días administrativos y los demás permisos de la Ley 19.378; su jefatura directa decide la solicitud por delegación del Director/a, y Recursos Humanos registra la aprobada: solo entonces cambia el saldo.
-- El saldo es la suma de movimientos fechados que no se borran; un año cerrado no recibe movimientos, y lo que cae en él se escribe en el año siguiente.
+- El saldo es la suma de movimientos fechados que no se borran; un año cerrado no recibe movimientos, y una corrección que cae en él se escribe en el año que sigue al último año cerrado.
 - Cuenta los días hábiles sin los fines de semana ni los días feriados nacionales, regionales y locales; la lista nacional viaja con la aplicación, y la revisión en línea le suma los días que se anuncian tarde.
 - Después de una escritura por la API v1 o de un movimiento escrito, reescribe la planilla de respaldo «Planilla de respaldo.xlsx» en la carpeta de equipo `Unidades/Recursos Humanos`; al registrar una solicitud, genera su comprobante en PDF.
 - Ofrece a otras aplicaciones la API OCS v1, descrita en `openapi.json`, y emite eventos de Nextcloud en los cambios de estado de una solicitud y en los movimientos escritos, que la aplicación `webhook_listeners` de Nextcloud puede reenviar a otros sistemas.
