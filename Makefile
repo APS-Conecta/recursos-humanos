@@ -82,7 +82,7 @@ instance-up:
 	$(OCC) app:enable recursos_humanos
 	# Nextcloud's audit log, which the app writes one line to per audited action. admin_audit
 	# writes at info, below the default warn level: let its lines through, and only its
-	# (auditoria's Makefile).
+	# lines, via log.condition.
 	$(OCC) app:enable admin_audit
 	$(OCC) config:system:set log.condition apps 0 --value=admin_audit
 	# Restart AFTER enabling: the web workers cache the route collection and the enabled apps
