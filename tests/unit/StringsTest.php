@@ -11,7 +11,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
 /**
- * What a person reads is Spanish, written as literals, in tú as the mockup writes it (AGENTS.md,
+ * What a person reads is Spanish in tú (AGENTS.md, Language) and written as literals (AGENTS.md,
  * Strings; recursos-humanos#1, Testing Decisions). Two mechanical halves of that rule: no
  * translation layer, and no «usted» imperative opening a sentence.
  */
