@@ -38,10 +38,11 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
   them from the current year, never from a day that "today" may already have passed. CI runs the two testsuites of
   `phpunit.seam.xml` at once, each on its own instance (the `seam` job in `ci.yml`): a seam test must pass in its part
   alone, and `YearCloseTest` must stay last in its part.
-- **Gate before opening a PR**, what `ci.yml`, `release.yml` and `aps-agent-rules.yml` run: `make aps-drift`
-  (aps-common cloned beside this repo); `npm ci`; `npm run lint-js`; `make bundles`; `make test`; the org's shared
-  style check at the commit the `style` job of `.github/workflows/ci.yml` pins; the org's agent rules check at the
-  commit `.github/workflows/aps-agent-rules.yml` pins; `make deps && make instance-up && make test-seam`; `make
+- **Gate before opening a PR**, what `ci.yml`, `release.yml`, `aps-agent-rules.yml` and `aps-voice-check.yml` run:
+  `make aps-drift` (aps-common cloned beside this repo); `npm ci`; `npm run lint-js`; `make bundles`; `make test`; the
+  org's shared style check at the commit the `style` job of `.github/workflows/ci.yml` pins; the org's agent rules
+  check at the commit `.github/workflows/aps-agent-rules.yml` pins; the org's voice check at the commit and over the
+  paths `.github/workflows/aps-voice-check.yml` names; `make deps && make instance-up && make test-seam`; `make
   openapi` with no drift in `openapi.json`; then `make instance-clean`.
 - **`src/` changed → `npm run build`**: `js/` is build output, ignored. Never commit `js/`, `*.js.map` or
   `node_modules/`.
