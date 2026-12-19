@@ -7,6 +7,16 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-19
+
+### Changed
+
+- Documentation, CI and aps-common copies: AGENTS.md opens with the org's shared agent rules, rendered again at later
+  commits, and CI runs the org's agent rules check (#81, #82, #85); CI runs the org's shared voice check, pinned by
+  commit SHA, and StringsTest drops its «usted» rule, which that check covers (#83, #84); the Makefile's audit-log
+  comment names the technique, not its source repo (#77); and the aps-common copies follow aps-common (#87, #89,
+  #94).
+
 ## [0.1.1] - 2026-12-08
 
 ### Changed
