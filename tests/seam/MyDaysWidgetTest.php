@@ -8,9 +8,9 @@ namespace OCA\RecursosHumanos\Tests\Seam;
 
 /**
  * The «Mis días» Dashboard widget (recursos-humanos#90), through the Dashboard's widget-items API:
- * a staff member reads their next Registered absences, soonest first, then this year's Available
- * days of each of their own Leave types, in «Mis días»'s order; without a record, the widget's
- * empty text; nothing of anyone else's.
+ * a staff member reads their next Registered absence, this year's Available days of each of their
+ * own Leave types, in «Mis días»'s order, then their later Registered absences; without a record,
+ * the widget's empty text; nothing of anyone else's.
  */
 class MyDaysWidgetTest extends SeamTestCase {
 	private const WIDGET = 'recursos_humanos-mis-dias';
@@ -20,6 +20,8 @@ class MyDaysWidgetTest extends SeamTestCase {
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
 		self::joins(self::$officer, 'role-recursos-humanos');
+		$recorded = self::ocs(self::$officer, 'POST', self::APP . '/settings/delegation', ['number' => '14', 'date' => self::thisYear() . '-01-01']);
+		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
 	}
 
 	public function testAStaffMemberReadsTheAvailableDaysOfEachOfTheirOwnLeaveTypes(): void {
@@ -41,29 +43,44 @@ class MyDaysWidgetTest extends SeamTestCase {
 			'the pending day comes off its own person\'s Available');
 	}
 
-	public function testTheNextRegisteredAbsencesComeFirstAndOnlyTheViewersOwn(): void {
+	public function testOnlyTheViewersOwnRegisteredAbsencesFromTodayOnShowTheNextOneFirst(): void {
+		$jefatura = self::staff(self::$officer);
 		$staff = self::person();
-		$rut = self::completes(self::$officer, $staff);
-		$other = self::person();
-		$otherRut = self::completes(self::$officer, $other);
+		$rut = self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
+		$otherRut = self::completes(self::$officer, self::person());
 		$yesterday = date('Y-m-d', strtotime(self::today() . ' -1 day'));
-		foreach ([[$rut, $yesterday], [$rut, self::today()], [$otherRut, self::today()]] as [$whose, $day]) {
-			self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $whose, 'from' => $day, 'to' => $day])['status']);
-		}
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $yesterday, 'to' => $yesterday])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $otherRut, 'from' => self::today(), 'to' => self::today()])['status']);
+		$id = self::approved($jefatura, $staff, 'unpaidLeave', self::today(), self::today());
 
+		self::assertSame([], self::absences(self::widget($staff)['items']),
+			'an approved Request waits for HR, yesterday\'s Sick leave has passed, and another person\'s is theirs');
+
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::APP . "/requests/$id/registration")['status']);
 		$items = self::widget($staff)['items'];
 
-		self::assertStringStartsWith(sprintf('Ausencia el %d de ', (int)substr(self::today(), 8, 2)), $items[0]['title'], 'today\'s, first; yesterday\'s has passed');
-		self::assertSame('Licencia médica', $items[0]['subtitle'], 'the person reads their own Sick leave by its name');
+		self::assertSame(["request-$id"], array_column(self::absences($items), 'sinceId'), 'the Registered one, only the viewer\'s own');
+		self::assertSame("request-$id", $items[0]['sinceId'], 'the next absence leads, before the Available days');
+		self::assertSame('Ausencia', $items[0]['title']);
+		self::assertStringStartsWith(sprintf('El %d de ', (int)substr(self::today(), 8, 2)), $items[0]['subtitle']);
+		self::assertStringEndsWith(' · Sin goce de remuneraciones', $items[0]['subtitle']);
 		self::assertStringEndsWith('/apps/recursos_humanos/#mis-solicitudes', $items[0]['link']);
-		self::assertSame(['Licencia médica'], array_values(array_intersect(array_column($items, 'subtitle'), ['Licencia médica'])), 'one absence: their own');
+		self::assertStringEndsWith('/recursos_humanos/img/app-dark.svg', $items[0]['iconUrl']);
 	}
 
 	public function testWithoutARecordTheWidgetShowsItsEmptyText(): void {
 		$widget = self::widget(self::person());
 
 		self::assertSame([], $widget['items']);
-		self::assertSame('No tienes saldos ni ausencias próximas.', $widget['emptyContentMessage']);
+		self::assertSame('No tienes saldos ni próximas ausencias.', $widget['emptyContentMessage']);
+	}
+
+	/**
+	 * @param list<array<string, mixed>> $items
+	 * @return list<array<string, mixed>> the items that are absences
+	 */
+	private static function absences(array $items): array {
+		return array_values(array_filter($items, static fn (array $item): bool => str_starts_with($item['sinceId'], 'request-')));
 	}
 
 	/**
