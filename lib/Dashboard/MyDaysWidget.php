@@ -7,12 +7,15 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Dashboard;
 
 use OCA\RecursosHumanos\AppInfo\Application;
+use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\People\People;
+use OCA\RecursosHumanos\Requests\Deciders;
 use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\Requests\RequestState;
 use OCA\RecursosHumanos\Spanish;
 use OCA\RecursosHumanos\WorkingDays\Unit;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Dashboard\IAPIWidgetV2;
 use OCP\Dashboard\IIconWidget;
 use OCP\Dashboard\Model\WidgetItem;
@@ -20,14 +23,17 @@ use OCP\Dashboard\Model\WidgetItems;
 use OCP\IURLGenerator;
 
 /**
- * The «Mis días» Dashboard widget (IntraVox#34), all of it the viewer's own: their next Registered
- * absence, this year's Available days of each of their Leave types, then their later Registered
- * absences, soonest first.
+ * The «Mis días» Dashboard widget (IntraVox#34): for a Jefatura or a Stand-in, first the Requests
+ * waiting for their decision and who in their team is absent today; then, of the viewer's own, their
+ * next Registered absence, this year's Available days of each of their Leave types and their later
+ * Registered absences, soonest first.
  */
 class MyDaysWidget implements IAPIWidgetV2, IIconWidget {
 	public function __construct(
 		private People $people,
 		private Requests $requests,
+		private Deciders $deciders,
+		private ITimeFactory $time,
 		private IURLGenerator $url,
 	) {
 	}
@@ -69,9 +75,31 @@ class MyDaysWidget implements IAPIWidgetV2, IIconWidget {
 			sprintf('Disponible: %s de %s', Spanish::number($balance['available']),
 				Spanish::quantity($balance['granted'], Measure::from($balance['measure']), Unit::from($balance['unit']))),
 			$this->getUrl(), $this->getIconUrl(), $balance['leaveType']), $this->people->mine($userId)['days']['balances'] ?? []);
-		// The next absence leads, so that a short list, such as IntraVox's three items, still shows it.
-		$items = [...array_slice($absences, 0, 1), ...$balances, ...array_slice($absences, 1)];
+		// The next absence leads the viewer's own, so that a short list, such as IntraVox's three items, still shows it.
+		$items = [...$this->decisions($userId), ...$this->awayToday($userId), ...array_slice($absences, 0, 1), ...$balances, ...array_slice($absences, 1)];
 		return new WidgetItems(array_slice($items, 0, $limit), 'No tienes saldos ni próximas ausencias.');
+	}
+
+	/** @return list<WidgetItem> the Requests waiting for the viewer's decision, oldest first */
+	private function decisions(string $userId): array {
+		return array_map(fn (array $request): WidgetItem => new WidgetItem('Por decidir: ' . $request['person']['name'],
+			$request['leaveTypeTitle'] . ' · ' . Spanish::range($request['from'], $request['to']),
+			$this->link('por-decidir'), $this->getIconUrl(), 'decision-' . $request['id']), $this->requests->toDecide($userId)['requests']);
+	}
+
+	/** @return list<WidgetItem> the viewer's team members absent today, with their dates only */
+	private function awayToday(string $userId): array {
+		$today = Day::today($this->time);
+		$items = [];
+		foreach ($this->deciders->team($userId) as $person) {
+			foreach ($this->requests->ofTeamMember($userId, $person->getUid())['absences'] as $line) {
+				if ($line['from'] <= $today) {
+					$items[] = new WidgetItem('Ausente hoy: ' . $line['person']['name'], ucfirst(Spanish::range($line['from'], $line['to'])),
+						$this->link('mi-equipo'), $this->getIconUrl(), 'away-' . $line['id']);
+				}
+			}
+		}
+		return $items;
 	}
 
 	private function link(string $page): string {
