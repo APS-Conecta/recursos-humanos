@@ -108,8 +108,8 @@ const PAGES = [
 	{ id: 'settings', name: 'Ajustes', icon: mdiCogOutline, role: 'settings', caption: 'Recursos Humanos', component: SettingsPage },
 ]
 
-/** The pages a link may open by its #fragment, as the notifications do (Notifier). */
-const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'por-registrar': 'registrations', personal: 'staff', ajustes: 'settings' }
+/** The pages a link may open by its #fragment, as the notifications (Notifier) and the «Mis días» widget do. */
+const LINKS = { 'mis-dias': 'my-days', 'mis-solicitudes': 'my-requests', 'por-decidir': 'decisions', 'mi-equipo': 'team', 'por-registrar': 'registrations', personal: 'staff', ajustes: 'settings' }
 
 export default {
 	name: 'App',

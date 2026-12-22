@@ -11,7 +11,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - The «Mis días» dashboard widget (#90; APS-Conecta/IntraVox#34), `recursos_humanos-mis-dias`, all of it the
   viewer's own: their next Registered absence, this year's Available days of each of their Leave types, then their
-  later Registered absences, for any page that shows Nextcloud dashboard widgets, such as IntraVox's app block.
+  later Registered absences, for any page that shows Nextcloud dashboard widgets, such as IntraVox's app block. For a
+  Jefatura or a Stand-in it first lists the Requests waiting for their decision and the team members absent today, by
+  their dates only (#91); the app opens «Mi equipo» at `#mi-equipo`.
 
 ## [0.1.3] - 2026-12-19
 

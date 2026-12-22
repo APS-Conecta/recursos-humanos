@@ -10,7 +10,8 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * The «Mis días» Dashboard widget (recursos-humanos#90), through the Dashboard's widget-items API:
  * a staff member reads their next Registered absence, this year's Available days of each of their
  * own Leave types, in «Mis días»'s order, then their later Registered absences; without a record,
- * the widget's empty text; nothing of anyone else's.
+ * the widget's empty text; nothing of anyone else's. A Jefatura reads first the Requests waiting
+ * for their decision and who in their team is absent today, by dates only (recursos-humanos#91).
  */
 class MyDaysWidgetTest extends SeamTestCase {
 	private const WIDGET = 'recursos_humanos-mis-dias';
@@ -66,6 +67,43 @@ class MyDaysWidgetTest extends SeamTestCase {
 		self::assertStringEndsWith(' · Sin goce de remuneraciones', $items[0]['subtitle']);
 		self::assertStringEndsWith('/apps/recursos_humanos/#mis-solicitudes', $items[0]['link']);
 		self::assertStringEndsWith('/recursos_humanos/img/app-dark.svg', $items[0]['iconUrl']);
+	}
+
+	public function testAJefaturaReadsTheRequestsWaitingForThemAndWhoInTheirTeamIsAbsentTodayAndAStaffMemberNeither(): void {
+		$jefatura = self::person();
+		$jefaturaRut = self::completes(self::$officer, $jefatura);
+		$asking = self::person();
+		self::completes(self::$officer, $asking, ['jefatura' => $jefatura]);
+		$awayRut = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
+		$laterRut = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
+		$waiting = self::asks($asking, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
+		$sick = self::recordsSickLeave(self::$officer, ['rut' => $awayRut, 'from' => self::today(), 'to' => self::today()]);
+		self::assertSame(201, $sick['status']);
+		$nextYear = self::march(1, 0, self::thisYear() + 1);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $laterRut, 'from' => $nextYear, 'to' => $nextYear])['status']);
+		$away = 'away-' . $sick['data']['request']['id'];
+
+		$items = self::widget($jefatura)['items'];
+
+		self::assertSame(["decision-$waiting", $away], array_column(array_slice($items, 0, 2), 'sinceId'),
+			'the Request waiting for them, then the teammate absent today, before their own');
+		self::assertSame([$away], array_values(array_filter(array_column($items, 'sinceId'), static fn (string $id): bool => str_starts_with($id, 'away-'))),
+			'a teammate whose absence starts later is not absent today');
+		self::assertStringStartsWith('Por decidir: ', $items[0]['title']);
+		self::assertStringStartsWith('Días administrativos · ', $items[0]['subtitle']);
+		self::assertStringEndsWith('/apps/recursos_humanos/#por-decidir', $items[0]['link']);
+		self::assertStringStartsWith('Ausente hoy: ', $items[1]['title']);
+		self::assertStringStartsWith(sprintf('El %d de ', (int)substr(self::today(), 8, 2)), $items[1]['subtitle'], 'its dates only');
+		self::assertStringEndsWith('/apps/recursos_humanos/#mi-equipo', $items[1]['link']);
+		self::assertStringNotContainsString('Licencia médica', json_encode($items, JSON_UNESCAPED_UNICODE), 'a teammate\'s Sick leave never shows by its name');
+		$theirs = array_filter(array_column(self::widget($asking)['items'], 'sinceId'), static fn (string $id): bool => preg_match('/^(decision|away)-/', $id) === 1);
+		self::assertSame([], $theirs, 'a staff member decides nothing and leads nobody');
+
+		$standIn = self::person();
+		self::completes(self::$officer, $standIn);
+		self::assertSame(201, self::names(self::$officer, $jefaturaRut, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(["decision-$waiting", $away], array_column(array_slice(self::widget($standIn)['items'], 0, 2), 'sinceId'),
+			'a Stand-in, while their range runs, decides for the Jefatura and sees their team');
 	}
 
 	public function testWithoutARecordTheWidgetShowsItsEmptyText(): void {
