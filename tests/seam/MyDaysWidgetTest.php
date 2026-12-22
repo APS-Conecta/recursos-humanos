@@ -70,18 +70,25 @@ class MyDaysWidgetTest extends SeamTestCase {
 	}
 
 	public function testAJefaturaReadsTheRequestsWaitingForThemAndWhoInTheirTeamIsAbsentTodayAndAStaffMemberNeither(): void {
-		$jefatura = self::staff(self::$officer);
+		$jefatura = self::person();
+		$jefaturaRut = self::completes(self::$officer, $jefatura);
 		$asking = self::person();
 		self::completes(self::$officer, $asking, ['jefatura' => $jefatura]);
 		$awayRut = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
+		$laterRut = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
 		$waiting = self::asks($asking, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
 		$sick = self::recordsSickLeave(self::$officer, ['rut' => $awayRut, 'from' => self::today(), 'to' => self::today()]);
 		self::assertSame(201, $sick['status']);
+		$nextYear = self::march(1, 0, self::thisYear() + 1);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $laterRut, 'from' => $nextYear, 'to' => $nextYear])['status']);
+		$away = 'away-' . $sick['data']['request']['id'];
 
 		$items = self::widget($jefatura)['items'];
 
-		self::assertSame(["decision-$waiting", 'away-' . $sick['data']['request']['id']], array_column(array_slice($items, 0, 2), 'sinceId'),
+		self::assertSame(["decision-$waiting", $away], array_column(array_slice($items, 0, 2), 'sinceId'),
 			'the Request waiting for them, then the teammate absent today, before their own');
+		self::assertSame([$away], array_values(array_filter(array_column($items, 'sinceId'), static fn (string $id): bool => str_starts_with($id, 'away-'))),
+			'a teammate whose absence starts later is not absent today');
 		self::assertStringStartsWith('Por decidir: ', $items[0]['title']);
 		self::assertStringStartsWith('Días administrativos · ', $items[0]['subtitle']);
 		self::assertStringEndsWith('/apps/recursos_humanos/#por-decidir', $items[0]['link']);
@@ -91,6 +98,12 @@ class MyDaysWidgetTest extends SeamTestCase {
 		self::assertStringNotContainsString('Licencia médica', json_encode($items, JSON_UNESCAPED_UNICODE), 'a teammate\'s Sick leave never shows by its name');
 		$theirs = array_filter(array_column(self::widget($asking)['items'], 'sinceId'), static fn (string $id): bool => preg_match('/^(decision|away)-/', $id) === 1);
 		self::assertSame([], $theirs, 'a staff member decides nothing and leads nobody');
+
+		$standIn = self::person();
+		self::completes(self::$officer, $standIn);
+		self::assertSame(201, self::names(self::$officer, $jefaturaRut, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(["decision-$waiting", $away], array_column(array_slice(self::widget($standIn)['items'], 0, 2), 'sinceId'),
+			'a Stand-in, while their range runs, decides for the Jefatura and sees their team');
 	}
 
 	public function testWithoutARecordTheWidgetShowsItsEmptyText(): void {

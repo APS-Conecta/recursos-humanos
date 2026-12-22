@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Dashboard;
 
+use APS\Common\Text;
 use OCA\RecursosHumanos\AppInfo\Application;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Ledger\Measure;
@@ -80,14 +81,16 @@ class MyDaysWidget implements IAPIWidgetV2, IIconWidget {
 		return new WidgetItems(array_slice($items, 0, $limit), 'No tienes saldos ni próximas ausencias.');
 	}
 
-	/** @return list<WidgetItem> the Requests waiting for the viewer's decision, oldest first */
+	/** @return list<WidgetItem> the Requests waiting for the viewer's decision, oldest first, named as «Por decidir» names them */
 	private function decisions(string $userId): array {
 		return array_map(fn (array $request): WidgetItem => new WidgetItem('Por decidir: ' . $request['person']['name'],
-			$request['leaveTypeTitle'] . ' · ' . Spanish::range($request['from'], $request['to']),
+			($request['cancellation'] === 'asked' ? 'Anulación · ' : '') . ($request['kind'] === 'accumulation'
+				? sprintf('Acumulación del feriado legal %d', Day::year($request['to']))
+				: $request['leaveTypeTitle'] . ' · ' . Spanish::range($request['from'], $request['to'])),
 			$this->link('por-decidir'), $this->getIconUrl(), 'decision-' . $request['id']), $this->requests->toDecide($userId)['requests']);
 	}
 
-	/** @return list<WidgetItem> the viewer's team members absent today, with their dates only */
+	/** @return list<WidgetItem> the viewer's team members absent today, one each, with their dates only, by name */
 	private function awayToday(string $userId): array {
 		$today = Day::today($this->time);
 		$items = [];
@@ -96,9 +99,11 @@ class MyDaysWidget implements IAPIWidgetV2, IIconWidget {
 				if ($line['from'] <= $today) {
 					$items[] = new WidgetItem('Ausente hoy: ' . $line['person']['name'], ucfirst(Spanish::range($line['from'], $line['to'])),
 						$this->link('mi-equipo'), $this->getIconUrl(), 'away-' . $line['id']);
+					break;
 				}
 			}
 		}
+		usort($items, static fn (WidgetItem $a, WidgetItem $b): int => strcmp(Text::fold($a->getTitle()), Text::fold($b->getTitle())));
 		return $items;
 	}
 
