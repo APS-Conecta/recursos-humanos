@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - The «Mis días» dashboard widget (#90; APS-Conecta/IntraVox#34), `recursos_humanos-mis-dias`, all of it the
