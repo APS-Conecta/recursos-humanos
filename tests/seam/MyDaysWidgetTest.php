@@ -8,8 +8,9 @@ namespace OCA\RecursosHumanos\Tests\Seam;
 
 /**
  * The «Mis días» Dashboard widget (recursos-humanos#90), through the Dashboard's widget-items API:
- * a staff member reads this year's Available days of each of their own Leave types, in «Mis
- * días»'s order; without a record, the widget's empty text; nothing of anyone else's.
+ * a staff member reads their next Registered absences, soonest first, then this year's Available
+ * days of each of their own Leave types, in «Mis días»'s order; without a record, the widget's
+ * empty text; nothing of anyone else's.
  */
 class MyDaysWidgetTest extends SeamTestCase {
 	private const WIDGET = 'recursos_humanos-mis-dias';
@@ -40,11 +41,29 @@ class MyDaysWidgetTest extends SeamTestCase {
 			'the pending day comes off its own person\'s Available');
 	}
 
+	public function testTheNextRegisteredAbsencesComeFirstAndOnlyTheViewersOwn(): void {
+		$staff = self::person();
+		$rut = self::completes(self::$officer, $staff);
+		$other = self::person();
+		$otherRut = self::completes(self::$officer, $other);
+		$yesterday = date('Y-m-d', strtotime(self::today() . ' -1 day'));
+		foreach ([[$rut, $yesterday], [$rut, self::today()], [$otherRut, self::today()]] as [$whose, $day]) {
+			self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $whose, 'from' => $day, 'to' => $day])['status']);
+		}
+
+		$items = self::widget($staff)['items'];
+
+		self::assertStringStartsWith(sprintf('Ausencia el %d de ', (int)substr(self::today(), 8, 2)), $items[0]['title'], 'today\'s, first; yesterday\'s has passed');
+		self::assertSame('Licencia médica', $items[0]['subtitle'], 'the person reads their own Sick leave by its name');
+		self::assertStringEndsWith('/apps/recursos_humanos/#mis-solicitudes', $items[0]['link']);
+		self::assertSame(['Licencia médica'], array_values(array_intersect(array_column($items, 'subtitle'), ['Licencia médica'])), 'one absence: their own');
+	}
+
 	public function testWithoutARecordTheWidgetShowsItsEmptyText(): void {
 		$widget = self::widget(self::person());
 
 		self::assertSame([], $widget['items']);
-		self::assertSame('No tienes saldos.', $widget['emptyContentMessage']);
+		self::assertSame('No tienes saldos ni ausencias próximas.', $widget['emptyContentMessage']);
 	}
 
 	/**
