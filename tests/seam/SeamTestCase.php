@@ -146,9 +146,16 @@ abstract class SeamTestCase extends TestCase {
 		return $staff;
 	}
 
-	/** A RUT no other run has used, in its canonical form 12345678-5. */
+	/** The RUT bodies a run can draw, 10,000,000 to 29,999,999. */
+	private const RUT_BODIES = 20_000_000;
+	/** How many RUTs this run has drawn, and where its walk through the bodies began. */
+	private static int $drawn = 0;
+	private static ?int $rutStart = null;
+
+	/** A RUT this run has not drawn before, in its canonical form 12345678-5: a random start, then one body after another. */
 	protected static function rut(): string {
-		$body = (string)random_int(10_000_000, 29_999_999);
+		self::$rutStart ??= random_int(0, self::RUT_BODIES - 1);
+		$body = (string)(10_000_000 + (self::$rutStart + self::$drawn++) % self::RUT_BODIES);
 		$sum = 0;
 		foreach (array_reverse(str_split($body)) as $i => $digit) {
 			$sum += (int)$digit * (2 + $i % 6);
