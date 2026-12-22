@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The «Mis días» dashboard widget (#90; APS-Conecta/IntraVox#34), `recursos_humanos-mis-dias`: this year's Available
+  days of each of the viewer's own Leave types, for any page that shows Nextcloud dashboard widgets, such as IntraVox's
+  app block.
+
 ## [0.1.3] - 2026-12-19
 
 ### Changed
