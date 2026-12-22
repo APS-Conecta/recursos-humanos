@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\RecursosHumanos\Tests\Seam;
+
+/**
+ * The «Mis días» Dashboard widget (recursos-humanos#90), through the Dashboard's widget-items API:
+ * a staff member reads this year's Available days of each of their own Leave types, in «Mis
+ * días»'s order; without a record, the widget's empty text; nothing of anyone else's.
+ */
+class MyDaysWidgetTest extends SeamTestCase {
+	private const WIDGET = 'recursos_humanos-mis-dias';
+
+	private static string $officer;
+
+	public static function setUpBeforeClass(): void {
+		self::$officer = self::person();
+		self::joins(self::$officer, 'role-recursos-humanos');
+	}
+
+	public function testAStaffMemberReadsTheAvailableDaysOfEachOfTheirOwnLeaveTypes(): void {
+		$staff = self::staff(self::$officer);
+		$jefatura = self::staff(self::$officer);
+		$other = self::person();
+		self::completes(self::$officer, $other, ['jefatura' => $jefatura]);
+		self::assertSame(201, self::asks($other, 'administrativeDay', self::march(1, 0), self::march(1, 0))['status']);
+
+		$items = self::widget($staff)['items'];
+
+		$balances = self::ocs($staff, 'GET', self::APP . '/me')['data']['person']['days']['balances'];
+		self::assertSame(array_column($balances, 'leaveTypeTitle'), array_column($items, 'title'), 'one item per Leave type, as «Mis días» lists them');
+		$subtitles = array_column($items, 'subtitle', 'sinceId');
+		self::assertSame('Disponible: 15 de 15 días hábiles', $subtitles['annualLeave']);
+		self::assertSame('Disponible: 6 de 6 días hábiles', $subtitles['administrativeDay'], 'another person\'s pending day is not this one\'s');
+		self::assertStringEndsWith('/apps/recursos_humanos/#mis-dias', $items[0]['link']);
+		self::assertSame('Disponible: 5 de 6 días hábiles', array_column(self::widget($other)['items'], 'subtitle', 'sinceId')['administrativeDay'],
+			'the pending day comes off its own person\'s Available');
+	}
+
+	public function testWithoutARecordTheWidgetShowsItsEmptyText(): void {
+		$widget = self::widget(self::person());
+
+		self::assertSame([], $widget['items']);
+		self::assertSame('No tienes saldos.', $widget['emptyContentMessage']);
+	}
+
+	/** @return array{items: list<array<string, mixed>>, emptyContentMessage: string} what the widget shows $person */
+	private static function widget(string $person): array {
+		$answer = self::ocs($person, 'GET', '/apps/dashboard/api/v2/widget-items?widgets%5B%5D=' . self::WIDGET);
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		return $answer['data'][self::WIDGET];
+	}
+}
