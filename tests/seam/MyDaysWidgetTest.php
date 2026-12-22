@@ -47,9 +47,14 @@ class MyDaysWidgetTest extends SeamTestCase {
 		self::assertSame('No tienes saldos.', $widget['emptyContentMessage']);
 	}
 
-	/** @return array{items: list<array<string, mixed>>, emptyContentMessage: string} what the widget shows $person */
+	/**
+	 * Other tests add Local leave types to the instance, so a record may hold more of them than the
+	 * Dashboard's default of 7 items.
+	 *
+	 * @return array{items: list<array<string, mixed>>, emptyContentMessage: string} what the widget shows $person, up to 30 items
+	 */
 	private static function widget(string $person): array {
-		$answer = self::ocs($person, 'GET', '/apps/dashboard/api/v2/widget-items?widgets%5B%5D=' . self::WIDGET);
+		$answer = self::ocs($person, 'GET', '/apps/dashboard/api/v2/widget-items?limit=30&widgets%5B%5D=' . self::WIDGET);
 		self::assertSame(200, $answer['status'], json_encode($answer['data']));
 		return $answer['data'][self::WIDGET];
 	}
