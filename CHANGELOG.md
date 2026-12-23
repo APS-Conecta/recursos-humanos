@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- While no Delegation is recorded, the Director decides the Requests of a person with a Jefatura or a Stand-in, or the
+  Subdirector when the Director is away; recording the Delegation hands the waiting Requests to the Jefaturas and
+  Stand-ins (#119).
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

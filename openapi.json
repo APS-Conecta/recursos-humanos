@@ -7564,7 +7564,7 @@
                         }
                     },
                     "422": {
-                        "description": "It is already decided, a Jefatura decides and HR has recorded no Delegation, or it asks more than Available in a year",
+                        "description": "It is already decided, or it asks more than Available in a year",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7804,7 +7804,7 @@
                         }
                     },
                     "422": {
-                        "description": "The reason is missing or too long, it is already decided, a Jefatura decides and HR has recorded no Delegation, or the Rule version in force forbids rejecting Annual leave",
+                        "description": "The reason is missing or too long, it is already decided, or the Rule version in force forbids rejecting Annual leave",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9778,7 +9778,7 @@
                         }
                     },
                     "422": {
-                        "description": "No Cancellation is asked, or a Jefatura decides and HR has recorded no Delegation",
+                        "description": "No Cancellation is asked",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10018,7 +10018,7 @@
                         }
                     },
                     "422": {
-                        "description": "No Cancellation is asked, a Jefatura decides and HR has recorded no Delegation, or the reason is missing or too long",
+                        "description": "No Cancellation is asked, or the reason is missing or too long",
                         "content": {
                             "application/json": {
                                 "schema": {
