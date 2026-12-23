@@ -477,12 +477,12 @@ class RequestsTest extends SeamTestCase {
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame(['year' => $year, 'days' => 13, 'unit' => 'habiles', 'errors' => [], 'warnings' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight, in its unit');
-		$asked = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => 'Quiero juntarlo con el del próximo año.']);
+		$asked = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => 'Quiero juntarlo con el del próximo año.'] + self::SIGNATURE);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];
 		self::assertSame(['accumulation', 'annualLeave', 'pending', 13, "$year-12-31", []], [$request['kind'], $request['leaveType'], $request['state'], $request['days'], $request['to'], $request['available']]);
 		self::assertSame(['annualLeaveAccumulation'], array_column($request['ruleVersions'], 'rule'));
-		self::assertSame([422, ['message' => "Ya pediste acumular tu feriado legal $year."]], self::answer(self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => ''])));
+		self::assertSame([422, ['message' => "Ya pediste acumular tu feriado legal $year."]], self::answer(self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => ''] + self::SIGNATURE)));
 		self::assertSame(["Ya pediste acumular tu feriado legal $year."], self::ocs($person, 'GET', self::API . '/requests/accumulation/preview')['data']['errors']);
 		self::assertSame(13, self::balance($person, 'annualLeave')['available'], 'an Accumulation sets no days aside');
 		self::assertSame("$person pide acumular su feriado legal $year", self::notification(self::$jefatura, $request['id'])['subject']);
@@ -507,7 +507,7 @@ class RequestsTest extends SeamTestCase {
 
 	public function testOnlyAPersonWithAnnualLeaveLeftAsksForAnAccumulation(): void {
 		$year = self::$year;
-		$asks = static fn (string $person): array => self::answer(self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => '']));
+		$asks = static fn (string $person): array => self::answer(self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => ''] + self::SIGNATURE));
 		self::assertSame([422, ['message' => 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.']], $asks(self::person()));
 		self::assertSame([422, ['message' => 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.']],
 			$asks(self::completed(self::$jefatura, ['regime' => 'honorarios'])));
@@ -520,7 +520,7 @@ class RequestsTest extends SeamTestCase {
 
 		self::assertSame([422, ['message' => "No te queda feriado legal $year sin usar para acumular."]], $asks($person));
 		self::assertSame([422, ['message' => 'El comentario va en a lo más 1000 caracteres.']],
-			self::answer(self::ocs(self::completed(self::$jefatura), 'POST', self::API . '/requests/accumulation', ['comment' => str_repeat('a', 1001)])));
+			self::answer(self::ocs(self::completed(self::$jefatura), 'POST', self::API . '/requests/accumulation', ['comment' => str_repeat('a', 1001)] + self::SIGNATURE)));
 	}
 
 	public function testThePersonWithdrawsAPendingRequestWhichLeavesNoMovementAndFreesAvailable(): void {
@@ -935,6 +935,41 @@ class RequestsTest extends SeamTestCase {
 		$ahead = self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => self::march(1, 0, $next), 'to' => self::march(1, 0, $next)])['data']['request']['id'];
 		self::assertSame([422, ['message' => 'La licencia médica la corrige Recursos Humanos.']],
 			self::answer(self::ocs($person, 'POST', self::API . "/requests/$ahead/cancellation")));
+	}
+
+	public function testEveryNewRequestIsRefusedWithoutAWrittenSignatureAndKeepsItTrimmedForWhoReadsIt(): void {
+		$person = self::completed(self::$jefatura);
+		$fees = self::completed(self::$jefatura, ['regime' => 'honorarios']);
+		$day = ['leaveType' => 'administrativeDay', 'from' => self::march(3, 0), 'to' => self::march(3, 0)];
+		// Each way a Request is made: who reads it back, and what the send answers with these fields of the written signature.
+		$ways = [
+			'asked' => [$person, static fn (array $signed): array => self::sends($person, $signed + $day)],
+			'on behalf' => [self::$officer, static fn (array $signed): array => self::sends(self::$officer, $signed + ['uid' => $person, 'from' => self::march(3, 1), 'to' => self::march(3, 1)] + $day)],
+			'Accumulation' => [$person, static fn (array $signed): array => self::ocs($person, 'POST', self::API . '/requests/accumulation', $signed + ['comment' => ''] + self::SIGNATURE)],
+			'Absence notice' => [$fees, static fn (array $signed): array => self::sends($fees, $signed + ['leaveType' => 'absenceNotice'] + $day)],
+			'Sick leave' => [self::$officer, static fn (array $signed): array => self::recordsSickLeave(self::$officer, $signed + ['uid' => $person, 'from' => self::march(4, 0), 'to' => self::march(4, 0)])],
+		];
+		$blank = [422, ['message' => 'Escribe los nombres y los apellidos.']];
+		$long = [422, ['message' => 'Los nombres y los apellidos van en a lo más 200 caracteres cada uno.']];
+		$atLimit = str_repeat('ñ', 200);
+		foreach ($ways as $way => [$reader, $send]) {
+			self::assertSame($blank, self::answer($send(['givenNames' => ''])), $way);
+			self::assertSame($blank, self::answer($send(['surnames' => '  '])), $way);
+			self::assertSame($long, self::answer($send(['givenNames' => $atLimit . 'ñ'])), $way);
+			self::assertSame($long, self::answer($send(['surnames' => $atLimit . 'ñ'])), $way);
+
+			$sent = $send(['givenNames' => " $atLimit ", 'surnames' => "  Rojas Díaz\n"]);
+
+			self::assertSame(201, $sent['status'], $way . ' ' . json_encode($sent['data']));
+			$written = ['givenNames' => $atLimit, 'surnames' => 'Rojas Díaz'];
+			self::assertSame($written, $sent['data']['request']['writtenSignature'], $way);
+			self::assertSame($written, self::ocs($reader, 'GET', self::API . '/requests/' . $sent['data']['request']['id'])['data']['request']['writtenSignature'], $way);
+		}
+		// The Jefatura reads the Sick leave as «Ausente», so without its written signature; the person reads it.
+		$sick = self::mine($person)[0]['id'];
+		$read = static fn (string $viewer): array => self::ocs($viewer, 'GET', self::API . "/requests/$sick")['data']['request'];
+		self::assertSame(['absent', null], [$read(self::$jefatura)['leaveType'], $read(self::$jefatura)['writtenSignature']]);
+		self::assertSame(['sickLeave', 'Rojas Díaz'], [$read($person)['leaveType'], $read($person)['writtenSignature']['surnames']]);
 	}
 
 	public function testASickLeaveOverARegisteredAnnualLeaveReturnsNoDayAndSaysSoByTheEstablishmentRule(): void {

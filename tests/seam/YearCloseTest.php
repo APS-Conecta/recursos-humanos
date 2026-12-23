@@ -289,7 +289,7 @@ class YearCloseTest extends SeamTestCase {
 	 * @return array{status: int, data: mixed} the send
 	 */
 	private static function accumulates(string $person): array {
-		$sent = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => '']);
+		$sent = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => ''] + self::SIGNATURE);
 		self::assertSame(201, $sent['status'], json_encode($sent['data']));
 		$id = $sent['data']['request']['id'];
 		self::assertSame(201, self::ocs(self::$director, 'POST', self::API . "/requests/$id/approval")['status']);
