@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Changed
 
 - «Carga inicial» corrects records in bulk (#118): its template has one row per record with its current values, and the
