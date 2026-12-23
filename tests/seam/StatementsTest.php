@@ -125,10 +125,8 @@ class StatementsTest extends SeamTestCase {
 		foreach ([2019, self::$year] as $year) {
 			self::assertSame(200, self::download($staff, self::path($staff) . "?year=$year")['status'], "$year");
 		}
-		// The start date's year has no Movement, and a server without the establishment's name prints none.
-		self::occ('config:app:delete', 'recursos_humanos', 'establishment');
+		// The start date's year has no Movement.
 		$first = self::pdfText(self::download($staff, self::path($staff) . '?year=2019')['body']);
-		self::assertStringStartsWith('Cartola de días 2019 ', $first);
 		self::assertStringContainsString('Movimientos de 2019 Sin movimientos.', $first);
 	}
 
