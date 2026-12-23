@@ -50,7 +50,7 @@ class PeopleTest extends SeamTestCase {
 		}
 		self::assertSame([['regime' => 'estatutoAps', 'from' => '2019-03-04']], $person['regimes']);
 		self::assertSame([['kind' => 'completed', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'estatutoAps',
-			'from' => '2019-03-04', 'startDate' => null, 'reason' => null, 'jefatura' => null]], array_map(static fn (array $step): array => array_diff_key($step, ['at' => 0]), $person['trail']));
+			'from' => '2019-03-04', 'startDate' => null, 'priorMonths' => null, 'reason' => null, 'jefatura' => null]], array_map(static fn (array $step): array => array_diff_key($step, ['at' => 0]), $person['trail']));
 		self::assertTrue(self::entry(self::$officer, $staff)['complete'], 'a complete record is no longer «Falta completar»');
 	}
 
@@ -121,7 +121,7 @@ class PeopleTest extends SeamTestCase {
 		self::assertSame([['regime' => 'honorarios', 'from' => '2024-01-02'], ['regime' => 'estatutoAps', 'from' => '2025-07-01']], $person['regimes']);
 		self::assertSame('estatutoAps', $person['regime'], 'the line in force today');
 		self::assertSame(['kind' => 'regime', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'estatutoAps',
-			'from' => '2025-07-01', 'startDate' => null, 'reason' => 'Decreto de nombramiento N° 845.', 'jefatura' => null], array_diff_key($person['trail'][0], ['at' => 0]), 'newest first');
+			'from' => '2025-07-01', 'startDate' => null, 'priorMonths' => null, 'reason' => 'Decreto de nombramiento N° 845.', 'jefatura' => null], array_diff_key($person['trail'][0], ['at' => 0]), 'newest first');
 		self::assertSame('completed', $person['trail'][1]['kind']);
 	}
 
