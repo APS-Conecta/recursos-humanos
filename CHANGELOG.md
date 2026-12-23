@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- «Puesta en marcha» at the top of «Ajustes» (#120), for HR officers and administrators: a line while nobody is in
+  the group `role-recursos-humanos`, while nobody is in `role-director-cesfam` and while no Delegation is recorded,
+  each saying who fixes it; with nothing missing there is no list. API v1 reads it at `GET /api/v1/settings/setup`.
+
 ### Changed
 
 - **Breaking, once:** API v1 changes in place (#112; ADR 0007). The `{rut}` segment of the `/api/v1/people/{rut}…`
@@ -22,6 +28,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - The record's name is the account's name (#113): «Completar ficha» asks no nombres or apellidos, the record follows
   its account's display name and keeps the last one once the account is deleted, and the Record sheet, the Receipt and
   the Initial load show it, with no nombres or apellidos columns.
+- While no Delegation is recorded, the Director decides the Requests of a person with a Jefatura or a Stand-in, or the
+  Subdirector when the Director is away; recording the Delegation hands the waiting Requests to the Jefaturas and
+  Stand-ins (#119).
 
 ### Removed
 

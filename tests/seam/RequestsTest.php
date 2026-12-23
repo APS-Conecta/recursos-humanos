@@ -860,7 +860,7 @@ class RequestsTest extends SeamTestCase {
 		self::assertContains($id, self::toDecide(self::$jefatura), '«Por decidir» lists the notice');
 
 		self::assertSame(404, self::ocs(self::person(), 'POST', self::API . "/requests/$id/acknowledgement")['status']);
-		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.']],
+		self::assertSame([403, ['message' => 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o quien la subroga; sin jefatura o mientras Recursos Humanos no registre la delegación, el Director/a o, si falta, el Subdirector/a.']],
 			self::answer(self::ocs(self::$officer, 'POST', self::API . "/requests/$id/acknowledgement")));
 		$acknowledged = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/acknowledgement");
 

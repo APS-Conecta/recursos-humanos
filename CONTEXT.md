@@ -27,8 +27,13 @@ The Director's standing act that lets the Jefaturas decide Requests on the Direc
 
 **Jefatura** (jefatura directa):
 The one person the HR officer sets, for each person, to decide that person's Requests; a person without one goes
-to the Director.
+to the Director, and so does everyone while no Delegation is recorded.
 _Avoid_: jefe, supervisor, aprobador, superior
+
+**Setup** (puesta en marcha):
+The «Puesta en marcha» list at the top of «Ajustes» of what still stops people from asking: nobody is HR officer,
+nobody is Director or no Delegation is recorded. HR officers and administrators read it.
+_Avoid_: asistente, instalación
 
 **Overview group** (grupo con vista general):
 A group an administrator picks whose members see every person's days, Requests and Balances.

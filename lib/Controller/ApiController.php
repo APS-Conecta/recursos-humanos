@@ -18,6 +18,7 @@ use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\LocalLeaveTypes;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
+use OCA\RecursosHumanos\Setup\Setup;
 use OCA\RecursosHumanos\WorkingDays\PublicHolidays;
 use OCA\RecursosHumanos\WorkingDays\WorkingDays;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -81,6 +82,7 @@ class ApiController extends OCSController {
 		private Requests $requests,
 		private Deciders $deciders,
 		private InitialLoad $initialLoad,
+		private Setup $setup,
 		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -715,7 +717,7 @@ class ApiController extends OCSController {
 	 * 201: The approved Request
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: It is already decided, a Jefatura decides and HR has recorded no Delegation, or it asks more than Available in a year
+	 * 422: It is already decided, or it asks more than Available in a year
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -736,7 +738,7 @@ class ApiController extends OCSController {
 	 * 201: The rejected Request
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: The reason is missing or too long, it is already decided, a Jefatura decides and HR has recorded no Delegation, or the Rule version in force forbids rejecting Annual leave
+	 * 422: The reason is missing or too long, it is already decided, or the Rule version in force forbids rejecting Annual leave
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -917,7 +919,7 @@ class ApiController extends OCSController {
 	 * 201: The Request with its Cancellation confirmed
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: No Cancellation is asked, or a Jefatura decides and HR has recorded no Delegation
+	 * 422: No Cancellation is asked
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -937,7 +939,7 @@ class ApiController extends OCSController {
 	 * 201: The Request with its Cancellation not confirmed
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: No Cancellation is asked, a Jefatura decides and HR has recorded no Delegation, or the reason is missing or too long
+	 * 422: No Cancellation is asked, or the reason is missing or too long
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -964,6 +966,22 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/cancellation/registration', requirements: ['id' => '\d+'])]
 	public function registerCancellation(int $id): DataResponse {
 		return $this->answer(fn (): array => ['request' => $this->requests->registerCancellation((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Ajustes › Puesta en marcha»: what still stops people from asking, one Spanish line per gap,
+	 * each saying who fixes it; a fixed gap has no line
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{lines: list<string>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: The lines, empty once nothing is missing
+	 * 403: The caller is neither an HR officer nor an administrator
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/settings/setup')]
+	public function setup(): DataResponse {
+		return $this->answer(fn (): array => ['lines' => $this->setup->lines((string)$this->userId)]);
 	}
 
 	/**

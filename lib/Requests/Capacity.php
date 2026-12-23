@@ -12,7 +12,7 @@ enum Capacity: string {
 	case Delegation = 'delegation';
 	/** A Stand-in, in place of the Jefatura and on the Director's Delegation. */
 	case StandIn = 'standIn';
-	/** The Director, in their own power: for a person without a Jefatura, one whose Jefatura is the Director, or one whose Jefatura is absent. */
+	/** The Director, in their own power: for a person without a Jefatura, one whose Jefatura is the Director, one whose Jefatura is absent, or anyone while no Delegation is recorded. */
 	case Director = 'director';
 	/** The Subdirector, in place of an absent Director: «(S)». */
 	case Subdirector = 'subdirector';

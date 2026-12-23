@@ -9,9 +9,6 @@
 			<p v-if="subtitle" class="rh-hint">
 				{{ subtitle }}
 			</p>
-			<NcNoteCard v-if="delegates && !delegation" type="warning" heading="Falta la delegación">
-				Recursos Humanos todavía no registra la delegación del Director/a. Sin ella no puedes aprobar ni rechazar: avísale.
-			</NcNoteCard>
 			<NcEmptyContent
 				v-if="requests.length === 0"
 				name="Nada por decidir"
@@ -210,11 +207,12 @@ export default {
 
 		subtitle() {
 			if (this.delegates) {
-				return this.delegation
-					? `Decides por delegación del Director/a · ${delegationText(this.delegation)}`
-					: 'Decides por delegación del Director/a.'
+				return `Decides por delegación del Director/a · ${delegationText(this.delegation)}`
 			}
-			return this.requests.length > 0 ? 'Solicitudes de las personas sin jefatura directa, de las que eres jefatura o de las jefaturas ausentes.' : ''
+			if (this.requests.length === 0) {
+				return ''
+			}
+			return this.delegation ? 'Solicitudes de las personas sin jefatura directa, de las que eres jefatura o de las jefaturas ausentes.' : 'Solicitudes de todas las personas: Recursos Humanos todavía no registra la delegación del Director/a.'
 		},
 	},
 

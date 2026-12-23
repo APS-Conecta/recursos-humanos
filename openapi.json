@@ -7521,7 +7521,7 @@
                         }
                     },
                     "422": {
-                        "description": "It is already decided, a Jefatura decides and HR has recorded no Delegation, or it asks more than Available in a year",
+                        "description": "It is already decided, or it asks more than Available in a year",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7761,7 +7761,7 @@
                         }
                     },
                     "422": {
-                        "description": "The reason is missing or too long, it is already decided, a Jefatura decides and HR has recorded no Delegation, or the Rule version in force forbids rejecting Annual leave",
+                        "description": "The reason is missing or too long, it is already decided, or the Rule version in force forbids rejecting Annual leave",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9735,7 +9735,7 @@
                         }
                     },
                     "422": {
-                        "description": "No Cancellation is asked, or a Jefatura decides and HR has recorded no Delegation",
+                        "description": "No Cancellation is asked",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9975,7 +9975,7 @@
                         }
                     },
                     "422": {
-                        "description": "No Cancellation is asked, a Jefatura decides and HR has recorded no Delegation, or the reason is missing or too long",
+                        "description": "No Cancellation is asked, or the reason is missing or too long",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10197,6 +10197,144 @@
                     },
                     "422": {
                         "description": "Its Cancellation is not confirmed, or it is already registered",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/settings/setup": {
+            "get": {
+                "operationId": "api-setup",
+                "summary": "«Ajustes › Puesta en marcha»: what still stops people from asking, one Spanish line per gap, each saying who fixes it; a fixed gap has no line",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The lines, empty once nothing is missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "lines"
+                                                    ],
+                                                    "properties": {
+                                                        "lines": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is neither an HR officer nor an administrator",
                         "content": {
                             "application/json": {
                                 "schema": {
