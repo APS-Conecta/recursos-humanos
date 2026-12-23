@@ -12,6 +12,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - «Descargar cartola» in «Mis días» and the person sidebar (#124): the «Cartola de días» PDF of a year, from the start
   date's year to this year, with each Leave type's Balance and Available days, the year's Movements and the day it is
   printed, for whoever reads the record. API v1 adds `GET /api/v1/people/{uid}/cartola`.
+- «Corregir servicio anterior» (#116): HR corrects a person's prior public service with a reason, after the Recount
+  previews each year's difference; confirming writes the Recount's Movements and a trail step. API v1 adds
+  `POST /api/v1/people/{uid}/prior-service`, `GET …/prior-service/recount` and the trail step `priorService` with its
+  `priorMonths`.
 - «Cambiar turno» in a person's sidebar in «Personal» (#117): HR officers set whether the person works shifts, and the
   record's trail names who changed it and when. API v1 adds `POST /api/v1/people/{uid}/shift`, and each trail step
   carries `shift`.

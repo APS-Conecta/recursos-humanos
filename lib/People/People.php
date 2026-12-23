@@ -51,7 +51,7 @@ use OCP\IUserManager;
  *   this year's Balances and Available days, and who decides the person's Requests.
  * - **The account keys the record** (ADR 0007), which keeps a copy of the account's name.
  * - **A Regime change is a new dated line**; the earlier ones stay.
- * - **A start date correction or a Regime change goes through the Recount** (#18): HR previews
+ * - **A start date or prior public service correction, or a Regime change, goes through the Recount** (#18): HR previews
  *   each year's difference in the grants, and confirming writes it with HR's reason, without
  *   notifications (Recount).
  * - **HR corrects a Balance** with a required reason, as a correction Movement (ADR 0001).
@@ -85,6 +85,7 @@ class People {
 	private const REGIME = 'regime';
 	private const JEFATURA = 'jefatura';
 	private const START_DATE = 'startDate';
+	private const PRIOR_SERVICE = 'priorService';
 	private const SHIFT = 'shift';
 	/** The most days, and hours, one correction adds or takes: a year's. */
 	private const MOST_DAYS = 366;
@@ -106,6 +107,11 @@ class People {
 	private const REASON = 'Escribe el motivo: queda en el recorrido de la ficha.';
 	private const SAME_START = 'Esa ya es su fecha de ingreso.';
 	private const RECOUNT_START = 'Recálculo por la fecha de ingreso corregida: %s';
+	private const SAME_PRIOR = 'Ese ya es su servicio público anterior.';
+	private const RECOUNT_PRIOR = 'Recálculo por el servicio público anterior corregido: %s';
+	/** A hundred years: far past any career, and the service dates stay real days. */
+	private const MOST_MONTHS = 1200;
+	private const OVER_MOST_MONTHS = 'El servicio público anterior va en a lo más %d meses.';
 	private const RECOUNT_REGIME = 'Recálculo por el cambio de régimen: %s';
 	private const CORRECTION_REASON = 'Escribe el motivo de la corrección: queda en sus movimientos.';
 	private const CORRECTION_TYPE = 'Elige un tipo de permiso con saldo.';
@@ -254,10 +260,7 @@ class People {
 		$person->setUid($uid);
 		$person->setName($user->getDisplayName());
 		$person->setStartDate(Day::of($startDate, self::START)->format('Y-m-d'));
-		if ($priorMonths < 0) {
-			throw new Refused(self::PRIOR);
-		}
-		$person->setPriorMonths($priorMonths);
+		$person->setPriorMonths(self::months($priorMonths));
 		$person->setShift($shift);
 		$person->setJefatura($this->jefatura($uid, $jefatura));
 		$line = $this->line($uid, $regime, $regimeFrom);
@@ -354,21 +357,8 @@ class People {
 	 * @throws Refused no day, the start date it already has, no reason or a long one
 	 */
 	public function correctStartDate(string $actor, string $uid, string $startDate, string $reason): array {
-		$this->mustWrite($actor);
-		$person = $this->atomic(function () use ($actor, $uid, $startDate, $reason): Person {
-			$person = $this->locked($actor, $uid);
-			$corrected = $this->withStartDate($person, $startDate);
-			$reason = Reason::required($reason, self::REASON);
-			$lines = $this->regimes->of($person->getUid());
-			$this->recount->apply($actor, $person, $lines, $corrected, $lines, sprintf(self::RECOUNT_START, $reason),
-				function () use ($corrected, $actor, $reason): void {
-					$this->people->update($corrected);
-					$entry = $this->trailEntry($corrected->getUid(), self::START_DATE, $actor, ['startDate' => $corrected->getStartDate()]);
-					$entry->setNote($reason);
-					$this->log->insert($entry);
-				});
-			return $corrected;
-		}, $this->db);
+		$person = $this->amend($actor, $uid, fn (Person $person): Person => $this->withStartDate($person, $startDate), $reason,
+			self::RECOUNT_START, self::START_DATE, static fn (Person $corrected): array => ['startDate' => $corrected->getStartDate()]);
 		$this->audit->log('Start date corrected in record %d', $person->getId());
 		return $this->view($person);
 	}
@@ -382,10 +372,81 @@ class People {
 	 * @throws Refused no day, or the start date it already has
 	 */
 	public function startDateRecount(string $actor, string $uid, string $startDate): array {
+		return $this->amendment($actor, $uid, fn (Person $person): Person => $this->withStartDate($person, $startDate));
+	}
+
+	/**
+	 * «Corregir servicio anterior»: HR corrects the prior public service with a reason the
+	 * record's trail keeps, and the Recount writes what it changes in the grants, as
+	 * priorServiceRecount() previews it.
+	 *
+	 * @return RecursosHumanosPerson
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no record of that account
+	 * @throws Refused no whole number of months from 0, the months it already has, no reason or a long one
+	 */
+	public function correctPriorService(string $actor, string $uid, float $priorMonths, string $reason): array {
+		$person = $this->amend($actor, $uid, fn (Person $person): Person => $this->withPriorMonths($person, $priorMonths), $reason,
+			self::RECOUNT_PRIOR, self::PRIOR_SERVICE, static fn (Person $corrected): array => ['priorMonths' => $corrected->getPriorMonths()]);
+		$this->audit->log('Prior service corrected in record %d', $person->getId());
+		return $this->view($person);
+	}
+
+	/**
+	 * The Recount a prior public service correction would write, year by year; nothing is written.
+	 *
+	 * @return list<RecursosHumanosRecountLine>
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no record of that account
+	 * @throws Refused no whole number of months from 0, or the months it already has
+	 */
+	public function priorServiceRecount(string $actor, string $uid, float $priorMonths): array {
+		return $this->amendment($actor, $uid, fn (Person $person): Person => $this->withPriorMonths($person, $priorMonths));
+	}
+
+	/**
+	 * A correction of the person's record through the Recount (ADR 0001): under the row lock, saves
+	 * what $change makes of it with its trail step and writes the Recount's Movements.
+	 *
+	 * @param callable(Person): Person $change the corrected copy, not saved; refuses a wrong value
+	 * @param callable(Person): array<string, string|int> $detail what the trail step keeps of the corrected record
+	 * @return Person the corrected record
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no record of that account
+	 * @throws Refused see $change; no reason or a long one
+	 */
+	private function amend(string $actor, string $uid, callable $change, string $reason, string $movementReason, string $kind, callable $detail): Person {
+		$this->mustWrite($actor);
+		return $this->atomic(function () use ($actor, $uid, $change, $reason, $movementReason, $kind, $detail): Person {
+			$person = $this->locked($actor, $uid);
+			$corrected = $change($person);
+			$reason = Reason::required($reason, self::REASON);
+			$lines = $this->regimes->of($person->getUid());
+			$this->recount->apply($actor, $person, $lines, $corrected, $lines, sprintf($movementReason, $reason),
+				function () use ($corrected, $actor, $reason, $kind, $detail): void {
+					$this->people->update($corrected);
+					$entry = $this->trailEntry($corrected->getUid(), $kind, $actor, $detail($corrected));
+					$entry->setNote($reason);
+					$this->log->insert($entry);
+				});
+			return $corrected;
+		}, $this->db);
+	}
+
+	/**
+	 * The Recount amend() would write for $change; nothing is written.
+	 *
+	 * @param callable(Person): Person $change see amend()
+	 * @return list<RecursosHumanosRecountLine>
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no record of that account
+	 * @throws Refused see $change
+	 */
+	private function amendment(string $actor, string $uid, callable $change): array {
 		$this->mustWrite($actor);
 		$person = $this->visible($actor, $uid);
 		$lines = $this->regimes->of($person->getUid());
-		return $this->recount->differences($person, $lines, $this->withStartDate($person, $startDate), $lines);
+		return $this->recount->differences($person, $lines, $change($person), $lines);
 	}
 
 	/**
@@ -657,6 +718,7 @@ class People {
 			'regime' => $detail['regime'] ?? null,
 			'from' => $detail['from'] ?? null,
 			'startDate' => $detail['startDate'] ?? null,
+			'priorMonths' => $detail['priorMonths'] ?? null,
 			'reason' => $entry->getNote(),
 			'jefatura' => isset($detail['jefatura']) ? $this->accounts->view($detail['jefatura']) : null,
 			'shift' => $detail['shift'] ?? null,
@@ -673,7 +735,7 @@ class People {
 	/**
 	 * A step of the record's trail, made now by $actor.
 	 *
-	 * @param array<string, bool|string|null> $detail what the step changed
+	 * @param array<string, bool|string|int|null> $detail what the step changed
 	 */
 	private function trailEntry(string $uid, string $kind, string $actor, array $detail): PersonLogEntry {
 		$entry = new PersonLogEntry();
@@ -732,6 +794,32 @@ class People {
 		$corrected = clone $person;
 		$corrected->setStartDate($day);
 		return $corrected;
+	}
+
+	/**
+	 * A copy of the person's record with the corrected prior public service, not saved.
+	 *
+	 * @throws Refused no whole number of months from 0, or the months it already has
+	 */
+	private function withPriorMonths(Person $person, float $priorMonths): Person {
+		$months = self::months($priorMonths);
+		if ($months === $person->getPriorMonths()) {
+			throw new Refused(self::SAME_PRIOR);
+		}
+		$corrected = clone $person;
+		$corrected->setPriorMonths($months);
+		return $corrected;
+	}
+
+	/** @throws Refused not a whole number of months from 0 to MOST_MONTHS */
+	private static function months(float $priorMonths): int {
+		if ($priorMonths < 0 || floor($priorMonths) !== $priorMonths) {
+			throw new Refused(self::PRIOR);
+		}
+		if ($priorMonths > self::MOST_MONTHS) {
+			throw new Refused(sprintf(self::OVER_MOST_MONTHS, self::MOST_MONTHS));
+		}
+		return (int)$priorMonths;
 	}
 
 	/** @throws Refused */

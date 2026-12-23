@@ -298,6 +298,47 @@ class ApiController extends OCSController {
 	}
 
 	/**
+	 * «Corregir servicio anterior»: HR corrects the prior public service with a reason the record's
+	 * trail keeps, and the Recount writes what it changes in the grants, without notifications
+	 *
+	 * @param string $uid The person's account id
+	 * @param float $priorMonths The corrected prior public service, a whole number of months from 0
+	 * @param string $reason Why, for the record's trail and the Recount's Movements
+	 * @return DataResponse<Http::STATUS_OK, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The record with its prior public service and the Recount's Movements
+	 * 403: The caller is not an HR officer
+	 * 404: The account has no record
+	 * 422: The months are not a whole number from 0 to 1200 or are those the record has, or the reason is missing or above 1000 characters
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/people/{uid}/prior-service')]
+	public function correctPriorService(string $uid, float $priorMonths, string $reason): DataResponse {
+		return $this->answer(fn (): array => ['person' => $this->people->correctPriorService((string)$this->userId, $uid, $priorMonths, $reason)]);
+	}
+
+	/**
+	 * The Recount a prior public service correction would write: each year's difference in the
+	 * person's grants, by Leave type; nothing is written
+	 *
+	 * @param string $uid The person's account id
+	 * @param float $priorMonths The corrected prior public service, a whole number of months from 0
+	 * @return DataResponse<Http::STATUS_OK, array{recount: list<RecursosHumanosRecountLine>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: Each year's differences, oldest year first; none when the correction moves no grant
+	 * 403: The caller is not an HR officer
+	 * 404: The account has no record
+	 * 422: The months are not a whole number from 0 to 1200 or are those the record has
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/people/{uid}/prior-service/recount')]
+	public function priorServiceRecount(string $uid, float $priorMonths): DataResponse {
+		return $this->answer(fn (): array => ['recount' => $this->people->priorServiceRecount((string)$this->userId, $uid, $priorMonths)]);
+	}
+
+	/**
 	 * «Corregir saldo»: HR adds or takes days or hours of one Leave type in one period with a
 	 * reason, as a correction Movement, without notifications; one for a Closed year is written in
 	 * the current year as «Corrección de <año>»
