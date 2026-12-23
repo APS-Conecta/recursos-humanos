@@ -109,6 +109,16 @@ class Notifier implements INotifier {
 				sprintf('%s: «%s»', $what, $about['reason']),
 				'mis-solicitudes',
 			],
+			Notices::REMIND_DECIDE => [
+				sprintf('Recuerda: %s espera tu decisión', $about['name']),
+				sprintf('%s. Espera tu decisión desde el %s.', $what, Spanish::day((string)$about['since'])),
+				'por-decidir',
+			],
+			Notices::REMIND_REGISTER => [
+				sprintf('Recuerda registrar la solicitud de %s', $about['name']),
+				sprintf('%s. Espera su registro desde el %s.', $what, Spanish::day((string)$about['since'])),
+				'por-registrar',
+			],
 			Notices::INFORMED => [
 				sprintf('%s informa una ausencia', $about['name']),
 				sprintf('%s. Toma conocimiento en «Por decidir».', ucfirst($range)),

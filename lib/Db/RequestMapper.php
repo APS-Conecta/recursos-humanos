@@ -21,6 +21,27 @@ class RequestMapper extends QBMapper {
 		return $this->find($id, false);
 	}
 
+	/**
+	 * Marks the Request's Reminder of $kind as sent; false when it already was. Its caller holds
+	 * the Request's row lock, so no two runs mark one.
+	 */
+	public function remind(int $id, string $kind): bool {
+		$query = $this->db->getQueryBuilder();
+		$query->select('request_id')->from('rh_reminders')
+			->where($query->expr()->eq('request_id', $query->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($query->expr()->eq('kind', $query->createNamedParameter($kind)));
+		$result = $query->executeQuery();
+		$sent = $result->fetchOne() !== false;
+		$result->closeCursor();
+		if ($sent) {
+			return false;
+		}
+		$insert = $this->db->getQueryBuilder();
+		$insert->insert('rh_reminders')->values(['request_id' => $insert->createNamedParameter($id, IQueryBuilder::PARAM_INT), 'kind' => $insert->createNamedParameter($kind)])
+			->executeStatement();
+		return true;
+	}
+
 	/** The Request, its row locked until the transaction ends, so a registration waits for it. */
 	public function lock(int $id): ?Request {
 		return $this->find($id, true);

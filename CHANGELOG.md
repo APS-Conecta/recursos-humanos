@@ -13,6 +13,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   previews each year's difference; confirming writes the Recount's Movements and a trail step. API v1 adds
   `POST /api/v1/people/{uid}/prior-service`, `GET …/prior-service/recount` and the trail step `priorService` with its
   `priorMonths`.
+- Reminders of waiting Requests (#121): a Request undecided for 2 working days reminds its decider once, and a Request
+  waiting 2 working days to be Registered, approved or the Director's own, reminds the HR officers once. Weekends and
+  Public holidays do not count. An hourly job sends them, and `occ recursos_humanos:reminders [--date=]` sends a day's.
 - «Pedir días» on the «Mis días» dashboard widget opens «Recursos Humanos» with the request form open (#125).
 - «Puesta en marcha» at the top of «Ajustes» (#120), for HR officers and administrators: a line while nobody is in
   the group `role-recursos-humanos`, while nobody is in `role-director-cesfam` and while no Delegation is recorded,
