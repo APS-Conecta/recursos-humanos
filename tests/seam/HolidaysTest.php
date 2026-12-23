@@ -20,7 +20,6 @@ use RuntimeException;
  * an earlier run may cover it too, so a count of Requests recounted is at least this test's.
  */
 class HolidaysTest extends SeamTestCase {
-	private const HOLIDAYS = self::APP . '/holidays';
 	private const HR = 'role-recursos-humanos';
 	private const JOB = 'OCA\\RecursosHumanos\\BackgroundJob\\HolidayRefresh';
 	private const REFRESH_DEADLINE = 30;

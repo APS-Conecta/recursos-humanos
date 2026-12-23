@@ -12,6 +12,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - «Descargar cartola» in «Mis días» and the person sidebar (#124): the «Cartola de días» PDF of a year, from the start
   date's year to this year, with each Leave type's Balance and Available days, the year's Movements and the day it is
   printed, for whoever reads the record. API v1 adds `GET /api/v1/people/{uid}/cartola`.
+- Reminders of waiting Requests (#121): a Request undecided for 2 working days reminds its decider once, and a Request
+  waiting 2 working days to be Registered, approved or the Director's own, reminds the HR officers once. Weekends and
+  Public holidays do not count. An hourly job sends them, and `occ recursos_humanos:reminders [--date=]` sends a day's.
 - «Pedir días» on the «Mis días» dashboard widget opens «Recursos Humanos» with the request form open (#125).
 - «Puesta en marcha» at the top of «Ajustes» (#120), for HR officers and administrators: a line while nobody is in
   the group `role-recursos-humanos`, while nobody is in `role-director-cesfam` and while no Delegation is recorded,
