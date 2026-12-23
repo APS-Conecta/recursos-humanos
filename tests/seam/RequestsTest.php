@@ -477,12 +477,12 @@ class RequestsTest extends SeamTestCase {
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame(['year' => $year, 'days' => 13, 'unit' => 'habiles', 'errors' => [], 'warnings' => []], $preview['data'], 'this year\'s Annual leave left after the Requests in flight, in its unit');
-		$asked = self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => 'Quiero juntarlo con el del próximo año.'] + self::SIGNATURE);
+		$asked = self::sendsAccumulation($person, ['comment' => 'Quiero juntarlo con el del próximo año.']);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];
 		self::assertSame(['accumulation', 'annualLeave', 'pending', 13, "$year-12-31", []], [$request['kind'], $request['leaveType'], $request['state'], $request['days'], $request['to'], $request['available']]);
 		self::assertSame(['annualLeaveAccumulation'], array_column($request['ruleVersions'], 'rule'));
-		self::assertSame([422, ['message' => "Ya pediste acumular tu feriado legal $year."]], self::answer(self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => ''] + self::SIGNATURE)));
+		self::assertSame([422, ['message' => "Ya pediste acumular tu feriado legal $year."]], self::answer(self::sendsAccumulation($person)));
 		self::assertSame(["Ya pediste acumular tu feriado legal $year."], self::ocs($person, 'GET', self::API . '/requests/accumulation/preview')['data']['errors']);
 		self::assertSame(13, self::balance($person, 'annualLeave')['available'], 'an Accumulation sets no days aside');
 		self::assertSame("$person pide acumular su feriado legal $year", self::notification(self::$jefatura, $request['id'])['subject']);
@@ -507,7 +507,7 @@ class RequestsTest extends SeamTestCase {
 
 	public function testOnlyAPersonWithAnnualLeaveLeftAsksForAnAccumulation(): void {
 		$year = self::$year;
-		$asks = static fn (string $person): array => self::answer(self::ocs($person, 'POST', self::API . '/requests/accumulation', ['comment' => ''] + self::SIGNATURE));
+		$asks = static fn (string $person): array => self::answer(self::sendsAccumulation($person));
 		self::assertSame([422, ['message' => 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.']], $asks(self::person()));
 		self::assertSame([422, ['message' => 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.']],
 			$asks(self::completed(self::$jefatura, ['regime' => 'honorarios'])));
@@ -520,7 +520,7 @@ class RequestsTest extends SeamTestCase {
 
 		self::assertSame([422, ['message' => "No te queda feriado legal $year sin usar para acumular."]], $asks($person));
 		self::assertSame([422, ['message' => 'El comentario va en a lo más 1000 caracteres.']],
-			self::answer(self::ocs(self::completed(self::$jefatura), 'POST', self::API . '/requests/accumulation', ['comment' => str_repeat('a', 1001)] + self::SIGNATURE)));
+			self::answer(self::sendsAccumulation(self::completed(self::$jefatura), ['comment' => str_repeat('a', 1001)])));
 	}
 
 	public function testThePersonWithdrawsAPendingRequestWhichLeavesNoMovementAndFreesAvailable(): void {
@@ -945,7 +945,7 @@ class RequestsTest extends SeamTestCase {
 		$ways = [
 			'asked' => [$person, static fn (array $signed): array => self::sends($person, $signed + $day)],
 			'on behalf' => [self::$officer, static fn (array $signed): array => self::sends(self::$officer, $signed + ['uid' => $person, 'from' => self::march(3, 1), 'to' => self::march(3, 1)] + $day)],
-			'Accumulation' => [$person, static fn (array $signed): array => self::ocs($person, 'POST', self::API . '/requests/accumulation', $signed + ['comment' => ''] + self::SIGNATURE)],
+			'Accumulation' => [$person, static fn (array $signed): array => self::sendsAccumulation($person, $signed)],
 			'Absence notice' => [$fees, static fn (array $signed): array => self::sends($fees, $signed + ['leaveType' => 'absenceNotice'] + $day)],
 			'Sick leave' => [self::$officer, static fn (array $signed): array => self::recordsSickLeave(self::$officer, $signed + ['uid' => $person, 'from' => self::march(4, 0), 'to' => self::march(4, 0)])],
 		];

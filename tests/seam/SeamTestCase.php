@@ -343,6 +343,16 @@ abstract class SeamTestCase extends TestCase {
 		return self::ocs($person, 'POST', self::APP . '/requests', $asked + self::SIGNATURE);
 	}
 
+	/**
+	 * «Pedir acumulación del feriado legal», as the person, with these fields over an empty comment.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function sendsAccumulation(string $person, array $asked = []): array {
+		return self::ocs($person, 'POST', self::APP . '/requests/accumulation', $asked + ['comment' => ''] + self::SIGNATURE);
+	}
+
 	/** A Request the person asks and $jefatura, their Jefatura, approves; its id. */
 	protected static function approved(string $jefatura, string $person, string $leaveType, string $from, string $to): int {
 		$id = self::asks($person, $leaveType, $from, $to)['data']['request']['id'];
