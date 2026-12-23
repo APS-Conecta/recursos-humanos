@@ -41,14 +41,16 @@ class SetupTest extends SeamTestCase {
 		self::joins($member, $overview);
 		self::assertSame(200, self::ocs($admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => [$overview]])['status']);
 
-		foreach ([self::person(), $member, $this->inCargo('role-director-cesfam'), $this->inCargo('role-subdirector-jefe-tecnico')] as $other) {
-			self::assertSame(403, self::ocs($other, 'GET', self::SETUP)['status']);
+		try {
+			foreach ([self::person(), $member, $this->inCargo('role-director-cesfam'), $this->inCargo('role-subdirector-jefe-tecnico')] as $other) {
+				self::assertSame(403, self::ocs($other, 'GET', self::SETUP)['status']);
+			}
+			self::assertSame(200, self::ocs($admin, 'GET', self::SETUP)['status']);
+			self::assertSame(200, self::ocs($this->inCargo('role-recursos-humanos'), 'GET', self::SETUP)['status']);
+		} finally {
+			self::ocs($admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => []]);
+			self::occ('group:delete', $overview);
 		}
-		self::assertSame(200, self::ocs($admin, 'GET', self::SETUP)['status']);
-		self::assertSame(200, self::ocs($this->inCargo('role-recursos-humanos'), 'GET', self::SETUP)['status']);
-
-		self::assertSame(200, self::ocs($admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => []])['status']);
-		self::occ('group:delete', $overview);
 	}
 
 	public function testEachLineShowsExactlyWhileItsGapExistsAndNamesWhoFixesIt(): void {

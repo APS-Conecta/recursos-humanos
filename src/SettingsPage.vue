@@ -314,6 +314,8 @@ export default {
 		/** The «Puesta en marcha» lines; none once nothing is missing. */
 		setupLines: [],
 		setupFailed: false,
+		/** How many times the list was asked for; only the latest answer counts. */
+		setupAsked: 0,
 		state: 'loading',
 		rules: [],
 		delegationState: 'loading',
@@ -357,13 +359,24 @@ export default {
 		}
 	},
 
+	beforeUnmount() {
+		// Drops the answer still on its way.
+		this.setupAsked++
+	},
+
 	methods: {
 		async loadSetup() {
+			const asked = ++this.setupAsked
 			try {
-				this.setupLines = (await ocsGet('settings/setup')).lines
-				this.setupFailed = false
+				const { lines } = await ocsGet('settings/setup')
+				if (asked === this.setupAsked) {
+					this.setupLines = lines
+					this.setupFailed = false
+				}
 			} catch {
-				this.setupFailed = true
+				if (asked === this.setupAsked) {
+					this.setupFailed = true
+				}
 			}
 		},
 
