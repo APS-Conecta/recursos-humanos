@@ -31,8 +31,7 @@ class OverviewTest extends SeamTestCase {
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
 		self::joins(self::$officer, 'role-recursos-humanos');
-		self::$admin = self::person();
-		self::joins(self::$admin, 'admin');
+		self::$admin = self::administrator();
 		self::$group = self::group('vista-general');
 		self::$member = self::person();
 		self::joins(self::$member, self::$group);

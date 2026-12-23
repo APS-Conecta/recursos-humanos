@@ -18,6 +18,7 @@ use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\LocalLeaveTypes;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
+use OCA\RecursosHumanos\Setup\Setup;
 use OCA\RecursosHumanos\WorkingDays\PublicHolidays;
 use OCA\RecursosHumanos\WorkingDays\WorkingDays;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -81,6 +82,7 @@ class ApiController extends OCSController {
 		private Requests $requests,
 		private Deciders $deciders,
 		private InitialLoad $initialLoad,
+		private Setup $setup,
 		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -966,6 +968,22 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/{id}/cancellation/registration', requirements: ['id' => '\d+'])]
 	public function registerCancellation(int $id): DataResponse {
 		return $this->answer(fn (): array => ['request' => $this->requests->registerCancellation((string)$this->userId, $id)], Http::STATUS_CREATED);
+	}
+
+	/**
+	 * «Ajustes › Puesta en marcha»: what still stops people from asking, one Spanish line per gap,
+	 * each saying who fixes it; a fixed gap has no line
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array{lines: list<string>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: The lines, empty once nothing is missing
+	 * 403: The caller is neither an HR officer nor an administrator
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/settings/setup')]
+	public function setup(): DataResponse {
+		return $this->answer(fn (): array => ['lines' => $this->setup->lines((string)$this->userId)]);
 	}
 
 	/**

@@ -101,8 +101,7 @@ class AuditLogTest extends SeamTestCase {
 	}
 
 	public function testPickingTheOverviewGroupsLeavesOneLine(): void {
-		$admin = self::person();
-		self::joins($admin, 'admin');
+		$admin = self::administrator();
 		$picked = array_column(self::ocs($admin, 'GET', self::APP . '/settings/overview-groups')['data']['groups'], 'id');
 		self::assertSame([[$admin, self::AUDIT_LINE . 'Overview groups set']], self::after($admin, 'POST', '/settings/overview-groups', ['groups' => $picked]));
 	}
