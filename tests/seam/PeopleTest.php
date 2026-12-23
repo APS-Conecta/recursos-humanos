@@ -50,7 +50,7 @@ class PeopleTest extends SeamTestCase {
 		}
 		self::assertSame([['regime' => 'estatutoAps', 'from' => '2019-03-04']], $person['regimes']);
 		self::assertSame([['kind' => 'completed', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'estatutoAps',
-			'from' => '2019-03-04', 'startDate' => null, 'reason' => null, 'jefatura' => null]], array_map(static fn (array $step): array => array_diff_key($step, ['at' => 0]), $person['trail']));
+			'from' => '2019-03-04', 'startDate' => null, 'reason' => null, 'jefatura' => null, 'shift' => null]], array_map(static fn (array $step): array => array_diff_key($step, ['at' => 0]), $person['trail']));
 		self::assertTrue(self::entry(self::$officer, $staff)['complete'], 'a complete record is no longer «Falta completar»');
 	}
 
@@ -107,6 +107,23 @@ class PeopleTest extends SeamTestCase {
 		self::assertSame([422, 'Esta persona ya tiene su ficha completa.'], [$answer['status'], $answer['data']['message']]);
 	}
 
+	public function testHrChangesTheShiftAndTheTrailNamesWhoAndWhen(): void {
+		$staff = self::staff(self::$officer);
+		$from = time();
+		foreach ([true, false] as $shift) {
+			$changed = self::ocs(self::$officer, 'POST', self::PEOPLE . "/$staff/shift", ['shift' => $shift]);
+			self::assertSame(201, $changed['status'], json_encode($changed['data']));
+			self::assertSame($shift, $changed['data']['person']['shift']);
+
+			$person = self::ocs($staff, 'GET', self::PEOPLE . '/' . $staff)['data']['person'];
+			self::assertSame($shift, $person['shift']);
+			$step = $person['trail'][0];
+			self::assertSame(['shift', self::$officer, $shift], [$step['kind'], $step['actor']['uid'], $step['shift']], 'newest first');
+			self::assertEqualsWithDelta($from, $step['at'], 60);
+		}
+		self::assertSame(404, self::ocs(self::$officer, 'POST', self::PEOPLE . '/' . self::nobody() . '/shift', ['shift' => true])['status']);
+	}
+
 	public function testARegimeChangeIsANewDatedLineAndTheEarlierLinesStay(): void {
 		$staff = self::person();
 		// The mockup's «Javiera Morales»: on honorarios before her start date under the Estatuto APS.
@@ -121,7 +138,7 @@ class PeopleTest extends SeamTestCase {
 		self::assertSame([['regime' => 'honorarios', 'from' => '2024-01-02'], ['regime' => 'estatutoAps', 'from' => '2025-07-01']], $person['regimes']);
 		self::assertSame('estatutoAps', $person['regime'], 'the line in force today');
 		self::assertSame(['kind' => 'regime', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'estatutoAps',
-			'from' => '2025-07-01', 'startDate' => null, 'reason' => 'Decreto de nombramiento N° 845.', 'jefatura' => null], array_diff_key($person['trail'][0], ['at' => 0]), 'newest first');
+			'from' => '2025-07-01', 'startDate' => null, 'reason' => 'Decreto de nombramiento N° 845.', 'jefatura' => null, 'shift' => null], array_diff_key($person['trail'][0], ['at' => 0]), 'newest first');
 		self::assertSame('completed', $person['trail'][1]['kind']);
 	}
 
@@ -172,12 +189,16 @@ class PeopleTest extends SeamTestCase {
 		foreach ([$staff, $director] as $caller) {
 			$complete = self::ocs($caller, 'POST', self::PEOPLE, self::record($newcomer));
 			$regime = self::ocs($caller, 'POST', self::PEOPLE . "/$staff/regimes", ['regime' => 'honorarios', 'from' => '2025-01-01', 'reason' => 'Cambio.']);
+			$shift = self::ocs($caller, 'POST', self::PEOPLE . "/$staff/shift", ['shift' => true]);
 
 			self::assertSame([403, 'Solo Recursos Humanos completa y cambia las fichas del personal.'], [$complete['status'], $complete['data']['message']], $caller);
 			self::assertSame(403, $regime['status'], $caller);
+			self::assertSame(403, $shift['status'], $caller);
 		}
 		self::assertFalse(self::entry(self::$officer, $newcomer)['complete']);
-		self::assertCount(1, self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $staff)['data']['person']['regimes']);
+		$person = self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $staff)['data']['person'];
+		self::assertCount(1, $person['regimes']);
+		self::assertFalse($person['shift']);
 	}
 
 	public function testTheRecordsNameFollowsTheAccountsAndStaysOnceItIsDeleted(): void {

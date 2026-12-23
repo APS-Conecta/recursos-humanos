@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- «Cambiar turno» in a person's sidebar in «Personal» (#117): HR officers set whether the person works shifts, and the
+  record's trail names who changed it and when. API v1 adds `POST /api/v1/people/{uid}/shift`, and each trail step
+  carries `shift`.
 - «Pedir días» on the «Mis días» dashboard widget opens «Recursos Humanos» with the request form open (#125).
 - «Puesta en marcha» at the top of «Ajustes» (#120), for HR officers and administrators: a line while nobody is in
   the group `role-recursos-humanos`, while nobody is in `role-director-cesfam` and while no Delegation is recorded,
