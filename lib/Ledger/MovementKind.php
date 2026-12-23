@@ -24,4 +24,18 @@ enum MovementKind: string {
 	case YearClose = 'yearClose';
 	/** HR's line that corrects a Balance, by hand or through a Recount, with the reason HR wrote. */
 	case Correction = 'correction';
+
+	/** What a person reads. */
+	public function label(): string {
+		return match ($this) {
+			self::Grant => 'Concesión anual',
+			self::ServiceRise => 'Concesión por años de servicio',
+			self::Use => 'Uso',
+			self::Cancellation => 'Anulación',
+			self::HolidayReturn => 'Devolución por feriado',
+			self::InitialLoad => 'Carga inicial',
+			self::YearClose => 'Cierre de año',
+			self::Correction => 'Corrección',
+		};
+	}
 }

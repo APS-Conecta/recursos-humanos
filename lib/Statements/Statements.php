@@ -10,6 +10,7 @@ use OCA\RecursosHumanos\AppInfo\Application;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Ledger\Ledger;
 use OCA\RecursosHumanos\Ledger\Measure;
+use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\People\People;
 use OCA\RecursosHumanos\Receipts\Pdf;
 use OCA\RecursosHumanos\Receipts\Receipts;
@@ -36,10 +37,6 @@ use OCP\IAppConfig;
 class Statements {
 	public const FILE = 'Cartola de días %d.pdf';
 	private const YEAR = 'Elige un año desde %d hasta %d.';
-	/** What each kind of Movement is called, as the screens write it (src/ledger.js). */
-	private const KINDS = ['grant' => 'Concesión anual', 'serviceRise' => 'Concesión por años de servicio', 'use' => 'Uso',
-		'cancellation' => 'Anulación', 'holidayReturn' => 'Ajuste por día feriado', 'initialLoad' => 'Carga inicial',
-		'yearClose' => 'Cierre de año', 'correction' => 'Corrección'];
 
 	public function __construct(
 		private People $people,
@@ -97,7 +94,7 @@ class Statements {
 		$quantity = $movement['quantity'];
 		return [
 			'date' => Spanish::day($movement['date']),
-			'kind' => self::KINDS[$movement['kind']],
+			'kind' => MovementKind::from($movement['kind'])->label(),
 			'type' => sprintf('%s %d', $movement['leaveTypeTitle'], $movement['period']),
 			'days' => ($quantity < 0 ? '−' : '+')
 				. Spanish::quantity(abs($quantity), $type->measure(), $this->ledger->unit($type, $movement['period'] . '-01-01')),

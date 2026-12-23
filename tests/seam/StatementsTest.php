@@ -68,6 +68,12 @@ class StatementsTest extends SeamTestCase {
 		self::correct($staff, self::$year, -0.5, 'Medio día tomado en papel');
 		// Approved and not Registered: in flight, so off Available and not off the Balance.
 		self::approved($jefatura, $staff, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+		// A day of a Registered Request that becomes a Public holiday writes a holidayReturn Movement.
+		[$from, $to] = [self::weekdayOf('october', 1, 0), self::weekdayOf('october', 1, 4)];
+		self::approvedAndRegistered(self::$officer, $jefatura, $staff, 'annualLeave', $from, $to);
+		$holiday = self::ocs(self::$officer, 'POST', self::APP . '/holidays',
+			['date' => self::freeDay(self::$officer, $from, $to), 'name' => 'Aniversario comunal', 'scope' => 'local']);
+		self::assertSame(201, $holiday['status'], json_encode($holiday['data']));
 		// Next year's days, as `occ recursos_humanos:grants` writes them on 1 January.
 		$next = self::$year + 1;
 		self::occ('recursos_humanos:grants', "--date=$next-01-01");
@@ -76,6 +82,8 @@ class StatementsTest extends SeamTestCase {
 		$download = self::download($staff, self::path($staff));
 		$text = self::pdfText($download['body']);
 		$printed = [self::written($before), self::written(self::today())];
+		// The holiday list is every test's: taken off again before any assertion can stop this one.
+		self::assertSame(200, self::ocs(self::$officer, 'POST', self::APP . "/holidays/{$holiday['data']['holiday']['id']}/removal")['status']);
 
 		self::assertSame(200, $download['status'], $download['body']);
 		foreach ([
@@ -86,11 +94,15 @@ class StatementsTest extends SeamTestCase {
 			sprintf('Movimientos de %d', self::$year),
 			sprintf('Corrección Días administrativos %d −0,5 días hábiles %s · Medio día tomado en papel', self::$year, self::$officerName),
 			sprintf('Concesión anual Días administrativos %d +6 días hábiles Automático (la app)', self::$year),
+			'Devolución por feriado Feriado legal',
 		] as $line) {
 			self::assertStringContainsString($line, $text);
 		}
 		self::assertMatchesRegularExpression('/Emitida el (' . implode('|', $printed) . ')$/', $text, 'the print date closes it');
-		foreach (['RUT', 'Folio', 'Jefatura directa', 'Director/a', 'Funcionario/a'] as $absent) {
+		self::assertStringNotContainsString('Ajuste por día feriado', $text);
+		// The Cartola has no number of its own; a Movement's reason names its Request's folio.
+		self::assertStringNotContainsString('Folio', (string)strstr($text, 'Movimientos de', true));
+		foreach (['RUT', 'Jefatura directa', 'Director/a', 'Funcionario/a'] as $absent) {
 			self::assertStringNotContainsString($absent, $text);
 		}
 		self::assertStringNotContainsString("Días administrativos $next", $text, 'next year is not on this year\'s');
