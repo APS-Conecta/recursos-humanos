@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- «Pedir días» on the «Mis días» dashboard widget opens «Recursos Humanos» with the request form open (#125).
 - «Puesta en marcha» at the top of «Ajustes» (#120), for HR officers and administrators: a line while nobody is in
   the group `role-recursos-humanos`, while nobody is in `role-director-cesfam` and while no Delegation is recorded,
   each saying who fixes it; with nothing missing there is no list. API v1 reads it at `GET /api/v1/settings/setup`.
