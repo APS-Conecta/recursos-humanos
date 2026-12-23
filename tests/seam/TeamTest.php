@@ -10,7 +10,8 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * «Mi equipo» (recursos-humanos#14): a Jefatura, or a Stand-in while their range runs, reads their
  * people with this year's Balances and Available days, the Requests waiting for a decision and
  * the next absences, and opens each one's record with its Movements; nobody else's people appear.
- * A card in «Por decidir» lists the teammates away on overlapping dates. A Sick leave reads
+ * A card in «Por decidir» lists the teammates away on overlapping dates, and the Request's decider
+ * alone reads «También ausentes esos días» (recursos-humanos#122). A Sick leave reads
  * «Ausente» in both.
  */
 class TeamTest extends SeamTestCase {
@@ -112,17 +113,77 @@ class TeamTest extends SeamTestCase {
 		self::approved($jefatura, $later, 'administrativeDay', self::march(1, 2), self::march(1, 2));
 		self::approved($other, $elsewhere, 'administrativeDay', $day, $day);
 		self::assertSame(201, self::asks($waiting, 'administrativeDay', $day, $day)['status']);
+		$registered = self::person();
+		self::completes(self::$officer, $registered, ['jefatura' => $jefatura]);
+		self::approvedAndRegistered(self::$officer, $jefatura, $registered, 'administrativeDay', $day, $day);
 		$id = self::asks($asking, 'administrativeDay', $day, $day)['data']['request']['id'];
 
 		$decisions = self::ocs($jefatura, 'GET', self::API . '/decisions')['data'];
 
 		$note = array_values(array_filter($decisions['away'], static fn (array $line): bool => $line['request'] === $id));
 		self::assertSame([[$approved, 'administrativeDay', $day, $day], [$sick, 'absent', $day, self::march(1, 1)],
-			[$informing, 'absenceNotice', $day, $day], [$acknowledged, 'absenceNotice', $day, $day]],
+			[$informing, 'absenceNotice', $day, $day], [$acknowledged, 'absenceNotice', $day, $day], [$registered, 'administrativeDay', $day, $day]],
 			array_map(static fn (array $line): array => [$line['absence']['person']['uid'], $line['absence']['leaveType'], $line['absence']['from'], $line['absence']['to']], $note),
 			'approved or Registered teammates and informed or acknowledged Absence notices on those dates, soonest first: not a pending one, a later one or another team');
 		self::assertSame('Ausente', $note[1]['absence']['leaveTypeTitle']);
 		self::assertStringNotContainsString('sickLeave', json_encode($decisions['away']));
+
+		// «También ausentes esos días», which the Request's decider alone reads.
+		$expected = [[$approved, 'administrativeDay', 'approved'], [$sick, 'absent', 'registered'], [$acknowledged, 'absenceNotice', 'acknowledged'],
+			[$waiting, 'administrativeDay', 'pending'], [$registered, 'administrativeDay', 'registered']];
+		$overlap = self::overlap($jefatura, $id);
+		self::assertSame($expected, self::peers($overlap),
+			'the peers\' absences on its days, soonest first, the waiting one marked: no unacknowledged notice, later day, other Jefatura or own Request');
+		self::assertSame('Ausente', $overlap[1]['leaveTypeTitle']);
+		$card = array_column(self::ocs($jefatura, 'GET', self::API . '/decisions')['data']['requests'], 'overlap', 'id')[$id];
+		self::assertSame($overlap, $card, 'the card in «Por decidir» carries the same list');
+		self::assertNull(self::overlap($asking, $id), 'the person reads no list');
+		self::assertNull(self::overlap(self::$officer, $id), 'nor does HR, who does not decide it');
+
+		self::joins($jefatura, 'role-recursos-humanos');
+		$asHr = self::overlap($jefatura, $id);
+		self::assertSame($expected, self::peers($asHr), 'a decider who is also an HR officer reads the Sick leave as «Ausente» too');
+		self::assertStringNotContainsString('sickLeave', json_encode($asHr));
+
+		$standIn = self::person();
+		self::completes(self::$officer, $standIn);
+		self::assertSame(201, self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame($expected, self::peers(self::overlap($standIn, $id)), 'the running Stand-in decides it, so reads the list');
+		self::assertNull(self::overlap($jefatura, $id), 'and the Jefatura, who still reads the Request, reads none');
+	}
+
+	public function testThePeersOfAPersonWithoutAJefaturaAreTheOthersWithoutOne(): void {
+		$director = $this->inCargo('role-director-cesfam');
+		$jefatura = self::staff(self::$officer);
+		[$asking, $peer] = [self::staff(self::$officer), self::staff(self::$officer)];
+		$led = self::person();
+		self::completes(self::$officer, $led, ['jefatura' => $jefatura]);
+		$day = self::march(1, 3);
+		self::assertSame(201, self::asks($peer, 'administrativeDay', $day, $day)['status']);
+		self::assertSame(201, self::asks($led, 'administrativeDay', $day, $day)['status']);
+		$id = self::asks($asking, 'administrativeDay', $day, $day)['data']['request']['id'];
+
+		$absent = array_column(array_column(self::overlap($director, $id), 'person'), 'uid');
+
+		// Other tests' people without a Jefatura may be away that day too.
+		self::assertContains($peer, $absent);
+		self::assertNotContains($led, $absent);
+		self::assertNotContains($asking, $absent);
+	}
+
+	/** @return list<array<string, mixed>>|null «También ausentes esos días» as $viewer reads it on the Request; null when it carries none */
+	private static function overlap(string $viewer, int $id): ?array {
+		$answer = self::ocs($viewer, 'GET', self::API . "/requests/$id");
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		return $answer['data']['request']['overlap'] ?? null;
+	}
+
+	/**
+	 * @param list<array<string, mixed>>|null $overlap
+	 * @return list<array{string, string, string}> each one's account, Leave type and state
+	 */
+	private static function peers(?array $overlap): array {
+		return array_map(static fn (array $line): array => [$line['person']['uid'], $line['leaveType'], $line['state']], $overlap ?? []);
 	}
 
 	/** @return list<array<string, mixed>> «Mi equipo» as $viewer reads it */

@@ -77,6 +77,7 @@
 			<NcNoteCard v-for="warning in request.warnings" :key="warning" type="warning">
 				{{ warning }}
 			</NcNoteCard>
+			<AlsoAbsent :absences="request.overlap" />
 			<div v-if="withdrawable || canCancel" class="rh-actions">
 				<p class="rh-hint">
 					{{ withdrawable
@@ -153,6 +154,7 @@ import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import AlsoAbsent from './AlsoAbsent.vue'
 import { ocsDownload, ocsPost, refusal } from './api.js'
 import { asDay, longDay, number, quantityWord, runs } from './days.js'
 import { stamp } from './people.js'
@@ -167,7 +169,7 @@ import { afterwards, askedMarks, cancellable, cancellationRefusal, CANCELLATIONS
  */
 export default {
 	name: 'RequestSidebar',
-	components: { NcAppSidebar, NcButton, NcChip, NcNoteCard },
+	components: { AlsoAbsent, NcAppSidebar, NcButton, NcChip, NcNoteCard },
 	props: {
 		request: { type: Object, required: true },
 		/** The signed-in account, which reads «Persona» only on someone else's Request. */
