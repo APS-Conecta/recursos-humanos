@@ -111,7 +111,7 @@ class OverviewTest extends SeamTestCase {
 	/** @return array<string, array{string, string, array<string, mixed>, string}> each write, by method, path (with {colleague}, {id} and {localId}) and body, and the refusal it answers */
 	public static function writes(): array {
 		$hr = 'Solo Recursos Humanos completa y cambia las fichas del personal.';
-		$notDecider = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.';
+		$notDecider = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o quien la subroga; sin jefatura o mientras Recursos Humanos no registre la delegación, el Director/a o, si falta, el Subdirector/a.';
 		$registers = 'Solo Recursos Humanos registra las solicitudes.';
 		$local = 'Solo Recursos Humanos agrega y cambia los permisos locales.';
 		return [

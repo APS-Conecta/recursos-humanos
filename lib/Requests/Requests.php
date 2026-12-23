@@ -185,7 +185,7 @@ class Requests {
 	private const ABOVE = '%d: pides %s y tu disponible es %s: saldo %s%s.';
 	private const ABOVE_IN_FLIGHT = ' menos %s en solicitudes en curso';
 	private const NO_REQUEST = 'No encontramos esa solicitud.';
-	private const NOT_DECIDER = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.';
+	private const NOT_DECIDER = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o quien la subroga; sin jefatura o mientras Recursos Humanos no registre la delegación, el Director/a o, si falta, el Subdirector/a.';
 	private const DECIDED = 'Esta solicitud ya está decidida.';
 	private const ABOVE_AVAILABLE = 'Pide más de lo disponible en %d.';
 	private const REASON = 'Escribe el motivo del rechazo: la persona lo ve en su solicitud.';

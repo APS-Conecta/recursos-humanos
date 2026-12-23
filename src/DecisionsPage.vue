@@ -209,7 +209,10 @@ export default {
 			if (this.delegates) {
 				return `Decides por delegación del Director/a · ${delegationText(this.delegation)}`
 			}
-			return this.requests.length > 0 ? 'Solicitudes de las personas sin jefatura directa, de las que eres jefatura o de las jefaturas ausentes.' : ''
+			if (this.requests.length === 0) {
+				return ''
+			}
+			return this.delegation ? 'Solicitudes de las personas sin jefatura directa, de las que eres jefatura o de las jefaturas ausentes.' : 'Solicitudes de todas las personas: Recursos Humanos todavía no registra la delegación del Director/a.'
 		},
 	},
 

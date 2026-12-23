@@ -44,7 +44,8 @@ class NoDelegationTest extends SeamTestCase {
 		self::assertSame([], array_merge(self::toDecide($covered), self::toDecide($standIn), self::toDecide($jefatura)));
 		self::assertNull(self::notification($standIn, $withStandIn));
 		self::assertNull(self::notification($jefatura, $withJefatura));
-		self::assertSame(403, self::ocs($jefatura, 'POST', self::APP . "/requests/$withJefatura/approval")['status']);
+		$answer = self::ocs($jefatura, 'POST', self::APP . "/requests/$withJefatura/approval");
+		self::assertSame([403, 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o quien la subroga; sin jefatura o mientras Recursos Humanos no registre la delegación, el Director/a o, si falta, el Subdirector/a.'], [$answer['status'], $answer['data']['message'] ?? null]);
 		self::assertSame(404, self::ocs($standIn, 'POST', self::APP . "/requests/$withStandIn/approval")['status']);
 		$decided = self::ocs($director, 'POST', self::APP . '/requests/' . $asks($person, 1) . '/approval')['data']['request'];
 		self::assertSame(['kind' => 'approved', 'actor' => $director, 'capacity' => 'director', 'delegation' => null, 'note' => null], self::trail($decided)[1]);
