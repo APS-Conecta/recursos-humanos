@@ -24,6 +24,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - The account keys each person's record (#112). «Completar ficha», «Personal», the Receipt, the Record sheet and the
   Initial load ask and show no RUT; «Personal» searches by name, account or cargo, and the Initial load matches its
   rows by account.
+- While no Delegation is recorded, the Director decides the Requests of a person with a Jefatura or a Stand-in, or the
+  Subdirector when the Director is away; recording the Delegation hands the waiting Requests to the Jefaturas and
+  Stand-ins (#119).
 
 ### Removed
 

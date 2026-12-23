@@ -185,10 +185,9 @@ class Requests {
 	private const ABOVE = '%d: pides %s y tu disponible es %s: saldo %s%s.';
 	private const ABOVE_IN_FLIGHT = ' menos %s en solicitudes en curso';
 	private const NO_REQUEST = 'No encontramos esa solicitud.';
-	private const NOT_DECIDER = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.';
+	private const NOT_DECIDER = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona o quien la subroga; sin jefatura o mientras Recursos Humanos no registre la delegación, el Director/a o, si falta, el Subdirector/a.';
 	private const DECIDED = 'Esta solicitud ya está decidida.';
 	private const ABOVE_AVAILABLE = 'Pide más de lo disponible en %d.';
-	private const NO_DELEGATION = 'Recursos Humanos todavía no registra la delegación del Director/a: sin ella, la jefatura no puede decidir.';
 	private const REASON = 'Escribe el motivo del rechazo: la persona lo ve en su solicitud.';
 	private const NOT_REJECTABLE = 'El feriado legal no puede rechazarse: solo el Director/a puede moverlo dentro del año.';
 	private const NOT_HR = 'Solo Recursos Humanos registra las solicitudes.';
@@ -461,8 +460,7 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws DoesNotExistException no such Request, or not the viewer's to read
 	 * @throws Forbidden the viewer does not decide it
-	 * @throws Refused already decided, a Jefatura decides with no Delegation on record, or above
-	 *                 Available in a year it touches
+	 * @throws Refused already decided, or above Available in a year it touches
 	 */
 	public function approve(string $viewer, int $id): array {
 		return $this->decide($viewer, $id, StepKind::Approved, null);
@@ -472,8 +470,7 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws DoesNotExistException no such Request, or not the viewer's to read
 	 * @throws Forbidden the viewer does not decide it
-	 * @throws Refused no reason, already decided, a Jefatura decides with no Delegation on record,
-	 *                 or the Rule version in force forbids rejecting Annual leave
+	 * @throws Refused no reason, already decided, or the Rule version in force forbids rejecting Annual leave
 	 */
 	public function reject(string $viewer, int $id, string $reason): array {
 		return $this->decide($viewer, $id, StepKind::Rejected, $reason);
@@ -801,7 +798,7 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws DoesNotExistException no such Request, or not the viewer's to read
 	 * @throws Forbidden the viewer does not decide it
-	 * @throws Refused no Cancellation is asked, or a Jefatura decides with no Delegation on record
+	 * @throws Refused no Cancellation is asked
 	 */
 	public function confirmCancellation(string $viewer, int $id): array {
 		return $this->decideCancellation($viewer, $id, StepKind::CancellationConfirmed, null);
@@ -811,7 +808,7 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws DoesNotExistException no such Request, or not the viewer's to read
 	 * @throws Forbidden the viewer does not decide it
-	 * @throws Refused no Cancellation is asked, a Jefatura decides with no Delegation on record, or no reason or a long one
+	 * @throws Refused no Cancellation is asked, or no reason or a long one
 	 */
 	public function notConfirmCancellation(string $viewer, int $id, string $reason): array {
 		return $this->decideCancellation($viewer, $id, StepKind::CancellationNotConfirmed, $reason);
@@ -1136,12 +1133,10 @@ class Requests {
 
 	/**
 	 * The Delegation a Jefatura or their Stand-in decides by; null for any other decider.
-	 *
-	 * @throws Refused a Jefatura or Stand-in decides with no Delegation on record
 	 */
 	private function delegation(Decider $decider): ?Delegation {
 		return $decider->capacity === Capacity::Delegation || $decider->capacity === Capacity::StandIn
-			? ($this->deciders->delegation() ?? throw new Refused(self::NO_DELEGATION)) : null;
+			? $this->deciders->delegation() : null;
 	}
 
 	/** Whether the Request is the Director's own, decided outside the app. */
