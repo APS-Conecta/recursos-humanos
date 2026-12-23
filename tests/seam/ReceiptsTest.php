@@ -10,7 +10,7 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * The Receipt (recursos-humanos#21): registering a Request renders its PDF, which the Request
  * offers to everyone who reads it («Comprobante») and the restricted folder holds as «Comprobante
  * folio N.pdf», read back over WebDAV as Files reaches it. Its text is read out of the PDF as a
- * PDF reader extracts it (self::text()).
+ * PDF reader extracts it (self::pdfText()).
  *
  * The folder is made here as the suite's Provisionador makes it. The establishment's name is the
  * app's `establishment` key, which the suite's Provisionador sets on install and on every upgrade
@@ -66,7 +66,7 @@ class ReceiptsTest extends SeamTestCase {
 		$download = self::download($staff, self::APP . "/requests/$id/receipt");
 		self::assertSame([200, 'application/pdf'], [$download['status'], $download['type']]);
 		self::assertStringStartsWith('%PDF-', $download['body']);
-		$text = self::text($download['body']);
+		$text = self::pdfText($download['body']);
 		// A March day as the Receipt writes it: «9 de marzo de 2027».
 		$written = static fn (string $day): string => sprintf('%d de marzo de %s', (int)substr($day, 8), substr($day, 0, 4));
 		foreach ([
@@ -172,26 +172,6 @@ class ReceiptsTest extends SeamTestCase {
 	private static function receipt(string $viewer, int $id): string {
 		$download = self::download($viewer, self::APP . "/requests/$id/receipt");
 		self::assertSame(200, $download['status'], $download['body']);
-		return self::text($download['body']);
-	}
-
-	/**
-	 * The text a PDF reader extracts from dompdf's PDF: each run of text in its streams, compressed
-	 * or not, which the embedded fonts write in UTF-16BE between parentheses, in the order it is
-	 * drawn, joined by one space, so a line the page wrapped reads whole.
-	 */
-	private static function text(string $pdf): string {
-		preg_match_all('/<<([^<>]*\/Length (\d+)[^<>]*)>>\s*stream\r?\n/', $pdf, $streams, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
-		$runs = [];
-		foreach ($streams as [$opening, [$dictionary], [$length]]) {
-			// A stream's bytes are as many as its dictionary's /Length says: compressed ones may end in a line break.
-			$stream = substr($pdf, $opening[1] + strlen($opening[0]), (int)$length);
-			$content = str_contains($dictionary, '/FlateDecode') ? (string)gzuncompress($stream) : $stream;
-			preg_match_all('/\[\(((?:\\\\.|[^\\\\)])*)\)\] TJ/s', $content, $found);
-			foreach ($found[1] as $run) {
-				$runs[] = mb_convert_encoding(stripcslashes($run), 'UTF-8', 'UTF-16BE');
-			}
-		}
-		return (string)preg_replace('/\s+/u', ' ', implode(' ', $runs));
+		return self::pdfText($download['body']);
 	}
 }

@@ -583,4 +583,24 @@ abstract class SeamTestCase extends TestCase {
 	protected static function answer(array $answer): array {
 		return [$answer['status'], $answer['data']];
 	}
+
+	/**
+	 * The text a PDF reader extracts from dompdf's PDF: each run of text in its streams, compressed
+	 * or not, which the embedded fonts write in UTF-16BE between parentheses, in the order it is
+	 * drawn, joined by one space, so a line the page wrapped reads whole.
+	 */
+	protected static function pdfText(string $pdf): string {
+		preg_match_all('/<<([^<>]*\/Length (\d+)[^<>]*)>>\s*stream\r?\n/', $pdf, $streams, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+		$runs = [];
+		foreach ($streams as [$opening, [$dictionary], [$length]]) {
+			// A stream's bytes are as many as its dictionary's /Length says: compressed ones may end in a line break.
+			$stream = substr($pdf, $opening[1] + strlen($opening[0]), (int)$length);
+			$content = str_contains($dictionary, '/FlateDecode') ? (string)gzuncompress($stream) : $stream;
+			preg_match_all('/\[\(((?:\\\\.|[^\\\\)])*)\)\] TJ/s', $content, $found);
+			foreach ($found[1] as $run) {
+				$runs[] = mb_convert_encoding(stripcslashes($run), 'UTF-8', 'UTF-16BE');
+			}
+		}
+		return (string)preg_replace('/\s+/u', ' ', implode(' ', $runs));
+	}
 }

@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- «Descargar cartola» in «Mis días» and the person sidebar (#124): the «Cartola de días» PDF of a year, from the start
+  date's year to this year, with each Leave type's Balance and Available days, the year's Movements and the day it is
+  printed, for whoever reads the record. API v1 adds `GET /api/v1/people/{uid}/cartola`.
 - The written signature (#115): every new Request, Accumulation, Absence notice, on-behalf Request and Sick leave
   takes «Nombres» and «Apellidos», each required and up to 200 characters. The Request keeps them and the Receipt
   prints them as «Firma escrita»; API v1 reads them as `writtenSignature`, null on a Request made without one.

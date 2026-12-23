@@ -73,6 +73,7 @@
 					</p>
 				</div>
 			</div>
+			<CartolaDownload :person="person" />
 			<p v-if="!honorarios" class="rh-hint rh-decider">
 				{{ deciderText(person.decider) }}
 			</p>
@@ -97,6 +98,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import CartolaDownload from './CartolaDownload.vue'
 import MovementList from './MovementList.vue'
 import { ocsGet } from './api.js'
 import { longDay, number, quantityWord } from './days.js'
@@ -112,7 +114,7 @@ import { deciderText, rangeText } from './requests.js'
  */
 export default {
 	name: 'MyDaysPage',
-	components: { MovementList, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
+	components: { CartolaDownload, MovementList, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
 	setup: () => ({ REGIMES, deciderText, longDay, rangeText, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
 	data: () => ({
 		state: 'loading',

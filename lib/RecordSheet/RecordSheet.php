@@ -11,6 +11,7 @@ use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\RequestMapper;
 use OCA\RecursosHumanos\Ledger\Absence;
 use OCA\RecursosHumanos\Ledger\Ledger;
+use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\Requests\Requests;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -31,11 +32,9 @@ use OCP\ITempManager;
  */
 class RecordSheet {
 	public const FILE = 'Planilla de respaldo.xlsx';
-	/** How the screens name each state of a Request and each kind of Movement (src/requests.js, src/ledger.js). */
+	/** How the screens name each state of a Request (src/requests.js). */
 	private const STATES = ['pending' => 'Pendiente', 'approved' => 'Aprobada', 'rejected' => 'Rechazada', 'registered' => 'Registrada',
 		'withdrawn' => 'Desistida', 'cancelled' => 'Anulada', 'informed' => 'Informada', 'acknowledged' => 'En conocimiento'];
-	private const KINDS = ['grant' => 'Concesión anual', 'serviceRise' => 'Concesión por años de servicio', 'use' => 'Uso', 'cancellation' => 'Anulación',
-		'holidayReturn' => 'Devolución por feriado', 'initialLoad' => 'Carga inicial', 'yearClose' => 'Cierre de año', 'correction' => 'Corrección'];
 
 	public function __construct(
 		private TeamFolder $folder,
@@ -106,7 +105,7 @@ class RecordSheet {
 			foreach (array_reverse($this->ledger->of($uid)) as $movement) {
 				$view = $this->ledger->view($movement);
 				$rows[] = [$uid, $name, $view['leaveTypeTitle'], $view['period'], XlsxWriter::serial($view['date']),
-					self::KINDS[$view['kind']] ?? $view['kind'], $view['quantity'], $view['reason'], $view['request']];
+					MovementKind::from($view['kind'])->label(), $view['quantity'], $view['reason'], $view['request']];
 			}
 		}
 		return ['rows' => $rows, 'widths' => [18, 28, 24, 10, 12, 28, 10, 60, 12], 'dates' => [5]];

@@ -402,6 +402,7 @@
 						Licencia médica registrada: {{ rangeText(sickLeave) }}, {{ number(sickLeave.days) }} {{ daysWord(sickLeave.days, sickLeave.unit) }}.
 						{{ sickLeave.trail[0].note }}
 					</NcNoteCard>
+					<CartolaDownload :person="person" />
 					<h3>Recorrido de la ficha</h3>
 					<ol class="rh-trail">
 						<li v-for="(step, index) in person.trail" :key="index">
@@ -457,6 +458,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import CartolaDownload from './CartolaDownload.vue'
 import MovementList from './MovementList.vue'
 import RecountPreview from './RecountPreview.vue'
 import WrittenSignature from './WrittenSignature.vue'
@@ -496,7 +498,7 @@ const SHIFT_LABEL = 'Trabaja en turnos: el feriado legal se cuenta de lunes a vi
  */
 export default {
 	name: 'PersonSidebar',
-	components: { MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextArea, NcTextField, WrittenSignature },
+	components: { CartolaDownload, MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextArea, NcTextField, WrittenSignature },
 
 	props: {
 		/** The person's entry in «Personal» or «Mi equipo». */
