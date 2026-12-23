@@ -341,7 +341,7 @@
 						<dt>Fecha de ingreso</dt>
 						<dd>
 							{{ longDay(person.startDate) }}
-							<span v-if="person.priorMonths > 0" class="rh-hint">· más {{ monthsText(person.priorMonths) }} de servicio público anterior</span>
+							<span v-if="person.priorMonths > 0" class="rh-hint">· más {{ serviceText(person.priorMonths) }} de servicio público anterior</span>
 						</dd>
 						<dt>Jefatura directa</dt>
 						<dd>{{ entry.director ? 'Decisión externa' : person.jefatura ? person.jefatura.name : 'Sin jefatura: decide el Director/a' }}</dd>
@@ -441,6 +441,7 @@ import RecountPreview from './RecountPreview.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
+import { serviceText } from './ledger.js'
 import { cargoLine, REGIMES, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
@@ -465,11 +466,6 @@ const TITLES = {
  * of the record's dates and service show the Recount before HR confirms; «Movimientos», their Ledger with each Balance as the sum of its Movements. A member of the Director's cargo group has no Jefatura: «Decisión
  * externa».
  */
-/**
- * @param {number} count A number of months.
- */
-const monthsText = (count) => `${count} ${count === 1 ? 'mes' : 'meses'}`
-
 export default {
 	name: 'PersonSidebar',
 	components: { MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextArea, NcTextField },
@@ -491,7 +487,7 @@ export default {
 		asDay,
 		daysWord,
 		longDay,
-		monthsText,
+		serviceText,
 		mdiCardAccountDetailsOutline,
 		mdiHistory,
 		number,
@@ -604,7 +600,7 @@ export default {
 				return `Corrigió la fecha de ingreso: ${longDay(step.startDate)}`
 			}
 			if (step.kind === 'priorService') {
-				return `Corrigió el servicio público anterior: ${monthsText(step.priorMonths)}`
+				return `Corrigió el servicio público anterior: ${serviceText(step.priorMonths)}`
 			}
 			if (step.kind === 'jefatura') {
 				return `Asignó la jefatura: ${step.jefatura?.name ?? 'sin jefatura directa'}`

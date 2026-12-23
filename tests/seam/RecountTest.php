@@ -136,6 +136,7 @@ class RecountTest extends SeamTestCase {
 			'a preview of part of a month' => [422, $whole],
 			'a preview of the same' => [422, $same],
 		], array_map(static fn (array $answer): array => [$answer['status'], $answer['data']['message'] ?? null], $answers));
+		self::assertSame(200, self::ocs(self::$officer, 'GET', "$path/recount?priorMonths=2147483647")['status'], 'the most the record holds');
 		self::assertSame(26, self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['priorMonths']);
 		self::assertSame(0, self::ocs(self::$officer, 'POST', $path, ['priorMonths' => 0, 'reason' => 'Corrección.'])['data']['person']['priorMonths'], 'none is a number of months');
 	}
