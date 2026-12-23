@@ -178,7 +178,7 @@ class RecordSheetTest extends SeamTestCase {
 		$year = self::thisYear();
 		[$corrected, $unchanged, $served, $overdrawn] = [self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer)];
 		[$waiting] = self::withoutRecord(1);
-		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$overdrawn]));
+		$path = self::sheetOnce(self::showsStaff($overdrawn));
 		self::fill($path, [
 			[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]],
 			[$served, ['Servicio anterior (meses)' => 27, self::ADMINISTRATIVE_DAYS => 4]],
@@ -221,7 +221,7 @@ class RecordSheetTest extends SeamTestCase {
 		self::deletes($gone);
 		// A change of another record rewrites the sheet after the deletion.
 		$other = self::staff(self::$officer);
-		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$other]));
+		$path = self::sheetOnce(self::showsStaff($other));
 
 		self::assertSame($name, self::byColumn($path, self::BALANCES, self::ACCOUNT)[$gone]['Nombre en la cuenta']);
 		self::assertContains($name, array_column(self::cells($path, 'Movimientos'), 'B'), 'its Movements name it too');
@@ -235,7 +235,7 @@ class RecordSheetTest extends SeamTestCase {
 
 	public function testSavingTheSameCorrectedRecordSheetTwiceWritesOneCorrection(): void {
 		$corrected = self::staff(self::$officer);
-		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$corrected]));
+		$path = self::sheetOnce(self::showsStaff($corrected));
 		self::fill($path, [[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]]], self::BALANCES);
 		$end = self::auditLogEnd();
 
@@ -348,6 +348,16 @@ class RecordSheetTest extends SeamTestCase {
 			usleep(500_000);
 		} while (microtime(true) < $deadline);
 		self::fail('the Record sheet did not show the change within a minute');
+	}
+
+	/**
+	 * Whether the Record sheet shows staff()'s record with its corrections. The account is listed
+	 * with its default record before them, and uploading that stale row would correct it back.
+	 *
+	 * @return callable(string): bool for sheetOnce()
+	 */
+	private static function showsStaff(string $uid): callable {
+		return static fn (string $path): bool => (self::byColumn($path, self::BALANCES, self::ACCOUNT)[$uid]['Fecha de ingreso'] ?? null) === (string)self::serial('2019-03-04');
 	}
 
 	/** Once the worker has taken the queued rewrite of the Record sheet, as occ lists the queue. */
