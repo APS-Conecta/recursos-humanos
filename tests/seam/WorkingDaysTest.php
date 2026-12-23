@@ -13,7 +13,6 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  */
 class WorkingDaysTest extends SeamTestCase {
 	private const PREVIEW = '/apps/recursos_humanos/api/v1/requests/preview';
-	private const HOLIDAYS = '/apps/recursos_humanos/api/v1/holidays';
 
 	private static string $staff;
 

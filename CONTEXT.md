@@ -124,6 +124,11 @@ A year after its Year close; nothing more is written in it, and any later correc
 current year.
 _Avoid_: año bloqueado, histórico
 
+**Reminder** (recordatorio):
+The one notification of a Request that has waited 2 working days: to its decider while undecided, to the HR officers
+while waiting to be Registered.
+_Avoid_: alerta
+
 **Withdraw** (desistir):
 What a person does to a Request nobody has decided yet; it leaves no Movement.
 _Avoid_: retirar (in the suite it means disabling an account), cancelar
