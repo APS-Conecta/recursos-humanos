@@ -49,7 +49,7 @@ use OCP\IUserManager;
  *   record, and a record outlives its account: nothing is ever deleted.
  * - **Completing a record grants the year** (Grants), and the record shows its Movements,
  *   this year's Balances and Available days, and who decides the person's Requests.
- * - **The account keys the record** (ADR 0007), which keeps the legal nombre y apellidos.
+ * - **The account keys the record** (ADR 0007), which keeps a copy of the account's name.
  * - **A Regime change is a new dated line**; the earlier ones stay.
  * - **A start date correction or a Regime change goes through the Recount** (#18): HR previews
  *   each year's difference in the grants, and confirming writes it with HR's reason, without
@@ -84,8 +84,6 @@ class People {
 	private const REGIME = 'regime';
 	private const JEFATURA = 'jefatura';
 	private const START_DATE = 'startDate';
-	/** The columns' length. */
-	private const NAME_LENGTH = 200;
 	/** The most days, and hours, one correction adds or takes: a year's. */
 	private const MOST_DAYS = 366;
 	private const MOST_HOURS = 366 * 24;
@@ -94,8 +92,6 @@ class People {
 	private const NO_PERSON = 'No encontramos a esa persona.';
 	private const NO_ACCOUNT = 'No encontramos esa cuenta.';
 	private const ALREADY = 'Esta persona ya tiene su ficha completa.';
-	private const NAMES = 'Escribe los nombres y los apellidos.';
-	private const LONG_NAMES = 'Los nombres y los apellidos van en a lo más 200 caracteres cada uno.';
 	private const START = 'Elige la fecha de ingreso.';
 	/** Also the Initial load's, for a cell that is no whole number. */
 	public const PRIOR = 'El servicio público anterior va en meses: un número entero desde 0.';
@@ -223,13 +219,13 @@ class People {
 	 * @throws DoesNotExistException no such account
 	 * @throws Refused see draft()
 	 */
-	public function complete(string $actor, string $uid, string $givenNames, string $surnames, string $startDate,
+	public function complete(string $actor, string $uid, string $startDate,
 		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
 		$this->mustWrite($actor);
 		if (!$this->users->userExists($uid)) {
 			throw new DoesNotExistException(self::NO_ACCOUNT);
 		}
-		[$person, $line] = $this->draft($uid, $givenNames, $surnames, $startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura);
+		[$person, $line] = $this->draft($uid, $startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura);
 		$this->save($actor, $person, $line);
 		return $this->view($person);
 	}
@@ -242,9 +238,10 @@ class People {
 	 * @throws Refused no such account, the account has its record, a field is missing or wrong,
 	 *                 or the Regime starts after the start date
 	 */
-	public function draft(string $uid, string $givenNames, string $surnames, string $startDate,
+	public function draft(string $uid, string $startDate,
 		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
-		if (!$this->users->userExists($uid)) {
+		$user = $this->users->get($uid);
+		if ($user === null) {
 			throw new Refused(self::NO_ACCOUNT);
 		}
 		if ($this->people->byUid($uid) !== null) {
@@ -253,8 +250,7 @@ class People {
 
 		$person = new Person();
 		$person->setUid($uid);
-		$person->setGivenNames($this->name($givenNames));
-		$person->setSurnames($this->name($surnames));
+		$person->setName($user->getDisplayName());
 		$person->setStartDate(Day::of($startDate, self::START)->format('Y-m-d'));
 		if ($priorMonths < 0) {
 			throw new Refused(self::PRIOR);
@@ -610,11 +606,10 @@ class People {
 		$jefatura = $person?->getJefatura();
 		return [
 			'uid' => $uid,
-			'name' => $user?->getDisplayName() ?? $person?->getGivenNames() . ' ' . $person?->getSurnames(),
+			// Without an account there is a record.
+			'name' => $user?->getDisplayName() ?? (string)$person?->getName(),
 			'cargos' => $user === null ? [] : $this->access->cargosOf($user),
 			'complete' => $person !== null && $this->grants->missing($person, $lines, $today) === [],
-			'givenNames' => $person?->getGivenNames(),
-			'surnames' => $person?->getSurnames(),
 			'regime' => Regime::inForce($lines, $today)?->value,
 			'jefatura' => $jefatura === null ? null : $this->accounts->view($jefatura),
 			'director' => $this->access->isDirector($uid),
@@ -723,18 +718,6 @@ class People {
 		$line->setRegime((Regime::tryFrom($regime) ?? throw new Refused(self::REGIME_KIND))->value);
 		$line->setStartsOn(Day::of($from, self::REGIME_FROM)->format('Y-m-d'));
 		return $line;
-	}
-
-	/** @throws Refused */
-	private function name(string $typed): string {
-		$name = trim((string)preg_replace('/\s+/u', ' ', $typed));
-		if ($name === '') {
-			throw new Refused(self::NAMES);
-		}
-		if (mb_strlen($name) > self::NAME_LENGTH) {
-			throw new Refused(self::LONG_NAMES);
-		}
-		return $name;
 	}
 
 	/** @throws Refused */

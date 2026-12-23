@@ -77,13 +77,11 @@ class InitialLoad {
 	/** The «Personas» columns before the Balances. */
 	private const ACCOUNT = 'Cuenta';
 	private const NAME = 'Nombre en la cuenta';
-	private const GIVEN_NAMES = 'Nombres';
-	private const SURNAMES = 'Apellidos';
 	private const START = 'Fecha de ingreso';
 	private const PRIOR = 'Servicio anterior (meses)';
 	private const JEFATURA = 'Jefatura (cuenta)';
 	private const REGIME = 'Régimen';
-	private const COLUMNS = [self::ACCOUNT, self::NAME, self::GIVEN_NAMES, self::SURNAMES, self::START, self::PRIOR, self::JEFATURA, self::REGIME];
+	private const COLUMNS = [self::ACCOUNT, self::NAME, self::START, self::PRIOR, self::JEFATURA, self::REGIME];
 	/** A Balance column's header, by its Leave type's title; the previous period's, also by its year. */
 	private const BALANCE_COLUMN = 'Saldo %s';
 	private const PREVIOUS_COLUMN = 'Saldo %s %d';
@@ -167,7 +165,6 @@ class InitialLoad {
 		$lines = [
 			['Carga inicial de «Recursos Humanos»', null, null, 'Cuentas', 'Nombre'],
 			['En la hoja «Personas» hay una fila por cada cuenta que aún no tiene ficha. Completa las de las personas que vas a cargar: las filas que dejes en blanco no se cargan.'],
-			['Nombres y Apellidos: los legales, como en su cédula.'],
 			['Fecha de ingreso: el día en que empezó en el establecimiento, por ejemplo 04-03-2019.'],
 			['Servicio anterior (meses): los meses de servicio público anterior que se le reconocen; en blanco es 0.'],
 			['Jefatura (cuenta): la cuenta de su jefatura directa, de la lista de la derecha; en blanco, sus solicitudes las decide el Director/a.'],
@@ -184,7 +181,7 @@ class InitialLoad {
 
 		$path = $this->temp->getTemporaryFile('.xlsx');
 		XlsxWriter::write($path, [
-			self::SHEET => ['rows' => $people, 'widths' => [18, 28, 22, 22, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
+			self::SHEET => ['rows' => $people, 'widths' => [18, 28, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
 				'dates' => [(int)array_search(self::START, self::COLUMNS, true) + 1], 'validations' => $validations],
 			self::INSTRUCTIONS => ['rows' => $instructions, 'widths' => [110, 2, 2, 18, 28]],
 		]);
@@ -259,13 +256,13 @@ class InitialLoad {
 			$movements = $this->ledger->of($uid);
 			$record = self::recordColumns($person, $lines[$uid] ?? [], $today);
 			$record[self::START] = XlsxWriter::serial($person->getStartDate());
-			$row = [$uid, $this->users->get($uid)?->getDisplayName() ?? $uid, ...array_values($record)];
+			$row = [$uid, $person->getName(), ...array_values($record)];
 			foreach ($types as [$type, $period]) {
 				$row[] = $this->ledger->balance($movements, $period, $type)['balance'];
 			}
 			$rows[] = $row;
 		}
-		return ['rows' => $rows, 'widths' => [18, 28, 22, 22, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
+		return ['rows' => $rows, 'widths' => [18, 28, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
 			'dates' => [(int)array_search(self::START, self::COLUMNS, true) + 1]];
 	}
 
@@ -331,6 +328,7 @@ class InitialLoad {
 		$row = ['row' => $number, 'uid' => $uid, 'name' => $uid === '' ? null : $this->users->get($uid)?->getDisplayName(),
 			'reason' => null, 'balances' => [], 'record' => null, 'corrections' => []];
 		$recorded = $corrects && $uid !== '' ? $this->records->byUid($uid) : null;
+		$row['name'] ??= $recorded?->getName();
 		try {
 			if ($recorded === null) {
 				$regime = '';
@@ -338,7 +336,7 @@ class InitialLoad {
 					$regime = $case->title() === $values[self::REGIME][0] ? $case->value : $regime;
 				}
 				$start = self::day($values[self::START]);
-				[$person, $line] = $this->people->draft($uid, $values[self::GIVEN_NAMES][0], $values[self::SURNAMES][0], $start, $regime, $start,
+				[$person, $line] = $this->people->draft($uid, $start, $regime, $start,
 					self::months($values[self::PRIOR][0]), false, $values[self::JEFATURA][0] ?: null);
 				$lines = [$line];
 				$held = [];
@@ -397,14 +395,13 @@ class InitialLoad {
 
 	/**
 	 * A record's columns as balanceSheet() writes them and a corrected row must keep them:
-	 * names, start date, prior service, Jefatura and the Regime in force today.
+	 * start date, prior service, Jefatura and the Regime in force today.
 	 *
 	 * @param list<RegimeLine> $lines the person's, oldest first
 	 * @return array<string, string|int>
 	 */
 	private static function recordColumns(Person $person, array $lines, string $today): array {
-		return [self::GIVEN_NAMES => $person->getGivenNames(), self::SURNAMES => $person->getSurnames(),
-			self::START => $person->getStartDate(), self::PRIOR => $person->getPriorMonths(), self::JEFATURA => (string)$person->getJefatura(),
+		return [self::START => $person->getStartDate(), self::PRIOR => $person->getPriorMonths(), self::JEFATURA => (string)$person->getJefatura(),
 			self::REGIME => Regime::inForce($lines, $today)?->title() ?? ''];
 	}
 
@@ -415,8 +412,7 @@ class InitialLoad {
 	 * @return array<string, string|int>
 	 */
 	private static function typedRecord(array $values): array {
-		return [self::GIVEN_NAMES => $values[self::GIVEN_NAMES][0], self::SURNAMES => $values[self::SURNAMES][0],
-			self::START => self::day($values[self::START]), self::PRIOR => preg_match('/^\d{1,9}$/', $values[self::PRIOR][0]) === 1 ? (int)$values[self::PRIOR][0] : -1,
+		return [self::START => self::day($values[self::START]), self::PRIOR => preg_match('/^\d{1,9}$/', $values[self::PRIOR][0]) === 1 ? (int)$values[self::PRIOR][0] : -1,
 			self::JEFATURA => $values[self::JEFATURA][0], self::REGIME => $values[self::REGIME][0]];
 	}
 

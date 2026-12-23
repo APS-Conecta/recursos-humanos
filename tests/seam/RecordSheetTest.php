@@ -59,6 +59,7 @@ class RecordSheetTest extends SeamTestCase {
 		self::joins($director, 'role-director-cesfam');
 		$staff = self::person();
 		self::completes(self::$officer, $staff);
+		$name = self::renames($staff, 'Ana Pérez');
 		$day = self::march(2, 1);
 
 		// Without a Jefatura, the Director decides.
@@ -70,16 +71,16 @@ class RecordSheetTest extends SeamTestCase {
 		self::assertSame(self::cells($template, self::SHEET)[1], self::cells($path, self::BALANCES)[1], 'Saldos has the Initial load\'s columns');
 		$balances = self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff];
 		// Ley 19.378 art. 59 grants six Administrative days a year: the registered one leaves five.
-		self::assertSame(['Valentina Paz', 'Soto Ibarra', (string)self::serial('2019-03-04'), '26', 'Estatuto APS', '5'],
-			[$balances['Nombres'], $balances['Apellidos'], $balances['Fecha de ingreso'], $balances['Servicio anterior (meses)'], $balances['Régimen'], $balances[self::ADMINISTRATIVE_DAYS]]);
+		self::assertSame([$name, (string)self::serial('2019-03-04'), '26', 'Estatuto APS', '5'],
+			[$balances['Nombre en la cuenta'], $balances['Fecha de ingreso'], $balances['Servicio anterior (meses)'], $balances['Régimen'], $balances[self::ADMINISTRATIVE_DAYS]]);
 		self::assertArrayNotHasKey('Jefatura (cuenta)', $balances, 'no Jefatura, no account');
 		foreach (['Solicitudes', 'Movimientos'] as $sheet) {
 			self::assertNotContains('RUT', self::cells($path, $sheet)[1], "$sheet names people by account");
 		}
 		self::assertNotContains('RUT', self::cells($path, self::BALANCES)[1]);
 		$request = self::byColumn($path, 'Solicitudes', 'Solicitud')[$id];
-		self::assertSame([$staff, 'Días administrativos', (string)self::serial($day), (string)self::serial($day), '1'],
-			[$request['Cuenta'], $request['Permiso'], $request['Desde'], $request['Hasta'], $request['Días u horas']]);
+		self::assertSame([$staff, $name, 'Días administrativos', (string)self::serial($day), (string)self::serial($day), '1'],
+			[$request['Cuenta'], $request['Nombre'], $request['Permiso'], $request['Desde'], $request['Hasta'], $request['Días u horas']]);
 		$used = array_values(array_filter(self::table($path, 'Movimientos'), static fn (array $row): bool => ($row['Solicitud'] ?? null) === $id));
 		self::assertSame([[$staff, 'Días administrativos', 'Uso', '-1']],
 			array_map(static fn (array $row): array => [$row['Cuenta'], $row['Permiso'], $row['Movimiento'], $row['Cantidad']], $used));
@@ -182,7 +183,7 @@ class RecordSheetTest extends SeamTestCase {
 		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$overdrawn]));
 		self::fill($path, [
 			[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]],
-			[$renamed, ['Nombres' => 'Valentina', self::ADMINISTRATIVE_DAYS => 4]],
+			[$renamed, ['Servicio anterior (meses)' => 27, self::ADMINISTRATIVE_DAYS => 4]],
 			[$overdrawn, [self::ADMINISTRATIVE_DAYS => 6.5]],
 			self::fourYearsRow($newcomer, $year),
 		], self::BALANCES);
@@ -211,8 +212,26 @@ class RecordSheetTest extends SeamTestCase {
 		foreach ([$unchanged, $renamed, $overdrawn] as $untouched) {
 			self::assertSame([6.0, []], [(float)self::balance($untouched, 'administrativeDay')['balance'], self::movements($untouched, 'kind', 'correction')]);
 		}
-		self::assertSame('Valentina Paz', self::ocs(self::$officer, 'GET', self::APP . '/people/' . $renamed)['data']['person']['givenNames']);
+		self::assertSame(26, self::ocs(self::$officer, 'GET', self::APP . '/people/' . $renamed)['data']['person']['priorMonths']);
 		self::assertSame(200, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomer")['status'], 'an account without a record loads as the Initial load loads it');
+	}
+
+	public function testTheRecordOfADeletedAccountKeepsItsLastNameInTheRecordSheet(): void {
+		$gone = self::staff(self::$officer);
+		$name = self::renames($gone, 'Luis Araya');
+		self::deletes($gone);
+		// A change of another record rewrites the sheet after the deletion.
+		$other = self::staff(self::$officer);
+		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$other]));
+
+		self::assertSame($name, self::byColumn($path, self::BALANCES, self::ACCOUNT)[$gone]['Nombre en la cuenta']);
+		self::assertContains($name, array_column(self::cells($path, 'Movimientos'), 'B'), 'its Movements name it too');
+
+		self::fill($path, [[$gone, [self::ADMINISTRATIVE_DAYS => 4]]], self::BALANCES);
+		$preview = self::upload(self::$officer, self::PREVIEW, $path);
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		self::assertSame($name, array_column($preview['data']['rows'], 'name', 'uid')[$gone]);
 	}
 
 	public function testSavingTheSameCorrectedRecordSheetTwiceWritesOneCorrection(): void {
@@ -254,7 +273,7 @@ class RecordSheetTest extends SeamTestCase {
 			'heavy' => self::saved(random_bytes(5 * 1024 * 1024 + 1)),
 			'bomb' => self::bomb(),
 			'sheet' => self::edited(self::sheetBytes(), 'xl/workbook.xml', 'name="Saldos"', 'name="Hoja1"'),
-			'header' => self::edited(self::sheetBytes(), 'xl/worksheets/sheet1.xml', '>Nombres</t>', '>Nombre legal</t>'),
+			'header' => self::edited(self::sheetBytes(), 'xl/worksheets/sheet1.xml', '>Fecha de ingreso</t>', '>Ingreso</t>'),
 			'rows' => self::tooManyRows(self::sheetBytes(), self::BALANCES),
 		};
 		$reason = match ($fault) {
@@ -263,7 +282,7 @@ class RecordSheetTest extends SeamTestCase {
 			'heavy' => 'La planilla pesa más de 5 MB.',
 			'bomb' => 'La planilla es demasiado grande para leerla (más de 20 MB descomprimida).',
 			'sheet' => 'La planilla no trae la hoja «Saldos»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
-			'header' => 'La hoja «Saldos» no trae la columna «Nombres»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
+			'header' => 'La hoja «Saldos» no trae la columna «Fecha de ingreso»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
 			'rows' => 'La hoja «Saldos» trae más de 2000 filas completadas.',
 		};
 

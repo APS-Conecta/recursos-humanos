@@ -159,8 +159,6 @@ class ApiController extends OCSController {
 	 * «Completar ficha»: an HR officer writes the record of an account that has none, with its first Regime line
 	 *
 	 * @param string $uid The account's uid
-	 * @param string $givenNames The legal nombres
-	 * @param string $surnames The legal apellidos
 	 * @param string $startDate The start date, YYYY-MM-DD
 	 * @param 'estatutoAps'|'honorarios' $regime The Regime
 	 * @param string $regimeFrom The date the Regime applies from, YYYY-MM-DD
@@ -177,9 +175,9 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/people')]
-	public function completeRecord(string $uid, string $givenNames, string $surnames, string $startDate, string $regime,
+	public function completeRecord(string $uid, string $startDate, string $regime,
 		string $regimeFrom, int $priorMonths = 0, bool $shift = false, ?string $jefatura = null): DataResponse {
-		return $this->answer(fn (): array => ['person' => $this->people->complete((string)$this->userId, $uid, $givenNames, $surnames,
+		return $this->answer(fn (): array => ['person' => $this->people->complete((string)$this->userId, $uid,
 			$startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura)], Http::STATUS_CREATED);
 	}
 

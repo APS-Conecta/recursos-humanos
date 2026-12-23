@@ -39,9 +39,9 @@ class InitialLoadTest extends SeamTestCase {
 
 		self::assertSame([200, self::XLSX], [$answer['status'], $answer['type']]);
 		self::assertSame([self::SHEET, 'Instrucciones'], self::sheets($path));
-		self::assertSame([self::ACCOUNT, 'Nombre en la cuenta', 'Nombres', 'Apellidos', 'Fecha de ingreso', 'Servicio anterior (meses)',
+		self::assertSame([self::ACCOUNT, 'Nombre en la cuenta', 'Fecha de ingreso', 'Servicio anterior (meses)',
 			'Jefatura (cuenta)', 'Régimen', self::ANNUAL_LEAVE, sprintf(self::ACCUMULATED, self::thisYear() - 1), self::ADMINISTRATIVE_DAYS, self::TRAINING],
-			array_slice(self::headers($path), 0, 12));
+			array_slice(self::headers($path), 0, 10));
 		$rows = self::byColumn($path, self::SHEET, self::ACCOUNT);
 		self::assertSame([self::ACCOUNT => $waiting, 'Nombre en la cuenta' => $waiting], $rows[$waiting], 'prefilled with what the app knows');
 		self::assertArrayNotHasKey($recorded, $rows, 'an account with a record is not loaded again');
@@ -64,13 +64,13 @@ class InitialLoadTest extends SeamTestCase {
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		self::fill($path, [
 			// Sixteen years of service: 20 días hábiles of Annual leave this year (Ley 19.378 art. 18).
-			[$veteran, ['Nombres' => 'Valentina Paz', 'Apellidos' => 'Soto Ibarra', 'Fecha de ingreso' => self::serial(($year - 16) . '-03-04'),
+			[$veteran, ['Fecha de ingreso' => self::serial(($year - 16) . '-03-04'),
 				'Jefatura (cuenta)' => $jefatura, 'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 8, self::ADMINISTRATIVE_DAYS => 6, self::TRAINING => 4.5]],
-			[$honorarios, ['Nombres' => 'Tomás', 'Apellidos' => 'Muñoz Rojas', 'Fecha de ingreso' => sprintf('10-06-%d', $year - 3),
+			[$honorarios, ['Fecha de ingreso' => sprintf('10-06-%d', $year - 3),
 				'Servicio anterior (meses)' => 26, 'Régimen' => 'Honorarios / sin derecho']],
-			[$iso, ['Nombres' => 'Ana', 'Apellidos' => 'Pérez Vidal', 'Fecha de ingreso' => sprintf('%d-01-15', $year - 2),
+			[$iso, ['Fecha de ingreso' => sprintf('%d-01-15', $year - 2),
 				'Régimen' => 'Estatuto APS', self::TRAINING => '2,5']],
-			[$slashed, ['Nombres' => 'Luis', 'Apellidos' => 'Araya Díaz', 'Fecha de ingreso' => sprintf('04/03/%d', $year - 5),
+			[$slashed, ['Fecha de ingreso' => sprintf('04/03/%d', $year - 5),
 				'Régimen' => 'Estatuto APS']],
 		]);
 
@@ -117,7 +117,7 @@ class InitialLoadTest extends SeamTestCase {
 		$person = self::person();
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
-		self::fill($path, [[$person, ['Nombres' => 'Carla', 'Apellidos' => 'Fuentes Lagos', 'Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
+		self::fill($path, [[$person, ['Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
 			'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 15, sprintf(self::ACCUMULATED, $year - 1) => 6.5]]]);
 
 		$saved = self::upload(self::$officer, self::LOAD, $path);
@@ -136,8 +136,7 @@ class InitialLoadTest extends SeamTestCase {
 	public function testEachRefusedRowCarriesItsReasonAndIsNotSaved(): void {
 		$year = self::thisYear();
 		$start = self::serial(($year - 4) . '-03-04');
-		$good = static fn (array $change = []): array => array_filter(array_replace(['Nombres' => 'Valentina Paz',
-			'Apellidos' => 'Soto Ibarra', 'Fecha de ingreso' => $start, 'Régimen' => 'Estatuto APS'], $change), static fn ($value): bool => $value !== null);
+		$good = static fn (array $change = []): array => array_filter(array_replace(['Fecha de ingreso' => $start, 'Régimen' => 'Estatuto APS'], $change), static fn ($value): bool => $value !== null);
 		$recorded = self::person();
 		self::completes(self::$officer, $recorded);
 		$twice = self::person();
@@ -145,8 +144,6 @@ class InitialLoadTest extends SeamTestCase {
 		$cases = [
 			[$twice, $good(), null],
 			[$twice, $good(), 'Esta cuenta ya viene en una fila anterior de la planilla.'],
-			[self::person(), $good(['Nombres' => null]), 'Escribe los nombres y los apellidos.'],
-			[self::person(), $good(['Apellidos' => str_repeat('a', 201)]), 'Los nombres y los apellidos van en a lo más 200 caracteres cada uno.'],
 			[self::person(), $good(['Fecha de ingreso' => null]), 'Elige la fecha de ingreso.'],
 			[self::person(), $good(['Fecha de ingreso' => '31-02-2020']), 'Elige la fecha de ingreso.'],
 			[self::person(), $good(['Servicio anterior (meses)' => 'tres']), 'El servicio público anterior va en meses: un número entero desde 0.'],
@@ -209,7 +206,7 @@ class InitialLoadTest extends SeamTestCase {
 			'heavy' => self::saved(random_bytes(5 * 1024 * 1024 + 1)),
 			'bomb' => self::bomb(),
 			'sheet' => self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/workbook.xml', 'name="Personas"', 'name="Hoja1"'),
-			'header' => self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/worksheets/sheet1.xml', '>Nombres</t>', '>Nombre legal</t>'),
+			'header' => self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/worksheets/sheet1.xml', '>Fecha de ingreso</t>', '>Ingreso</t>'),
 			'rows' => self::tooManyRows(self::download(self::$officer, self::TEMPLATE)['body'], self::SHEET),
 		};
 		$reason = match ($fault) {
@@ -218,7 +215,7 @@ class InitialLoadTest extends SeamTestCase {
 			'heavy' => 'La planilla pesa más de 5 MB.',
 			'bomb' => 'La planilla es demasiado grande para leerla (más de 20 MB descomprimida).',
 			'sheet' => 'La planilla no trae la hoja «Personas»: descarga la plantilla y complétala.',
-			'header' => 'La hoja «Personas» no trae la columna «Nombres»: descarga la plantilla y complétala.',
+			'header' => 'La hoja «Personas» no trae la columna «Fecha de ingreso»: descarga la plantilla y complétala.',
 			'rows' => 'La hoja «Personas» trae más de 2000 filas completadas.',
 		};
 

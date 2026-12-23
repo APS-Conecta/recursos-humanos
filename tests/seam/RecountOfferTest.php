@@ -253,9 +253,7 @@ class RecountOfferTest extends SeamTestCase {
 	private static function named(string $name, array $change = []): array {
 		$uid = self::person();
 		self::completes(self::$officer, $uid, $change);
-		$shown = $name . ' ' . bin2hex(random_bytes(2));
-		self::occ('user:setting', $uid, 'settings', 'display_name', $shown);
-		return [$uid, $shown];
+		return [$uid, self::renames($uid, $name)];
 	}
 
 	/** @return array<string, mixed> one line of the Recount offer's Recount in the open year */

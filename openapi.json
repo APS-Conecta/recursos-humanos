@@ -782,8 +782,6 @@
                     "name",
                     "cargos",
                     "complete",
-                    "givenNames",
-                    "surnames",
                     "regime",
                     "jefatura",
                     "director"
@@ -803,14 +801,6 @@
                     },
                     "complete": {
                         "type": "boolean"
-                    },
-                    "givenNames": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "surnames": {
-                        "type": "string",
-                        "nullable": true
                     },
                     "regime": {
                         "type": "string",
@@ -1963,8 +1953,6 @@
                                 "type": "object",
                                 "required": [
                                     "uid",
-                                    "givenNames",
-                                    "surnames",
                                     "startDate",
                                     "regime",
                                     "regimeFrom"
@@ -1973,14 +1961,6 @@
                                     "uid": {
                                         "type": "string",
                                         "description": "The account's uid"
-                                    },
-                                    "givenNames": {
-                                        "type": "string",
-                                        "description": "The legal nombres"
-                                    },
-                                    "surnames": {
-                                        "type": "string",
-                                        "description": "The legal apellidos"
                                     },
                                     "startDate": {
                                         "type": "string",
