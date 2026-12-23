@@ -28,8 +28,9 @@ use OCP\IURLGenerator;
 /**
  * The «Mis días» Dashboard widget (IntraVox#34): for a Jefatura or a Stand-in, first the Requests
  * waiting for their decision and who in their team is absent today; then, of the viewer's own, their
- * next Registered absence, this year's Available days of each of their Leave types and their later
- * Registered absences, soonest first. Its «Pedir días» button opens the request form.
+ * next coming absence, this year's Available days of each of their Leave types and their later
+ * coming absences, soonest first; a coming absence is a Registered one or an acknowledged Absence
+ * notice (recursos-humanos#106). Its «Pedir días» button opens the request form.
  */
 class MyDaysWidget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 	public function __construct(
@@ -73,11 +74,11 @@ class MyDaysWidget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 	}
 
 	public function getItemsV2(string $userId, ?string $since = null, int $limit = 7): WidgetItems {
-		$registered = array_filter($this->requests->ofTeamMember($userId, $userId)['absences'],
-			static fn (array $line): bool => $line['state'] === RequestState::Registered->value);
+		$coming = array_filter($this->requests->ofTeamMember($userId, $userId)['absences'],
+			static fn (array $line): bool => in_array($line['state'], [RequestState::Registered->value, RequestState::Acknowledged->value], true));
 		$absences = array_values(array_map(fn (array $line): WidgetItem => new WidgetItem('Ausencia',
 			ucfirst(Spanish::range($line['from'], $line['to'])) . ' · ' . $line['leaveTypeTitle'],
-			$this->link('mis-solicitudes'), $this->getIconUrl(), 'request-' . $line['id']), $registered));
+			$this->link('mis-solicitudes'), $this->getIconUrl(), 'request-' . $line['id']), $coming));
 		$balances = array_map(fn (array $balance): WidgetItem => new WidgetItem($balance['leaveTypeTitle'],
 			sprintf('Disponible: %s de %s', Spanish::number($balance['available']),
 				Spanish::quantity($balance['granted'], Measure::from($balance['measure']), Unit::from($balance['unit']))),

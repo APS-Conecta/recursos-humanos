@@ -8,8 +8,9 @@ namespace OCA\RecursosHumanos\Tests\Seam;
 
 /**
  * The «Mis días» Dashboard widget (recursos-humanos#90), through the Dashboard's widget-items API:
- * a staff member reads their next Registered absence, this year's Available days of each of their
- * own Leave types, in «Mis días»'s order, then their later Registered absences; without a record,
+ * a staff member reads their next coming absence (a Registered one, or an acknowledged Absence
+ * notice, recursos-humanos#106), this year's Available days of each of their own Leave types, in
+ * «Mis días»'s order, then their later coming absences; without a record,
  * the widget's empty text; nothing of anyone else's. A Jefatura reads first the Requests waiting
  * for their decision and who in their team is absent today, by dates only (recursos-humanos#91).
  * Its «Pedir días» button links to the request form (recursos-humanos#125).
@@ -68,6 +69,29 @@ class MyDaysWidgetTest extends SeamTestCase {
 		self::assertStringEndsWith(' · Sin goce de remuneraciones', $items[0]['subtitle']);
 		self::assertStringEndsWith('/apps/recursos_humanos/#mis-solicitudes', $items[0]['link']);
 		self::assertStringEndsWith('/recursos_humanos/img/app-dark.svg', $items[0]['iconUrl']);
+	}
+
+	public function testAnAcknowledgedAbsenceNoticeFromTodayOnIsAComingAbsenceAndAnInformedOneIsNot(): void {
+		$jefatura = self::staff(self::$officer);
+		$person = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura, 'regime' => 'honorarios']);
+		$yesterday = date('Y-m-d', strtotime(self::today() . ' -1 day'));
+		$nextYear = self::march(1, 0, self::thisYear() + 1);
+		$notices = [];
+		foreach (['past' => $yesterday, 'today' => self::today(), 'informed' => $nextYear] as $which => $day) {
+			$informed = self::asks($person, 'absenceNotice', $day, $day);
+			self::assertSame(201, $informed['status'], json_encode($informed['data']));
+			$notices[$which] = $informed['data']['request']['id'];
+		}
+		foreach (['past', 'today'] as $which) {
+			self::assertSame(201, self::ocs($jefatura, 'POST', self::APP . "/requests/{$notices[$which]}/acknowledgement")['status']);
+		}
+
+		$absences = self::absences(self::widget($person)['items']);
+
+		self::assertSame(["request-{$notices['today']}"], array_column($absences, 'sinceId'),
+			'the acknowledged notice from today on, not the passed one, nor the one still informed');
+		self::assertSame('Ausencia', $absences[0]['title']);
+		self::assertStringEndsWith(' · Aviso de ausencia', $absences[0]['subtitle']);
 	}
 
 	public function testAJefaturaReadsTheRequestsWaitingForThemAndWhoInTheirTeamIsAbsentTodayAndAStaffMemberNeither(): void {
