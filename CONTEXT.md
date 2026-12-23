@@ -111,6 +111,11 @@ _Avoid_: importación, migración
 A person's ask for days or hours of one Leave type (hours for an hour-based Local leave type), which counts only after it is approved and then Registered.
 _Avoid_: petición, formulario, ticket
 
+**Written signature** (firma escrita):
+The nombres and apellidos written on a Request by whoever enters it: the person, or the HR officer or Jefatura
+entering it for them. The Request keeps it and its Receipt prints it; the app compares it with nothing.
+_Avoid_: firma (alone), firma digital, firma electrónica
+
 **Registered** (registrada):
 The state of a Request the HR officer has entered in the official record; only then does it change a Balance.
 _Avoid_: closed, finalizada, procesada
@@ -192,6 +197,12 @@ _Avoid_: certificado
 The read-only calendar, open only to the Jefaturas and the Dirección, that shows each Registered absence as a name
 and «Ausente», never its reason.
 _Avoid_: calendario de vacaciones, agenda
+
+**Out-of-office** («Ausente»):
+Nextcloud's out-of-office that the app sets on a person's current or next absence: an approved or Registered Request,
+a Sick leave or an acknowledged Absence notice, absences with only non-working days between them read as one. It
+reads «Ausente hasta el …», never the reason, and names the Jefatura's Stand-in; one the person set is left alone.
+_Avoid_: respuesta automática
 
 ### Ratings and career
 

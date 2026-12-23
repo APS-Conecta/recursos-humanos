@@ -30,6 +30,9 @@ li { margin-bottom: 6pt; }
 <p class="hint">Folio <?php p($_['folio']); ?></p>
 <table>
 	<tr><th>Nombre</th><td><?php p($_['name']); ?></td></tr>
+<?php if ($_['writtenSignature'] !== '') { ?>
+	<tr><th>Firma escrita</th><td><?php p($_['writtenSignature']); ?></td></tr>
+<?php } ?>
 	<tr><th>Cargo</th><td><?php p($_['cargo'] === '' ? '—' : $_['cargo']); ?></td></tr>
 	<tr><th>Tipo de permiso</th><td><?php p($_['leaveType']); ?></td></tr>
 	<tr><th>Fechas</th><td><?php p($_['dates']); ?></td></tr>

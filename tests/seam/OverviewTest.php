@@ -122,7 +122,7 @@ class OverviewTest extends SeamTestCase {
 			'set Administrative days' => ['POST', '/people/{colleague}/administrative-days', ['days' => 3], $hr],
 			'assign a Jefatura' => ['POST', '/people/{colleague}/jefatura', ['jefatura' => ''], $hr],
 			'name a Stand-in' => ['POST', '/people/{colleague}/stand-ins', ['standIn' => '{uid}', 'from' => '2020-01-01', 'to' => '2020-01-02'], $hr],
-			'record a Sick leave' => ['POST', '/sick-leaves', ['uid' => '{colleague}', 'from' => '2020-01-01', 'to' => '2020-01-02'], 'Solo Recursos Humanos registra las licencias médicas.'],
+			'record a Sick leave' => ['POST', '/sick-leaves', ['uid' => '{colleague}', 'from' => '2020-01-01', 'to' => '2020-01-02'] + self::SIGNATURE, 'Solo Recursos Humanos registra las licencias médicas.'],
 			'approve' => ['POST', '/requests/{id}/approval', [], $notDecider],
 			'reject' => ['POST', '/requests/{id}/rejection', ['reason' => 'No'], $notDecider],
 			'acknowledge an Absence notice' => ['POST', '/requests/{id}/acknowledgement', [], $notDecider],

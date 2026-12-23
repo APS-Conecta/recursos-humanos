@@ -52,6 +52,7 @@
 			<p v-if="sendError" class="rh-error">
 				{{ sendError }}
 			</p>
+			<WrittenSignature v-model:givenNames="givenNames" v-model:surnames="surnames" />
 			<NcTextArea v-model="comment" label="Comentario (opcional)" placeholder="Lo ve quien decide tu solicitud." />
 			<p v-if="decider" class="rh-hint">
 				{{ deciderText(decider) }}
@@ -183,6 +184,7 @@
 				<p v-if="sendError" class="rh-error">
 					{{ sendError }}
 				</p>
+				<WrittenSignature v-model:givenNames="givenNames" v-model:surnames="surnames" />
 				<NcTextArea v-model="comment" label="Comentario (opcional)" placeholder="Lo ve quien decide tu solicitud." />
 				<p v-if="leaveType === NOTICE" class="rh-hint">
 					Tu jefatura toma conocimiento del aviso: nadie lo decide y no descuenta de ningún saldo.
@@ -219,6 +221,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import RangeCalendar from './RangeCalendar.vue'
+import WrittenSignature from './WrittenSignature.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, number, quantityWord, runs, shortDay } from './days.js'
 import { afterwards, deciderText } from './requests.js'
@@ -248,7 +251,7 @@ const HALF_OPTIONS = [
  */
 export default {
 	name: 'RequestDialog',
-	components: { NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, NcTextField, RangeCalendar },
+	components: { NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, NcTextField, RangeCalendar, WrittenSignature },
 	props: {
 		/** Who decides the viewer's Requests, from their record; null while they have none. */
 		decider: { type: Object, default: null },
@@ -281,6 +284,8 @@ export default {
 			accumulation: null,
 			thisYear: new Date().getFullYear(),
 			comment: '',
+			givenNames: '',
+			surnames: '',
 			sendError: '',
 			sending: false,
 			/** The preview of the range, or null while it has none. */
@@ -467,13 +472,18 @@ export default {
 			}
 		},
 
+		/** What both sends add to the Request: the written signature and the comment. */
+		written() {
+			return { givenNames: this.givenNames, surnames: this.surnames, comment: this.comment }
+		},
+
 		async send() {
 			this.sending = true
 			this.sendError = ''
 			try {
 				const { request } = this.leaveType === ACCUMULATION
-					? await ocsPost('requests/accumulation', { comment: this.comment })
-					: await ocsPost('requests', { ...this.query(), comment: this.comment })
+					? await ocsPost('requests/accumulation', this.written())
+					: await ocsPost('requests', { ...this.query(), ...this.written() })
 				this.$emit('sent', request)
 			} catch (error) {
 				this.sendError = refusal(error) ?? 'No se pudo enviar la solicitud. Inténtalo de nuevo.'

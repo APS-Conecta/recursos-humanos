@@ -19,6 +19,8 @@ use RuntimeException;
  * test needs is a fresh account, removed when its class ends.
  */
 abstract class SeamTestCase extends TestCase {
+	/** The written signature a Request carries when a test says nothing about it. */
+	protected const SIGNATURE = ['givenNames' => 'Camila Andrea', 'surnames' => 'Rojas Díaz'];
 	private const BASE = 'http://localhost/ocs/v2.php';
 	private const DAV = 'http://localhost/remote.php/dav/files/';
 	private const CALDAV = 'http://localhost/remote.php/dav/calendars/';
@@ -338,7 +340,17 @@ abstract class SeamTestCase extends TestCase {
 	 * @return array{status: int, data: mixed}
 	 */
 	protected static function sends(string $person, array $asked): array {
-		return self::ocs($person, 'POST', self::APP . '/requests', $asked);
+		return self::ocs($person, 'POST', self::APP . '/requests', $asked + self::SIGNATURE);
+	}
+
+	/**
+	 * «Pedir acumulación del feriado legal», as the person, with these fields over an empty comment.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function sendsAccumulation(string $person, array $asked = []): array {
+		return self::ocs($person, 'POST', self::APP . '/requests/accumulation', $asked + ['comment' => ''] + self::SIGNATURE);
 	}
 
 	/** A Request the person asks and $jefatura, their Jefatura, approves; its id. */
@@ -355,6 +367,18 @@ abstract class SeamTestCase extends TestCase {
 		return $id;
 	}
 
+	/** @return array<string, mixed>|null the person's out-of-office as Nextcloud's API answers it, without its id and account */
+	protected static function outOfOffice(string $person): ?array {
+		$answer = self::ocs($person, 'GET', '/apps/dav/api/v1/outOfOffice/' . rawurlencode($person));
+		if ($answer['status'] === 404) {
+			return null;
+		}
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		$read = array_intersect_key($answer['data'], ['firstDay' => 0, 'lastDay' => 0, 'status' => 0, 'message' => 0, 'replacementUserId' => 0]);
+		// Nextcloud answers no replacement as an empty string.
+		return array_replace($read, ['replacementUserId' => $read['replacementUserId'] ?: null]);
+	}
+
 	/**
 	 * «Registrar licencia médica» with these fields, as $viewer.
 	 *
@@ -362,7 +386,7 @@ abstract class SeamTestCase extends TestCase {
 	 * @return array{status: int, data: mixed}
 	 */
 	protected static function recordsSickLeave(string $viewer, array $recorded): array {
-		return self::ocs($viewer, 'POST', self::APP . '/sick-leaves', $recorded);
+		return self::ocs($viewer, 'POST', self::APP . '/sick-leaves', $recorded + self::SIGNATURE);
 	}
 
 	/**
@@ -444,6 +468,13 @@ abstract class SeamTestCase extends TestCase {
 	/** The establishment's today, as the app reads it: a registered absence that covers it makes a decider absent. */
 	protected static function today(): string {
 		return (new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y-m-d');
+	}
+
+	/** «5 de octubre de 2026» for '2026-10-05', as the app writes a day. */
+	protected static function inSpanish(string $day): string {
+		$months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+		[$year, $month, $date] = array_map('intval', explode('-', $day));
+		return "$date de {$months[$month - 1]} de $year";
 	}
 
 	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
