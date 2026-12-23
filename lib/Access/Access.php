@@ -183,6 +183,16 @@ class Access {
 		return $this->groups->isInGroup($viewer, self::HR_OFFICER_GROUP);
 	}
 
+	/** Whether $viewer reads «Puesta en marcha»: the HR officers and Nextcloud's administrators, who fix its lines. */
+	public function readsSetup(string $viewer): bool {
+		return $this->writes($viewer) || $this->groups->isAdmin($viewer);
+	}
+
+	/** «name» (id): a cargo group as Nextcloud's account settings show it. */
+	public function groupLabel(string $group): string {
+		return '«' . ($this->groups->get($group)?->getDisplayName() ?? $group) . "» ($group)";
+	}
+
 	/** @return list<string> the names of the person's cargo groups, sorted */
 	public function cargosOf(IUser $user): array {
 		$cargos = [];

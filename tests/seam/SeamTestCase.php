@@ -59,8 +59,7 @@ abstract class SeamTestCase extends TestCase {
 	 */
 	protected static function restrictedFolder(): string {
 		$folder = trim(self::occ('groupfolders:create', self::FOLDER));
-		$admin = self::person();
-		self::joins($admin, 'admin');
+		$admin = self::administrator();
 		self::assertSame(200, self::ocs($admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => []])['status']);
 		return $folder;
 	}
@@ -76,6 +75,20 @@ abstract class SeamTestCase extends TestCase {
 		self::occWithEnv(['OC_PASS' => bin2hex(random_bytes(16))], 'user:add', '--password-from-env', $name);
 		self::$people[$name] = null;
 		return $name;
+	}
+
+	/** A fresh account that is one of Nextcloud's administrators. */
+	protected static function administrator(): string {
+		$admin = self::person();
+		self::joins($admin, 'admin');
+		return $admin;
+	}
+
+	/** @return list<string> what «Puesta en marcha» reads to the viewer */
+	protected static function setupLines(string $viewer): array {
+		$read = self::ocs($viewer, 'GET', self::APP . '/settings/setup');
+		self::assertSame(200, $read['status'], json_encode($read['data']));
+		return $read['data']['lines'];
 	}
 
 	/** A Nextcloud group unique to this run, and its id, which begins with $prefix. */

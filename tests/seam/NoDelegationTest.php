@@ -11,13 +11,15 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * While no Delegation is recorded (recursos-humanos#119), a person's Jefatura and any Stand-in named
  * for them are passed over: the Director decides, or the Subdirector when the Director is away, and
  * recording the Delegation hands the waiting Requests over. The Delegation is never removed, so this
- * class needs an instance with none: it runs first in its part (phpunit.seam.xml).
+ * class needs an instance with none: it runs first in its part (phpunit.seam.xml). It also reads the
+ * «Puesta en marcha» line of a missing Delegation, which SetupTest, running after it, cannot.
  */
 class NoDelegationTest extends SeamTestCase {
 	public function testUntilTheDelegationIsRecordedTheDirectorOrTheSubdirectorDecidesAndThenTheJefaturaOrStandIn(): void {
 		$officer = $this->inCargo('role-recursos-humanos');
 		self::assertNull(self::ocs($officer, 'GET', self::APP . '/settings/delegation')['data']['delegation'], 'needs a fresh instance');
 		$director = $this->inCargo('role-director-cesfam');
+		self::assertSame(['No hay una delegación registrada: la registra quien está encargado de Recursos Humanos, en «Delegación».'], self::setupLines($officer));
 		self::completes($officer, $director);
 		$subdirector = $this->inCargo('role-subdirector-jefe-tecnico');
 		self::completes($officer, $subdirector);
@@ -58,6 +60,8 @@ class NoDelegationTest extends SeamTestCase {
 		self::assertSame([], array_diff([$withStandIn, $withJefatura, $later], self::toDecide($subdirector)));
 
 		self::assertSame(201, self::ocs($officer, 'POST', self::APP . '/settings/delegation', ['number' => '119', 'date' => self::thisYear() . '-01-01'])['status']);
+
+		self::assertSame([], self::setupLines($officer));
 
 		self::assertSame(['standIn', [$standIn], $covered], self::decider($person));
 		self::assertSame(['delegation', [$jefatura], null], self::decider($other));

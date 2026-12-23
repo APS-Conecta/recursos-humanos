@@ -44,8 +44,7 @@ class RecordSheetTest extends SeamTestCase {
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
 		self::joins(self::$officer, self::HR);
-		self::$admin = self::person();
-		self::joins(self::$admin, 'admin');
+		self::$admin = self::administrator();
 		self::$folder = self::restrictedFolder();
 	}
 
