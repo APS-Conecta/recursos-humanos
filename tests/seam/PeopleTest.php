@@ -30,7 +30,7 @@ class PeopleTest extends SeamTestCase {
 
 		self::completes(self::$officer, $staff, ['jefatura' => $jefatura, 'shift' => true]);
 
-		$person = self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $staff)['data']['person'];
+		$person = self::recordOf(self::$officer, $staff);
 		$expected = ['uid' => $staff, 'name' => $name, 'regime' => 'estatutoAps',
 			'jefatura' => ['uid' => $jefatura, 'name' => $jefatura], 'startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => true];
 		self::assertSame($expected, array_intersect_key($person, $expected));
@@ -83,7 +83,7 @@ class PeopleTest extends SeamTestCase {
 		$answer = self::changes($staff, 'regimes', ['regime' => 'honorarios', 'from' => '2025-07-01', 'reason' => 'Decreto de nombramiento N° 845.']);
 
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
-		$person = self::read($staff);
+		$person = self::recordOf(self::$officer, $staff);
 		self::assertSame([['regime' => 'estatutoAps', 'from' => '2019-03-04'], ['regime' => 'honorarios', 'from' => '2025-07-01']], $person['regimes']);
 		self::assertSame('honorarios', $person['regime'], 'the line in force today');
 		self::assertSame(['kind' => 'regime', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'honorarios',
@@ -107,7 +107,7 @@ class PeopleTest extends SeamTestCase {
 		$answer = self::changes($staff, 'regimes', $change);
 
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
-		$person = self::read($staff);
+		$person = self::recordOf(self::$officer, $staff);
 		self::assertSame([['regime' => 'honorarios', 'from' => '2019-03-04']], $person['regimes']);
 		self::assertSame(['regime', 'honorarios', '2019-03-04', 'Siempre estuvo a honorarios.'],
 			[$person['trail'][0]['kind'], $person['trail'][0]['regime'], $person['trail'][0]['from'], $person['trail'][0]['reason']]);
@@ -123,7 +123,7 @@ class PeopleTest extends SeamTestCase {
 		$answer = self::changes($staff, 'start-date', ['startDate' => '2019-03-04', 'reason' => 'Decreto de nombramiento.']);
 
 		self::assertSame(200, $answer['status'], json_encode($answer['data']));
-		self::assertSame([['regime' => 'estatutoAps', 'from' => '2019-03-04']], self::read($staff)['regimes']);
+		self::assertSame([['regime' => 'estatutoAps', 'from' => '2019-03-04']], self::recordOf(self::$officer, $staff)['regimes']);
 		self::assertContains(['annualLeave', 15], array_map(static fn (array $line): array => [$line['leaveType'], $line['days']], $preview['data']['recount']),
 			'the preview counts with the moved line');
 	}
@@ -137,15 +137,15 @@ class PeopleTest extends SeamTestCase {
 		self::changes($staff, 'start-date', ['startDate' => '2018-03-05', 'reason' => 'Corrección.']);
 
 		$moved = [['regime' => 'estatutoAps', 'from' => '2018-03-05'], $lines[1]];
-		self::assertSame($moved, self::read($staff)['regimes'], 'the later line stays');
+		self::assertSame($moved, self::recordOf(self::$officer, $staff)['regimes'], 'the later line stays');
 
 		self::changes($staff, 'start-date', ['startDate' => self::thisYear() . '-02-01', 'reason' => 'Corrección.']);
 
-		self::assertSame($moved, self::read($staff)['regimes'], 'a first line stays before the next one');
+		self::assertSame($moved, self::recordOf(self::$officer, $staff)['regimes'], 'a first line stays before the next one');
 
 		self::changes($staff, 'start-date', ['startDate' => '2017-03-06', 'reason' => 'Corrección.']);
 
-		self::assertSame($moved, self::read($staff)['regimes'], 'a line that did not begin on the old start date stays');
+		self::assertSame($moved, self::recordOf(self::$officer, $staff)['regimes'], 'a line that did not begin on the old start date stays');
 	}
 
 	public function testARegimeChangeNeedsAReasonADifferentRegimeAndAnAvailableDate(): void {
@@ -160,7 +160,7 @@ class PeopleTest extends SeamTestCase {
 		self::assertSame([422, 'Ya hay un régimen desde esa fecha.'], $refusal(['regime' => 'estatutoAps', 'from' => '2025-01-01']));
 		self::assertSame([422, 'Ese ya es su régimen en esa fecha.'], $refusal(['regime' => 'estatutoAps', 'from' => '2019-03-04']), 'on the start date too');
 		self::assertSame([422, 'Esa fecha es anterior al primer régimen de la ficha.'], $refusal(['regime' => 'honorarios', 'from' => '2019-03-03']), 'the first line starts the record');
-		self::assertCount(2, self::read($staff)['regimes']);
+		self::assertCount(2, self::recordOf(self::$officer, $staff)['regimes']);
 	}
 
 	public function testAStaffMemberReadsOnlyTheirOwnRecord(): void {
@@ -185,7 +185,7 @@ class PeopleTest extends SeamTestCase {
 			self::assertSame(403, $regime['status'], $caller);
 			self::assertSame(403, $shift['status'], $caller);
 		}
-		$person = self::read($staff);
+		$person = self::recordOf(self::$officer, $staff);
 		self::assertSame([self::today(), 1, false], [$person['startDate'], count($person['regimes']), $person['shift']]);
 	}
 
@@ -194,7 +194,7 @@ class PeopleTest extends SeamTestCase {
 		$before = self::renames($renamedBefore, 'Rosa Elena Fuentes');
 		$renamedAfter = self::staff(self::$officer);
 		$after = self::renames($renamedAfter, 'Tomás Muñoz');
-		self::assertSame($after, self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $renamedAfter)['data']['person']['name']);
+		self::assertSame($after, self::recordOf(self::$officer, $renamedAfter)['name']);
 
 		$team = self::person();
 		self::completes(self::$officer, $team, ['jefatura' => $renamedAfter]);
@@ -202,7 +202,7 @@ class PeopleTest extends SeamTestCase {
 		foreach ([$renamedBefore => $before, $renamedAfter => $after] as $uid => $name) {
 			self::deletes($uid);
 
-			self::assertSame($name, self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $uid)['data']['person']['name']);
+			self::assertSame($name, self::recordOf(self::$officer, $uid)['name']);
 			self::assertSame($name, self::entry(self::$officer, $uid)['name'], '«Personal» keeps the last name');
 		}
 		self::assertSame($after, self::entry(self::$officer, $team)['jefatura']['name'], 'and so does whoever names the account');
@@ -229,10 +229,5 @@ class PeopleTest extends SeamTestCase {
 	 */
 	private static function changes(string $uid, string $route, array $body): array {
 		return self::ocs(self::$officer, 'POST', self::PEOPLE . "/$uid/$route", $body);
-	}
-
-	/** @return array<string, mixed> the record as HR reads it */
-	private static function read(string $uid): array {
-		return self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $uid)['data']['person'];
 	}
 }

@@ -616,6 +616,11 @@ abstract class SeamTestCase extends TestCase {
 		return array_slice($balances, 0, 3);
 	}
 
+	/** @return array<string, mixed> the record as HR reads it */
+	protected static function recordOf(string $officer, string $uid): array {
+		return self::ocs($officer, 'GET', self::APP . "/people/$uid")['data']['person'];
+	}
+
 	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */
 	protected static function entry(string $viewer, string $person): array {
 		foreach (self::ocs($viewer, 'GET', self::APP . '/people')['data']['people'] as $entry) {

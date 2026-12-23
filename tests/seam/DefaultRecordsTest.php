@@ -25,9 +25,10 @@ class DefaultRecordsTest extends SeamTestCase {
 
 	public function testANewAccountHasItsRecordAtOnceWithTheDefaultValues(): void {
 		$today = self::today();
+		$this->inCargo('role-director-cesfam');
 		$newcomer = self::person();
 
-		$person = self::recordOf($newcomer);
+		$person = self::recordOf(self::$officer, $newcomer);
 
 		$expected = ['uid' => $newcomer, 'name' => $newcomer, 'regime' => 'estatutoAps', 'jefatura' => null,
 			'startDate' => $today, 'priorMonths' => 0, 'shift' => false];
@@ -39,6 +40,8 @@ class DefaultRecordsTest extends SeamTestCase {
 		self::assertSame(5, self::balance($newcomer, 'training')['balance'], 'the grants due by that day');
 		// After 1 January the year's Administrative days are HR's to set.
 		self::assertSame($today > self::thisYear() . '-01-01' ? ['administrativeDays'] : [], $person['days']['missing']);
+		$unpaid = self::asks($newcomer, 'unpaidLeave', $today, $today);
+		self::assertSame(201, $unpaid['status'], json_encode($unpaid['data']));
 	}
 
 	public function testARecordMadeAfter1JanuaryAsksOnlyTheLeaveTypesThatKeepNoBalanceUntilHrSetsItsDays(): void {
@@ -67,15 +70,15 @@ class DefaultRecordsTest extends SeamTestCase {
 
 		self::occ('recursos_humanos:default-records', "--date=$year-01-01");
 
-		$person = self::recordOf($enabled);
+		$person = self::recordOf(self::$officer, $enabled);
 		self::assertSame(["$year-01-01", [], 6], [$person['startDate'], $person['days']['missing'], self::balance($enabled, 'administrativeDay')['balance']]);
 		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$disabled")['status'], 'a disabled account gets none');
 
 		self::occ('user:enable', $disabled);
 		self::occ('background-job:execute', self::job(DefaultRecords::class), '--force-execute');
 
-		self::assertSame(self::today(), self::recordOf($disabled)['startDate']);
-		self::assertCount(1, self::recordOf($enabled)['trail'], 'a record is made once');
+		self::assertSame(self::today(), self::recordOf(self::$officer, $disabled)['startDate']);
+		self::assertCount(1, self::recordOf(self::$officer, $enabled)['trail'], 'a record is made once');
 	}
 
 	public function testTheUpgradeGivesEveryEnabledAccountItsRecord(): void {
@@ -85,7 +88,7 @@ class DefaultRecordsTest extends SeamTestCase {
 		// Runs the upgrade's repair steps.
 		self::occ('maintenance:repair');
 
-		self::assertSame(self::today(), self::recordOf($enabled)['startDate']);
+		self::assertSame(self::today(), self::recordOf(self::$officer, $enabled)['startDate']);
 		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$disabled")['status']);
 	}
 
@@ -94,10 +97,5 @@ class DefaultRecordsTest extends SeamTestCase {
 			['uid' => self::person(), 'startDate' => '2019-03-04', 'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04']);
 
 		self::assertSame(405, $answer['status'], json_encode($answer['data']));
-	}
-
-	/** @return array<string, mixed> the record as HR reads it */
-	private static function recordOf(string $uid): array {
-		return self::ocs(self::$officer, 'GET', self::APP . "/people/$uid")['data']['person'];
 	}
 }
