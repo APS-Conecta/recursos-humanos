@@ -39,9 +39,9 @@ class AbsencesCalendarTest extends SeamTestCase {
 		[$awayName, $sickName] = ['Ana Fuentes ' . bin2hex(random_bytes(2)), 'Rosa Medina ' . bin2hex(random_bytes(2))];
 		self::occ('user:setting', $away, 'settings', 'display_name', $awayName);
 		self::occ('user:setting', $sick, 'settings', 'display_name', $sickName);
-		$sickRut = self::completes(self::$officer, $sick);
+		self::completes(self::$officer, $sick);
 		self::approvedAndRegistered(self::$officer, self::$director, $away, 'administrativeDay', self::march(1, 0), self::march(1, 0));
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $sickRut, 'from' => self::march(1, 1), 'to' => self::march(1, 2)])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $sick, 'from' => self::march(1, 1), 'to' => self::march(1, 2)])['status']);
 		self::approved(self::$director, $approved, 'administrativeDay', self::march(1, 3), self::march(1, 3));
 		self::assertSame(201, self::asks($asking, 'administrativeDay', self::march(1, 4), self::march(1, 4))['status']);
 
@@ -80,7 +80,7 @@ class AbsencesCalendarTest extends SeamTestCase {
 		$jefatura = self::person();
 		self::joins($jefatura, 'cat-jefaturas');
 		$sick = self::person();
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => self::completes(self::$officer, $sick), 'from' => self::march(2, 0), 'to' => self::march(2, 0)])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => self::completes(self::$officer, $sick), 'from' => self::march(2, 0), 'to' => self::march(2, 0)])['status']);
 		self::assertSame(404, self::ocs($sick, 'GET', '/apps/dav/api/v1/outOfOffice/' . rawurlencode($sick))['status'], 'no out-of-office is set for the person on Sick leave');
 		$calendar = self::absencesCalendar($jefatura);
 		self::assertNotNull($calendar);

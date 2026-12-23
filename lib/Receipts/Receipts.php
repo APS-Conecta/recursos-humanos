@@ -34,7 +34,7 @@ use OCP\Template\ITemplateManager;
  * templates/receipt.php with dompdf and the suite's fonts embedded (scripts/vendor-receipt.sh),
  * keeps it in the app's data, where the Request's «Comprobante» downloads it, and files a copy in
  * the restricted folder (TeamFolder) as «Comprobante folio N.pdf». It carries the establishment, the
- * person, their RUT and cargo, the Leave type, the dates, the days counted and skipped, the Balance
+ * person and their cargo, the Leave type, the dates, the days counted and skipped, the Balance
  * after, the full trail with each decision's capacity and Delegation, the outside document of the
  * Director's Request, «Ingresada por» and «Ingresada después» when they apply, and the lines for
  * the signatures of the Funcionario/a, the Jefatura directa and the Director/a.
@@ -116,7 +116,6 @@ class Receipts {
 			'establishment' => $this->config->getValueString(Application::APP_ID, self::ESTABLISHMENT),
 			'folio' => (int)$request['folio'],
 			'name' => $person === null ? $request['person']['name'] : $person->getGivenNames() . ' ' . $person->getSurnames(),
-			'rut' => $request['person']['rut'],
 			'cargo' => implode(', ', $request['person']['cargos']),
 			'leaveType' => $request['kind'] === RequestKind::Accumulation->value
 				? sprintf('Acumulación del feriado legal %d', Day::year($request['to'])) : $request['leaveTypeTitle'],

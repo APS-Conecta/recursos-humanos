@@ -75,33 +75,32 @@ class RecordSheet {
 
 	/** @return array{rows: list<list<string|int|float|null>>, widths: list<int>, dates: list<int>} */
 	private function requestSheet(): array {
-		$rows = [['Solicitud', 'Cuenta', 'Nombre', 'RUT', 'Permiso', 'Desde', 'Hasta', 'Días u horas', 'Estado']];
-		$ruts = $this->ruts();
+		$rows = [['Solicitud', 'Cuenta', 'Nombre', 'Permiso', 'Desde', 'Hasta', 'Días u horas', 'Estado']];
 		foreach ($this->requests->all() as $request) {
 			$uid = $request->getUid();
 			$absent = $request->getLeaveType() === Absence::SickLeave->value;
-			$rows[] = [$request->getId(), $uid, $this->accounts->name($uid), $ruts[$uid] ?? null,
+			$rows[] = [$request->getId(), $uid, $this->accounts->name($uid),
 				$absent ? Absence::ABSENT_TITLE : $this->rules->leaveType($request->getLeaveType())?->title() ?? $request->getLeaveType(),
 				// An Accumulation has no day.
 				$request->getStartsOn() === null ? null : XlsxWriter::serial($request->getStartsOn()),
 				$request->getEndsOn() === null ? null : XlsxWriter::serial($request->getEndsOn()),
 				$absent ? null : $request->getAdjustedDays() ?? $request->getDays(), self::STATES[$request->getState()] ?? $request->getState()];
 		}
-		return ['rows' => $rows, 'widths' => [12, 18, 28, 14, 24, 12, 12, 12, 16], 'dates' => [6, 7]];
+		return ['rows' => $rows, 'widths' => [12, 18, 28, 24, 12, 12, 12, 16], 'dates' => [5, 6]];
 	}
 
 	/** @return array{rows: list<list<string|int|float|null>>, widths: list<int>, dates: list<int>} */
 	private function movementSheet(): array {
-		$rows = [['Cuenta', 'Nombre', 'RUT', 'Permiso', 'Período', 'Fecha', 'Movimiento', 'Cantidad', 'Motivo', 'Solicitud']];
+		$rows = [['Cuenta', 'Nombre', 'Permiso', 'Período', 'Fecha', 'Movimiento', 'Cantidad', 'Motivo', 'Solicitud']];
 		foreach ($this->people->all() as $person) {
 			$uid = $person->getUid();
 			foreach (array_reverse($this->ledger->of($uid)) as $movement) {
 				$view = $this->ledger->view($movement);
-				$rows[] = [$uid, $this->accounts->name($uid), $person->getRut(), $view['leaveTypeTitle'], $view['period'], XlsxWriter::serial($view['date']),
+				$rows[] = [$uid, $this->accounts->name($uid), $view['leaveTypeTitle'], $view['period'], XlsxWriter::serial($view['date']),
 					self::KINDS[$view['kind']] ?? $view['kind'], $view['quantity'], $view['reason'], $view['request']];
 			}
 		}
-		return ['rows' => $rows, 'widths' => [18, 28, 14, 24, 10, 12, 28, 10, 60, 12], 'dates' => [6]];
+		return ['rows' => $rows, 'widths' => [18, 28, 24, 10, 12, 28, 10, 60, 12], 'dates' => [5]];
 	}
 
 	/** @return array{rows: list<list<string|int|float|null>>, widths: list<int>, dates: list<int>} */
@@ -115,14 +114,5 @@ class RecordSheet {
 			}
 		}
 		return ['rows' => $rows, 'widths' => [10, 12, 12, 24, 10, 10, 12, 12], 'dates' => [2, 3]];
-	}
-
-	/** @return array<string, string> each record's RUT, by account */
-	private function ruts(): array {
-		$ruts = [];
-		foreach ($this->people->all() as $person) {
-			$ruts[$person->getUid()] = $person->getRut();
-		}
-		return $ruts;
 	}
 }

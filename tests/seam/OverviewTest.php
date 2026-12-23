@@ -25,7 +25,7 @@ class OverviewTest extends SeamTestCase {
 	private static string $member;
 	private static string $group;
 	private static int $year;
-	/** @var array<string, string> what the writes fill in: a colleague's RUT, their pending Request, an account without a record and a Local leave type */
+	/** @var array<string, string> what the writes fill in: a colleague's account, their pending Request, an account without a record and a Local leave type */
 	private static array $writable = [];
 
 	public static function setUpBeforeClass(): void {
@@ -53,7 +53,7 @@ class OverviewTest extends SeamTestCase {
 		self::assertContains(['id' => 'role-recursos-humanos', 'name' => 'role-recursos-humanos'], $picked['choices'], 'every Nextcloud group is a choice');
 
 		self::assertSame([422, ['message' => 'Elige grupos que existan en Nextcloud.']],
-			self::answer(self::ocs(self::$admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => [self::$group, 'nobody-' . bin2hex(random_bytes(4))]])));
+			self::answer(self::ocs(self::$admin, 'POST', self::OVERVIEW_GROUPS, ['groups' => [self::$group, self::nobody()]])));
 		self::assertSame([['id' => self::$group, 'name' => self::$group]], self::ocs(self::$admin, 'GET', self::OVERVIEW_GROUPS)['data']['groups'],
 			'a refused pick changes nothing');
 	}
@@ -69,7 +69,7 @@ class OverviewTest extends SeamTestCase {
 
 	public function testAnOverviewGroupMemberReadsEveryonesRecordRequestsAndDaysWithTheirYearsOfService(): void {
 		$colleague = self::person();
-		$rut = self::completes(self::$officer, $colleague, ['jefatura' => self::person()]);
+		self::completes(self::$officer, $colleague, ['jefatura' => self::person()]);
 		$asked = self::asks($colleague, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
 
 		$entry = self::entry(self::$member, $colleague);
@@ -79,17 +79,17 @@ class OverviewTest extends SeamTestCase {
 		self::assertSame($served->y * 12 + $served->m + 26, $entry['days']['serviceMonths']);
 		$administrative = array_column($entry['days']['balances'], null, 'leaveType')['administrativeDay'];
 		self::assertSame([6, 5], [$administrative['balance'], $administrative['available']], 'Balance, and Available after the day in flight');
-		self::assertSame(200, self::ocs(self::$member, 'GET', self::APP . "/people/$rut")['status']);
+		self::assertSame(200, self::ocs(self::$member, 'GET', self::APP . "/people/$colleague")['status']);
 		self::assertSame($colleague, self::ocs(self::$member, 'GET', self::APP . "/requests/$asked")['data']['request']['person']['uid']);
 		self::assertSame($entry['days'], self::entry(self::$officer, $colleague)['days'], 'HR reads the same days');
 	}
 
 	public function testAnOverviewGroupMemberReadsASickLeaveAsAusente(): void {
 		$colleague = self::person();
-		$rut = self::completes(self::$officer, $colleague);
+		self::completes(self::$officer, $colleague);
 		$from = self::march(1, 5);
 		$to = self::march(2, 1);
-		$id = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $from, 'to' => $to])['data']['request']['id'];
+		$id = self::recordsSickLeave(self::$officer, ['uid' => $colleague, 'from' => $from, 'to' => $to])['data']['request']['id'];
 
 		$read = self::ocs(self::$member, 'GET', self::APP . "/requests/$id")['data']['request'];
 
@@ -99,31 +99,31 @@ class OverviewTest extends SeamTestCase {
 
 	public function testAnOverviewGroupMemberEntersNoRequestForAColleague(): void {
 		$colleague = self::person();
-		$rut = self::completes(self::$officer, $colleague);
+		self::completes(self::$officer, $colleague);
 		$day = self::march(2, 2);
 		$refused = [404, ['message' => 'No encontramos a esa persona entre las que puedes ingresar solicitudes: Recursos Humanos ingresa por cualquiera, y cada jefatura, por las personas a su cargo.']];
 
-		self::assertSame($refused, self::answer(self::sends(self::$member, ['leaveType' => 'administrativeDay', 'from' => $day, 'to' => $day, 'rut' => $rut])));
-		self::assertSame($refused, self::answer(self::previews(self::$member, ['from' => $day, 'to' => $day, 'leaveType' => 'administrativeDay', 'rut' => $rut])));
+		self::assertSame($refused, self::answer(self::sends(self::$member, ['leaveType' => 'administrativeDay', 'from' => $day, 'to' => $day, 'uid' => $colleague])));
+		self::assertSame($refused, self::answer(self::previews(self::$member, ['from' => $day, 'to' => $day, 'leaveType' => 'administrativeDay', 'uid' => $colleague])));
 		self::assertSame([], self::ocs(self::$member, 'GET', self::APP . '/requests/on-behalf')['data']['people']);
 	}
 
-	/** @return array<string, array{string, string, array<string, mixed>, string}> each write, by method, path (with {rut}, {id} and {localId}) and body, and the refusal it answers */
+	/** @return array<string, array{string, string, array<string, mixed>, string}> each write, by method, path (with {colleague}, {id} and {localId}) and body, and the refusal it answers */
 	public static function writes(): array {
 		$hr = 'Solo Recursos Humanos completa y cambia las fichas del personal.';
 		$notDecider = 'Esta solicitud no la decides tú: la decide la jefatura directa de la persona, quien la subroga o, sin jefatura, el Director/a.';
 		$registers = 'Solo Recursos Humanos registra las solicitudes.';
 		$local = 'Solo Recursos Humanos agrega y cambia los permisos locales.';
 		return [
-			'complete a record' => ['POST', '/people', ['uid' => '{uid}', 'rut' => '{rut}', 'givenNames' => 'Ana', 'surnames' => 'Rojas', 'startDate' => '2019-03-04',
+			'complete a record' => ['POST', '/people', ['uid' => '{uid}', 'givenNames' => 'Ana', 'surnames' => 'Rojas', 'startDate' => '2019-03-04',
 				'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $hr],
-			'change a Regime' => ['POST', '/people/{rut}/regimes', ['regime' => 'honorarios', 'from' => '2020-01-01', 'reason' => 'Cambio'], $hr],
-			'correct a start date' => ['POST', '/people/{rut}/start-date', ['startDate' => '2018-03-04', 'reason' => 'Corrección'], $hr],
-			'correct a Balance' => ['POST', '/people/{rut}/corrections', ['leaveType' => 'annualLeave', 'period' => 2020, 'days' => 1, 'reason' => 'Corrección'], $hr],
-			'set Administrative days' => ['POST', '/people/{rut}/administrative-days', ['days' => 3], $hr],
-			'assign a Jefatura' => ['POST', '/people/{rut}/jefatura', ['jefatura' => ''], $hr],
-			'name a Stand-in' => ['POST', '/people/{rut}/stand-ins', ['standIn' => '{uid}', 'from' => '2020-01-01', 'to' => '2020-01-02'], $hr],
-			'record a Sick leave' => ['POST', '/sick-leaves', ['rut' => '{rut}', 'from' => '2020-01-01', 'to' => '2020-01-02'], 'Solo Recursos Humanos registra las licencias médicas.'],
+			'change a Regime' => ['POST', '/people/{colleague}/regimes', ['regime' => 'honorarios', 'from' => '2020-01-01', 'reason' => 'Cambio'], $hr],
+			'correct a start date' => ['POST', '/people/{colleague}/start-date', ['startDate' => '2018-03-04', 'reason' => 'Corrección'], $hr],
+			'correct a Balance' => ['POST', '/people/{colleague}/corrections', ['leaveType' => 'annualLeave', 'period' => 2020, 'days' => 1, 'reason' => 'Corrección'], $hr],
+			'set Administrative days' => ['POST', '/people/{colleague}/administrative-days', ['days' => 3], $hr],
+			'assign a Jefatura' => ['POST', '/people/{colleague}/jefatura', ['jefatura' => ''], $hr],
+			'name a Stand-in' => ['POST', '/people/{colleague}/stand-ins', ['standIn' => '{uid}', 'from' => '2020-01-01', 'to' => '2020-01-02'], $hr],
+			'record a Sick leave' => ['POST', '/sick-leaves', ['uid' => '{colleague}', 'from' => '2020-01-01', 'to' => '2020-01-02'], 'Solo Recursos Humanos registra las licencias médicas.'],
 			'approve' => ['POST', '/requests/{id}/approval', [], $notDecider],
 			'reject' => ['POST', '/requests/{id}/rejection', ['reason' => 'No'], $notDecider],
 			'acknowledge an Absence notice' => ['POST', '/requests/{id}/acknowledgement', [], $notDecider],
@@ -150,11 +150,11 @@ class OverviewTest extends SeamTestCase {
 		// One colleague, their pending Request, an account without a record and a Local leave type serve every write, as each is refused.
 		if (self::$writable === []) {
 			$colleague = self::person();
-			$rut = self::completes(self::$officer, $colleague, ['jefatura' => self::person()]);
+			self::completes(self::$officer, $colleague, ['jefatura' => self::person()]);
 			$id = self::asks($colleague, 'administrativeDay', self::march(1, 1), self::march(1, 1))['data']['request']['id'];
 			$localId = self::ocs(self::$officer, 'POST', self::APP . '/local-leave-types',
 				['name' => 'Permiso sin escritura ' . bin2hex(random_bytes(4)), 'measure' => 'days', 'unit' => 'habiles', 'perYear' => 1])['data']['localLeaveType']['id'];
-			self::$writable = ['{rut}' => $rut, '{id}' => (string)$id, '{uid}' => self::person(), '{localId}' => $localId];
+			self::$writable = ['{colleague}' => $colleague, '{id}' => (string)$id, '{uid}' => self::person(), '{localId}' => $localId];
 		}
 		$fill = static fn (string $text): string => strtr($text, self::$writable);
 
@@ -169,7 +169,7 @@ class OverviewTest extends SeamTestCase {
 		$jefatura = self::person();
 		$other = self::person();
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person, ['jefatura' => $jefatura]);
+		self::completes(self::$officer, $person, ['jefatura' => $jefatura]);
 		$colleague = self::person();
 		self::completes(self::$officer, $colleague, ['jefatura' => $other]);
 		$type = self::ocs(self::$officer, 'POST', self::APP . '/local-leave-types',
@@ -187,7 +187,7 @@ class OverviewTest extends SeamTestCase {
 		$rejected = self::asks($person, $type, $day(18), $day(19))['data']['request']['id'];
 		self::assertSame(201, self::ocs($jefatura, 'POST', self::APP . "/requests/$rejected/rejection", ['reason' => 'Falta personal'])['status']);
 		self::asks($colleague, $type, $day(20), $day(21));
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $day(22), 'to' => $day(23)])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => $day(22), 'to' => $day(23)])['status']);
 
 		$totals = static fn (string $viewer, string $query): array => array_column(self::ocs($viewer, 'GET', self::APP . "/totals?$query")['data']['totals'], null, 'leaveType');
 
