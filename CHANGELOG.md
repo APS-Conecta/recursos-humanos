@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Changed
 
 - «Carga inicial» corrects records in bulk (#118): its template has one row per record with its current values, and the
@@ -72,6 +74,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - While no Delegation is recorded, the Director decides the Requests of a person with a Jefatura or a Stand-in, or the
   Subdirector when the Director is away; recording the Delegation hands the waiting Requests to the Jefaturas and
   Stand-ins (#119).
+- «Mis días» counts an acknowledged Absence notice from today on as a coming absence, beside a Registered one (#106).
 
 ### Removed
 
@@ -85,9 +88,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - The «Mis días» dashboard widget (#90; APS-Conecta/IntraVox#34), `recursos_humanos-mis-dias`, all of it the
-  viewer's own: their next coming absence, this year's Available days of each of their Leave types, then their later
-  coming absences, for any page that shows Nextcloud dashboard widgets, such as IntraVox's app block. A coming absence
-  is a Registered one or an acknowledged Absence notice from today on (#106). For a
+  viewer's own: their next Registered absence, this year's Available days of each of their Leave types, then their
+  later Registered absences, for any page that shows Nextcloud dashboard widgets, such as IntraVox's app block. For a
   Jefatura or a Stand-in it first lists the Requests waiting for their decision and the team members absent today, by
   their dates only (#91); the app opens «Mi equipo» at `#mi-equipo`.
 
