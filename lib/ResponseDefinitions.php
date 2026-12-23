@@ -33,12 +33,13 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosTrailStep = array{
- *     kind: 'completed'|'regime'|'jefatura'|'startDate',
+ *     kind: 'completed'|'regime'|'jefatura'|'startDate'|'priorService',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     regime: 'estatutoAps'|'honorarios'|null,
  *     from: ?string,
  *     startDate: ?string,
+ *     priorMonths: ?int,
  *     reason: ?string,
  *     jefatura: ?RecursosHumanosAccount,
  * }

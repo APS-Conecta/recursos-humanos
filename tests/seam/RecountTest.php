@@ -8,7 +8,7 @@ namespace OCA\RecursosHumanos\Tests\Seam;
 
 /**
  * Corrections and the Recount (recursos-humanos#18; ADR 0001): HR corrects a Balance with a
- * reason as a new Movement, and corrects a start date or a Regime through a Recount that previews
+ * reason as a new Movement, and corrects a start date, prior public service (#116) or a Regime through a Recount that previews
  * each year's difference before it writes the correcting Movements, without notifications.
  */
 class RecountTest extends SeamTestCase {
@@ -23,6 +23,8 @@ class RecountTest extends SeamTestCase {
 	private static string $previewed;
 	/** Loaded like $previewed: its start date is corrected. */
 	private static string $corrected;
+	/** Loaded like $previewed: its prior public service is corrected. */
+	private static string $priorCorrected;
 
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
@@ -30,10 +32,11 @@ class RecountTest extends SeamTestCase {
 		self::$year = self::thisYear();
 		self::$previewed = self::person();
 		self::$corrected = self::person();
+		self::$priorCorrected = self::person();
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
-		self::fill($path, [self::fourYearsRow(self::$previewed, self::$year), self::fourYearsRow(self::$corrected, self::$year)]);
+		self::fill($path, [self::fourYearsRow(self::$previewed, self::$year), self::fourYearsRow(self::$corrected, self::$year), self::fourYearsRow(self::$priorCorrected, self::$year)]);
 		$saved = self::upload(self::$officer, self::LOAD, $path);
-		self::assertSame([201, 2], [$saved['status'], $saved['data']['saved']], json_encode($saved['data']));
+		self::assertSame([201, 3], [$saved['status'], $saved['data']['saved']], json_encode($saved['data']));
 	}
 
 	public function testAStartDateFifteenYearsEarlierPreviewsEachYearsDifferenceAndWritesNothing(): void {
@@ -69,6 +72,72 @@ class RecountTest extends SeamTestCase {
 			array_intersect_key($person['trail'][0], ['kind' => 0, 'startDate' => 0, 'reason' => 0]), 'the record\'s trail keeps who corrected it and why');
 		self::assertSame([[self::$year - 1, 11.5], [self::$year, 20]], self::periods(self::$corrected, 'annualLeave'), 'the person reads their Balances with the differences');
 		self::assertSame([], self::appNotifications(self::$corrected), 'a correction notifies nobody');
+	}
+
+	public function testAPriorServiceCorrectionPreviewsEachYearsDifferenceAndConfirmingWritesIt(): void {
+		$staff = self::$priorCorrected;
+		$path = self::APP . "/people/$staff/prior-service";
+		$before = self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person'];
+
+		$preview = self::ocs(self::$officer, 'GET', "$path/recount?priorMonths=180");
+
+		self::assertSame(200, $preview['status'], json_encode($preview['data']));
+		// Fifteen more years of prior service: 15 días hábiles become 20 (Ley 19.378 art. 18).
+		self::assertSame([
+			['year' => self::$year - 1, 'leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'days' => 5, 'closed' => false],
+			['year' => self::$year, 'leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'days' => 5, 'closed' => false],
+		], $preview['data']['recount']);
+		$previewed = self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person'];
+		self::assertSame([0, $before['movements'], $before['trail']], [$previewed['priorMonths'], $previewed['movements'], $previewed['trail']], 'a preview writes nothing');
+
+		$answer = self::ocs(self::$officer, 'POST', $path, ['priorMonths' => 180, 'reason' => self::REASON]);
+
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		$person = $answer['data']['person'];
+		self::assertSame([180, $before['days']['serviceMonths'] + 180], [$person['priorMonths'], $person['days']['serviceMonths']]);
+		self::assertSame([[self::$year - 1, self::today(), 5], [self::$year, self::today(), 5]], self::corrections($person['movements']),
+			'each dated today, last year\'s in its own period');
+		foreach (array_filter($person['movements'], static fn (array $movement): bool => $movement['kind'] === 'correction') as $movement) {
+			self::assertSame([self::$officer, 'Recálculo por el servicio público anterior corregido: ' . self::REASON], [$movement['actor']['uid'], $movement['reason']]);
+		}
+		self::assertSame(['kind' => 'priorService', 'priorMonths' => 180, 'reason' => self::REASON],
+			array_intersect_key($person['trail'][0], ['kind' => 0, 'priorMonths' => 0, 'reason' => 0]), 'the record\'s trail keeps who corrected it and why');
+		self::assertSame([[self::$year - 1, 11.5], [self::$year, 20]], self::periods($staff, 'annualLeave'), 'the person reads their Balances with the differences');
+		self::assertSame([], self::appNotifications($staff), 'a correction notifies nobody');
+	}
+
+	public function testAPriorServiceCorrectionIsRefusedWithTheReason(): void {
+		$staff = self::staff(self::$officer);
+		$path = self::APP . "/people/$staff/prior-service";
+		$post = static fn (int|float $months, string $reason = 'Corrección.'): array => self::ocs(self::$officer, 'POST', $path, ['priorMonths' => $months, 'reason' => $reason]);
+
+		$answers = [
+			'negative' => $post(-1),
+			'not whole' => $post(1.5),
+			'more than the record holds' => $post(2147483648),
+			'the same' => $post(26),
+			'no reason' => $post(27, ' '),
+			'a reason too long' => $post(27, str_repeat('a', 1001)),
+			'a preview of negative months' => self::ocs(self::$officer, 'GET', "$path/recount?priorMonths=-1"),
+			'a preview of part of a month' => self::ocs(self::$officer, 'GET', "$path/recount?priorMonths=1.5"),
+			'a preview of the same' => self::ocs(self::$officer, 'GET', "$path/recount?priorMonths=26"),
+		];
+
+		$whole = 'El servicio público anterior va en meses: un número entero desde 0.';
+		$same = 'Ese ya es su servicio público anterior.';
+		self::assertSame([
+			'negative' => [422, $whole],
+			'not whole' => [422, $whole],
+			'more than the record holds' => [422, $whole],
+			'the same' => [422, $same],
+			'no reason' => [422, 'Escribe el motivo: queda en el recorrido de la ficha.'],
+			'a reason too long' => [422, 'El motivo va en a lo más 1000 caracteres.'],
+			'a preview of negative months' => [422, $whole],
+			'a preview of part of a month' => [422, $whole],
+			'a preview of the same' => [422, $same],
+		], array_map(static fn (array $answer): array => [$answer['status'], $answer['data']['message'] ?? null], $answers));
+		self::assertSame(26, self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['priorMonths']);
+		self::assertSame(0, self::ocs(self::$officer, 'POST', $path, ['priorMonths' => 0, 'reason' => 'Corrección.'])['data']['person']['priorMonths'], 'none is a number of months');
 	}
 
 	public function testARegimeChangeBackToJanuaryPreviewsItsRecountAndTheChangeTakesTheGrantsBack(): void {
@@ -212,6 +281,8 @@ class RecountTest extends SeamTestCase {
 		$calls = static fn (string $staff): array => [
 			['GET', self::APP . "/people/$staff/start-date/recount?startDate=2018-03-04", null],
 			['POST', self::APP . "/people/$staff/start-date", ['startDate' => '2018-03-04', 'reason' => 'Corrección.']],
+			['GET', self::APP . "/people/$staff/prior-service/recount?priorMonths=12", null],
+			['POST', self::APP . "/people/$staff/prior-service", ['priorMonths' => 12, 'reason' => 'Corrección.']],
 			['GET', self::APP . "/people/$staff/regimes/recount?regime=honorarios&from=" . self::$year . '-01-01', null],
 			['POST', self::APP . "/people/$staff/corrections", ['leaveType' => 'annualLeave', 'period' => self::$year, 'days' => 1, 'reason' => 'Corrección.']],
 		];
@@ -224,7 +295,8 @@ class RecountTest extends SeamTestCase {
 			$answer = self::ocs(self::$officer, $method, $path, $body);
 			self::assertSame([404, 'No encontramos a esa persona.'], [$answer['status'], $answer['data']['message']], "$method $path");
 		}
-		self::assertSame('2019-03-04', self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['startDate']);
+		$person = self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person'];
+		self::assertSame(['2019-03-04', 26], [$person['startDate'], $person['priorMonths']]);
 	}
 
 	/**

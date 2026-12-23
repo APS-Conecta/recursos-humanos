@@ -81,6 +81,7 @@ class AuditLogTest extends SeamTestCase {
 		$movement = self::movements($person, 'kind', 'correction')[0]['id'];
 		self::assertSame([[self::$officer, self::AUDIT_LINE . "Balance corrected by Movement $movement"]], $corrected);
 		self::assertOneLine('Start date corrected', self::after(self::$officer, 'POST', "/people/$person/start-date", ['startDate' => '2018-03-05', 'reason' => 'Decreto de nombramiento']));
+		self::assertOneLine('Prior service corrected', self::after(self::$officer, 'POST', "/people/$person/prior-service", ['priorMonths' => 12, 'reason' => 'Certificado de relación de servicios']));
 		self::assertOneLine('Regime changed', self::after(self::$officer, 'POST', "/people/$person/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-02-01', 'reason' => 'Fin de contrato']));
 	}
 
