@@ -19,6 +19,8 @@ use RuntimeException;
  * test needs is a fresh account, removed when its class ends.
  */
 abstract class SeamTestCase extends TestCase {
+	/** The written signature a Request carries when a test says nothing about it. */
+	protected const SIGNATURE = ['givenNames' => 'Camila Andrea', 'surnames' => 'Rojas Díaz'];
 	private const BASE = 'http://localhost/ocs/v2.php';
 	private const DAV = 'http://localhost/remote.php/dav/files/';
 	private const CALDAV = 'http://localhost/remote.php/dav/calendars/';
@@ -338,7 +340,17 @@ abstract class SeamTestCase extends TestCase {
 	 * @return array{status: int, data: mixed}
 	 */
 	protected static function sends(string $person, array $asked): array {
-		return self::ocs($person, 'POST', self::APP . '/requests', $asked);
+		return self::ocs($person, 'POST', self::APP . '/requests', $asked + self::SIGNATURE);
+	}
+
+	/**
+	 * «Pedir acumulación del feriado legal», as the person, with these fields over an empty comment.
+	 *
+	 * @param array<string, mixed> $asked
+	 * @return array{status: int, data: mixed}
+	 */
+	protected static function sendsAccumulation(string $person, array $asked = []): array {
+		return self::ocs($person, 'POST', self::APP . '/requests/accumulation', $asked + ['comment' => ''] + self::SIGNATURE);
 	}
 
 	/** A Request the person asks and $jefatura, their Jefatura, approves; its id. */
@@ -374,7 +386,7 @@ abstract class SeamTestCase extends TestCase {
 	 * @return array{status: int, data: mixed}
 	 */
 	protected static function recordsSickLeave(string $viewer, array $recorded): array {
-		return self::ocs($viewer, 'POST', self::APP . '/sick-leaves', $recorded);
+		return self::ocs($viewer, 'POST', self::APP . '/sick-leaves', $recorded + self::SIGNATURE);
 	}
 
 	/**

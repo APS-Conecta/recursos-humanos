@@ -72,6 +72,7 @@ class ReceiptsTest extends SeamTestCase {
 		foreach ([
 			self::ESTABLISHMENT, 'Comprobante de permiso', "Folio $folio",
 			'Nombre ' . $name, 'Cargo ' . self::CARGO,
+			'Firma escrita Camila Andrea Rojas Díaz',
 			'Tipo de permiso Días administrativos',
 			sprintf('Fechas Del %d al %s', (int)substr($friday, 8), $written($monday)),
 			'Días contados 2 días hábiles',

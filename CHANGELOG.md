@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The written signature (#115): every new Request, Accumulation, Absence notice, on-behalf Request and Sick leave
+  takes «Nombres» and «Apellidos», each required and up to 200 characters. The Request keeps them and the Receipt
+  prints them as «Firma escrita»; API v1 reads them as `writtenSignature`, null on a Request made without one.
 - Out-of-office during absences (#123): Nextcloud shows a person «Ausente hasta el …» on their current or next absence,
   never its reason, with a Jefatura's Stand-in as replacement; absences with only non-working days between them read as
   one, and an out-of-office the person set is left alone. It moves at once when an absence changes, an hourly job
@@ -32,7 +35,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - **Breaking, once:** API v1 changes in place (#112; ADR 0007). The `{rut}` segment of the `/api/v1/people/{rut}…`
   routes is the account id, `{uid}`; operation ids stay. The preview, the Request and the Sick leave take `uid` where
-  they took `rut`. The person shapes, «En nombre de», the Initial load rows and the events carry no RUT, and the events
+  they took `rut`. Asking a Request (on behalf and an Absence notice included), an Accumulation and a Sick leave also
+  require `givenNames` and `surnames`, the written signature (#115). The person shapes, «En nombre de», the Initial load rows and the events carry no RUT, and the events
   name the person by `uid`. The owner made this a one-time exception to «API v1 only grows» and to the rule that a
   shipped route is never renamed: the app keeps no RUT.
   The person shapes carry no `givenNames` or `surnames`, only the account and its name, and completing a record takes

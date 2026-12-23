@@ -647,17 +647,19 @@ class ApiController extends OCSController {
 	 * Annual leave today, nobody can decide it, no day of this year's is left, or this year's
 	 * Accumulation is already in flight or registered
 	 *
+	 * @param string $givenNames The written signature's nombres, those of the person the Request is for, up to 200 characters
+	 * @param string $surnames The written signature's apellidos, up to 200 characters
 	 * @param string $comment For the decider, up to 1000 characters; empty for none
 	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 201: The pending Accumulation
-	 * 422: The comment is too long, or a check refuses it, with every reason
+	 * 422: The written signature is blank or too long, the comment is too long, or a check refuses it, with every reason
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests/accumulation')]
-	public function askAccumulation(string $comment): DataResponse {
-		return $this->answer(fn (): array => ['request' => $this->requests->askAccumulation((string)$this->userId, $comment)], Http::STATUS_CREATED);
+	public function askAccumulation(string $givenNames, string $surnames, string $comment): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->askAccumulation((string)$this->userId, $givenNames, $surnames, $comment)], Http::STATUS_CREATED);
 	}
 
 	/**
@@ -689,6 +691,8 @@ class ApiController extends OCSController {
 	 * @param string $leaveType The Leave type: a Legal leave type's value, a Local leave type's `local-` id, or `absenceNotice`
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too; a fixed-length Leave type (marriage, bereavement, birth) finds its own, and refuses another
+	 * @param string $givenNames The written signature's nombres, those of the person the Request is for, up to 200 characters
+	 * @param string $surnames The written signature's apellidos, up to 200 characters
 	 * @param string $comment For the decider, up to 1000 characters
 	 * @param 'child'|'spouse'|'childInGestation'|'parentOrSibling'|null $relationship Who died, required for a bereavement and refused for any other type
 	 * @param string|null $uid The account of the person an HR officer or their Jefatura enters the Request for; none is the caller
@@ -703,8 +707,8 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/requests')]
-	public function askRequest(string $leaveType, string $from, string $to = '', string $comment = '', ?string $relationship = null, ?string $uid = null, ?float $hours = null, ?string $half = null): DataResponse {
-		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $comment, $relationship, $uid, $hours, $half)],
+	public function askRequest(string $leaveType, string $from, string $givenNames, string $surnames, string $to = '', string $comment = '', ?string $relationship = null, ?string $uid = null, ?float $hours = null, ?string $half = null): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->ask((string)$this->userId, $leaveType, $from, $to, $givenNames, $surnames, $comment, $relationship, $uid, $hours, $half)],
 			Http::STATUS_CREATED);
 	}
 
@@ -834,18 +838,20 @@ class ApiController extends OCSController {
 	 * @param string $uid The person's account id
 	 * @param string $from The first day, YYYY-MM-DD
 	 * @param string $to The last day, YYYY-MM-DD, counted too
+	 * @param string $givenNames The written signature's nombres, those of the person, written by the HR officer, up to 200 characters
+	 * @param string $surnames The written signature's apellidos, up to 200 characters
 	 * @return DataResponse<Http::STATUS_CREATED, array{request: RecursosHumanosRequest}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 201: The Registered Sick leave
 	 * 403: The caller is not an HR officer
 	 * 404: The account has no record
-	 * 422: A date is missing or wrong, or the last day comes before the first
+	 * 422: A date is missing or wrong, the last day comes before the first, or the written signature is blank or too long
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/sick-leaves')]
-	public function recordSickLeave(string $uid, string $from, string $to): DataResponse {
-		return $this->answer(fn (): array => ['request' => $this->requests->recordSickLeave((string)$this->userId, $uid, $from, $to)], Http::STATUS_CREATED);
+	public function recordSickLeave(string $uid, string $from, string $to, string $givenNames, string $surnames): DataResponse {
+		return $this->answer(fn (): array => ['request' => $this->requests->recordSickLeave((string)$this->userId, $uid, $from, $to, $givenNames, $surnames)], Http::STATUS_CREATED);
 	}
 
 	/**

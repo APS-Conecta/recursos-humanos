@@ -65,6 +65,10 @@
 						<span class="rh-hint">El saldo cambia cuando Recursos Humanos la registra.</span>
 					</dd>
 				</template>
+				<template v-if="request.writtenSignature">
+					<dt>Firma escrita</dt>
+					<dd>{{ request.writtenSignature.givenNames }} {{ request.writtenSignature.surnames }}</dd>
+				</template>
 				<template v-if="request.comment">
 					<dt>Comentario</dt>
 					<dd>«{{ request.comment }}»</dd>

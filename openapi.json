@@ -1050,6 +1050,7 @@
                     "outsideDocument",
                     "folio",
                     "comment",
+                    "writtenSignature",
                     "enteredBy",
                     "late",
                     "decider",
@@ -1213,6 +1214,22 @@
                     "comment": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "writtenSignature": {
+                        "type": "object",
+                        "nullable": true,
+                        "required": [
+                            "givenNames",
+                            "surnames"
+                        ],
+                        "properties": {
+                            "givenNames": {
+                                "type": "string"
+                            },
+                            "surnames": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "enteredBy": {
                         "nullable": true,
@@ -7196,9 +7213,19 @@
                             "schema": {
                                 "type": "object",
                                 "required": [
+                                    "givenNames",
+                                    "surnames",
                                     "comment"
                                 ],
                                 "properties": {
+                                    "givenNames": {
+                                        "type": "string",
+                                        "description": "The written signature's nombres, those of the person the Request is for, up to 200 characters"
+                                    },
+                                    "surnames": {
+                                        "type": "string",
+                                        "description": "The written signature's apellidos, up to 200 characters"
+                                    },
                                     "comment": {
                                         "type": "string",
                                         "description": "For the decider, up to 1000 characters; empty for none"
@@ -7260,7 +7287,7 @@
                         }
                     },
                     "422": {
-                        "description": "The comment is too long, or a check refuses it, with every reason",
+                        "description": "The written signature is blank or too long, the comment is too long, or a check refuses it, with every reason",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7449,7 +7476,9 @@
                                 "type": "object",
                                 "required": [
                                     "leaveType",
-                                    "from"
+                                    "from",
+                                    "givenNames",
+                                    "surnames"
                                 ],
                                 "properties": {
                                     "leaveType": {
@@ -7459,6 +7488,14 @@
                                     "from": {
                                         "type": "string",
                                         "description": "The first day, YYYY-MM-DD"
+                                    },
+                                    "givenNames": {
+                                        "type": "string",
+                                        "description": "The written signature's nombres, those of the person the Request is for, up to 200 characters"
+                                    },
+                                    "surnames": {
+                                        "type": "string",
+                                        "description": "The written signature's apellidos, up to 200 characters"
                                     },
                                     "to": {
                                         "type": "string",
@@ -8766,7 +8803,9 @@
                                 "required": [
                                     "uid",
                                     "from",
-                                    "to"
+                                    "to",
+                                    "givenNames",
+                                    "surnames"
                                 ],
                                 "properties": {
                                     "uid": {
@@ -8780,6 +8819,14 @@
                                     "to": {
                                         "type": "string",
                                         "description": "The last day, YYYY-MM-DD, counted too"
+                                    },
+                                    "givenNames": {
+                                        "type": "string",
+                                        "description": "The written signature's nombres, those of the person, written by the HR officer, up to 200 characters"
+                                    },
+                                    "surnames": {
+                                        "type": "string",
+                                        "description": "The written signature's apellidos, up to 200 characters"
                                     }
                                 }
                             }
@@ -8914,7 +8961,7 @@
                         }
                     },
                     "422": {
-                        "description": "A date is missing or wrong, or the last day comes before the first",
+                        "description": "A date is missing or wrong, the last day comes before the first, or the written signature is blank or too long",
                         "content": {
                             "application/json": {
                                 "schema": {

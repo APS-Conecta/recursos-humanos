@@ -60,13 +60,13 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		$listed = array_column(self::ocs($staff, 'GET', self::API . '/leave-types')['data']['leaveTypes'], null, 'id')[$id];
 		self::assertSame(['id' => $id, 'title' => $name, 'balance' => true, 'unit' => 'habiles', 'days' => null, 'relationships' => [], 'measure' => 'days', 'needsApproval' => true], $listed);
 
-		$asked = self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(1, 0), 'to' => self::march(1, 1)]);
+		$asked = self::sends($staff, ['leaveType' => $id, 'from' => self::march(1, 0), 'to' => self::march(1, 1)]);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];
 		self::assertSame(['pending', 2, $name, 'days'], [$request['state'], $request['days'], $request['leaveTypeTitle'], $request['measure']]);
 		self::assertSame([['rule' => $id, 'version' => 1]], array_map(static fn (array $rule): array => ['rule' => $rule['rule'], 'version' => $rule['version']], $request['ruleVersions']));
 		self::assertSame([422, ['message' => sprintf('%d: pides 2 días hábiles y tu disponible es 1: saldo 3 menos 2 en solicitudes en curso.', self::$year)]],
-			self::answer(self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(2, 0), 'to' => self::march(2, 1)])));
+			self::answer(self::sends($staff, ['leaveType' => $id, 'from' => self::march(2, 0), 'to' => self::march(2, 1)])));
 		self::assertSame(201, self::ocs(self::$director, 'POST', self::API . "/requests/{$request['id']}/approval")['status']);
 		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/requests/{$request['id']}/registration")['status']);
 		self::assertSame(1, self::balance($staff, $id)['balance'], '3 granted, 2 used');
@@ -97,7 +97,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		$grants = array_map(static fn (array $grant): array => [$grant['period'], $grant['quantity'], $grant['ruleVersion']['version']], self::movements($staff, 'leaveType', $id));
 		self::assertSame([[$next, 4, 2], [self::$year, 2, 1]], $grants, 'this year keeps version 1; next year is granted by version 2');
 		self::assertSame(2, self::balance($staff, $id)['balance']);
-		$asked = self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(1, 0), 'to' => self::march(1, 0)]);
+		$asked = self::sends($staff, ['leaveType' => $id, 'from' => self::march(1, 0), 'to' => self::march(1, 0)]);
 		self::assertSame([['rule' => $id, 'version' => 1]], array_map(static fn (array $rule): array => ['rule' => $rule['rule'], 'version' => $rule['version']], $asked['data']['request']['ruleVersions']));
 
 		$versions = self::API . "/local-leave-types/$id/versions";
@@ -127,7 +127,7 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		self::assertSame([$day, 2.5, [['year' => self::$year, 'days' => 2.5]], [], 16], [$preview['data']['to'], $preview['data']['days'], $preview['data']['years'], $preview['data']['errors'],
 			$preview['data']['available'][0]['available']]);
 
-		$asked = self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => $day, 'hours' => 2.5]);
+		$asked = self::sends($staff, ['leaveType' => $id, 'from' => $day, 'hours' => 2.5]);
 
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];
@@ -136,21 +136,21 @@ class LocalLeaveTypesTest extends SeamTestCase {
 		self::assertSame(13.5, self::balance($staff, $id)['balance'], '16 hours granted, 2,5 used');
 		self::assertSame(['grant' => 16, 'use' => -2.5], array_column(self::movements($staff, 'leaveType', $id), 'quantity', 'kind'));
 
-		$sends = static fn (array $asked): array => self::answer(self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(2, 0)] + $asked));
+		$sends = static fn (array $asked): array => self::answer(self::sends($staff, ['leaveType' => $id, 'from' => self::march(2, 0)] + $asked));
 		foreach ([[], ['hours' => 0], ['hours' => 24.5], ['hours' => 1.25]] as $hours) {
 			self::assertSame([422, ['message' => 'Las horas van de 0,5 a 24, en horas enteras o medias horas.']], $sends($hours), json_encode($hours));
 		}
 		self::assertSame([422, ['message' => sprintf('%d: pides 14 horas y tu disponible es 13,5: saldo 13,5.', self::$year)]], $sends(['hours' => 14]));
 		self::assertSame([422, ['message' => 'Un permiso en horas es de un solo día: «Hasta» es el mismo día que «Desde».']], $sends(['to' => self::march(2, 1), 'hours' => 1]));
 		self::assertSame([422, ['message' => 'Solo un permiso en horas lleva horas.']],
-			self::answer(self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => 'administrativeDay', 'from' => self::march(2, 0), 'to' => self::march(2, 0), 'hours' => 2])));
+			self::answer(self::sends($staff, ['leaveType' => 'administrativeDay', 'from' => self::march(2, 0), 'to' => self::march(2, 0), 'hours' => 2])));
 	}
 
 	public function testATypeWithoutApprovalGoesStraightToPorRegistrar(): void {
 		$staff = self::staff(self::$officer);
 		$id = self::adds(self::$officer, ['name' => self::unique('Permiso por donación de sangre'), 'perYear' => 1, 'needsApproval' => false])['data']['localLeaveType']['id'];
 
-		$asked = self::ocs($staff, 'POST', self::API . '/requests', ['leaveType' => $id, 'from' => self::march(1, 2), 'to' => self::march(1, 2)]);
+		$asked = self::sends($staff, ['leaveType' => $id, 'from' => self::march(1, 2), 'to' => self::march(1, 2)]);
 
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
 		$request = $asked['data']['request'];

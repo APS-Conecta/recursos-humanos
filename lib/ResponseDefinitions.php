@@ -260,6 +260,7 @@ namespace OCA\RecursosHumanos;
  *     outsideDocument: ?array{number: string, date: string},
  *     folio: ?int,
  *     comment: ?string,
+ *     writtenSignature: ?array{givenNames: string, surnames: string},
  *     enteredBy: ?RecursosHumanosAccount,
  *     late: bool,
  *     decider: ?RecursosHumanosDecider,

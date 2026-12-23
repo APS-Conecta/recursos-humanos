@@ -113,6 +113,7 @@ class Receipts {
 			'establishment' => $this->config->getValueString(Application::APP_ID, self::ESTABLISHMENT),
 			'folio' => (int)$request['folio'],
 			'name' => $request['person']['name'],
+			'writtenSignature' => $request['writtenSignature'] === null ? '' : implode(' ', $request['writtenSignature']),
 			'cargo' => implode(', ', $request['person']['cargos']),
 			'leaveType' => $request['kind'] === RequestKind::Accumulation->value
 				? sprintf('Acumulación del feriado legal %d', Day::year($request['to'])) : $request['leaveTypeTitle'],

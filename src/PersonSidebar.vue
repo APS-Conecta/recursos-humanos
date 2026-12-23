@@ -283,6 +283,7 @@
 						type="date"
 						label="Hasta"
 						@update:modelValue="draft.to = asDay($event)" />
+					<WrittenSignature v-model:givenNames="draft.givenNames" v-model:surnames="draft.surnames" />
 					<NcNoteCard v-if="error" type="error">
 						{{ error }}
 					</NcNoteCard>
@@ -458,6 +459,7 @@ import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import MovementList from './MovementList.vue'
 import RecountPreview from './RecountPreview.vue'
+import WrittenSignature from './WrittenSignature.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
@@ -494,7 +496,7 @@ const SHIFT_LABEL = 'Trabaja en turnos: el feriado legal se cuenta de lunes a vi
  */
 export default {
 	name: 'PersonSidebar',
-	components: { MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextArea, NcTextField },
+	components: { MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextArea, NcTextField, WrittenSignature },
 
 	props: {
 		/** The person's entry in «Personal» or «Mi equipo». */
@@ -614,7 +616,7 @@ export default {
 				correction: () => ({ leaveType: 'annualLeave', period: String(this.person.days.year), days: '', reason: '' }),
 				jefatura: () => ({ jefatura: this.person.jefatura?.uid ?? null }),
 				standIn: () => ({ standIn: null, from: '', to: '' }),
-				sickLeave: () => ({ from: '', to: '' }),
+				sickLeave: () => ({ from: '', to: '', givenNames: '', surnames: '' }),
 				shift: () => ({ shift: this.person.shift }),
 			}[form]()
 		},
@@ -721,7 +723,7 @@ export default {
 			this.saving = true
 			this.error = ''
 			try {
-				this.sickLeave = (await ocsPost('sick-leaves', { uid: this.person.uid, from: this.draft.from, to: this.draft.to })).request
+				this.sickLeave = (await ocsPost('sick-leaves', { uid: this.person.uid, ...this.draft })).request
 				this.form = null
 			} catch (error) {
 				this.error = refusal(error) ?? 'No se pudo registrar la licencia médica. Inténtalo de nuevo.'
