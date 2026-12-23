@@ -70,6 +70,10 @@ Whether a person, from a given date, is under the Estatuto APS (with Annual leav
 honorarios (without them).
 _Avoid_: contrato, tipo de contrato, calidad jurídica
 
+**Shift** (turno):
+Whether the person works shifts, as their record says: their Annual leave is counted Monday to Friday, and the HR
+officer may change the days counted before registering a Request (ADR 0005).
+
 **Rule version** (versión de la norma):
 One dated version of a legal rule, with its legal basis and the date it takes effect; it reaches establishments
 through app updates, and each counted Request keeps the version it was counted with. A Local leave type's versions are
