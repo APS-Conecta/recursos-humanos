@@ -166,6 +166,10 @@ class Requests {
 	private const HOURS = 'Las horas van de 0,5 a 24, en horas enteras o medias horas.';
 	private const ONE_DAY = 'Un permiso en horas es de un solo día: «Hasta» es el mismo día que «Desde».';
 	private const LONG_COMMENT = 'El comentario va en a lo más 1000 caracteres.';
+	/** The written signature's columns' length. */
+	private const SIGNATURE_LENGTH = 200;
+	private const UNSIGNED = 'Escribe los nombres y los apellidos.';
+	private const LONG_SIGNATURE = 'Los nombres y los apellidos van en a lo más 200 caracteres cada uno.';
 	private const NO_RECORD = 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.';
 	private const MISSING_DAYS = 'Recursos Humanos aún no fija tus días administrativos de %d: ingresaste a mitad de año.';
 	private const HONORARIOS = 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.';
@@ -326,7 +330,7 @@ class Requests {
 	 * @throws Refused malformed input, or a check refuses it
 	 * @throws DoesNotExistException $for is nobody the viewer may enter a Request for
 	 */
-	public function ask(string $viewer, string $leaveType, string $from, string $to, string $comment, ?string $relationship, ?string $for, ?float $hours, ?string $half): array {
+	public function ask(string $viewer, string $leaveType, string $from, string $to, string $givenNames, string $surnames, string $comment, ?string $relationship, ?string $for, ?float $hours, ?string $half): array {
 		$type = $this->type($leaveType);
 		$kin = self::relationship($type, $relationship);
 		$unit = $this->ledger->unit($type, $from, $kin);
@@ -335,9 +339,10 @@ class Requests {
 		$taken = $this->half($type, $from, $to, $half);
 		$count = $this->countOf($from, $to, $unit, $hours, $taken);
 		$comment = self::comment($comment);
+		$signature = self::writtenSignature($givenNames, $surnames);
 		$uid = $this->entrant($viewer, $for);
 
-		$request = $this->atomic(function () use ($viewer, $uid, $type, $kin, $unit, $count, $from, $to, $comment, $taken): Request {
+		$request = $this->atomic(function () use ($viewer, $uid, $type, $kin, $unit, $count, $from, $to, $comment, $taken, $signature): Request {
 			// Two sends at the same moment are checked one after the other.
 			$person = $this->people->lock($uid);
 			// Whether the viewer may enter a Request for the person is checked again under the lock.
@@ -348,7 +353,7 @@ class Requests {
 			if ($errors !== []) {
 				throw new Refused(implode(' ', $errors));
 			}
-			return $this->create($viewer, $uid, $type, RequestKind::Leave, $from, $to, $count['days'], $taken, $kin, $comment, $this->cite($type, $from, $to, $taken));
+			return $this->create($viewer, $uid, $type, RequestKind::Leave, $from, $to, $count['days'], $taken, $kin, $comment, $this->cite($type, $from, $to, $taken), $signature);
 		}, $this->db);
 		return $this->asked($viewer, $request, $unit);
 	}
@@ -371,9 +376,10 @@ class Requests {
 	 * @return RecursosHumanosRequest
 	 * @throws Refused a long comment, or a check refuses it
 	 */
-	public function askAccumulation(string $viewer, string $comment): array {
+	public function askAccumulation(string $viewer, string $givenNames, string $surnames, string $comment): array {
 		$comment = self::comment($comment);
-		$request = $this->atomic(function () use ($viewer, $comment): Request {
+		$signature = self::writtenSignature($givenNames, $surnames);
+		$request = $this->atomic(function () use ($viewer, $comment, $signature): Request {
 			// Two sends at the same moment are checked one after the other.
 			$this->people->lock($viewer);
 			$accumulation = $this->accumulation($viewer);
@@ -383,7 +389,7 @@ class Requests {
 			$last = $accumulation['year'] . '-12-31';
 			$rule = $this->rules->at(RuleBook::ANNUAL_LEAVE_ACCUMULATION, $last);
 			return $this->create($viewer, $viewer, LegalLeaveType::AnnualLeave, RequestKind::Accumulation, $last, $last, $accumulation['days'], null, null, $comment,
-				[['rule' => $rule->getRuleId(), 'version' => $rule->getVersion()]]);
+				[['rule' => $rule->getRuleId(), 'version' => $rule->getVersion()]], $signature);
 		}, $this->db);
 		return $this->asked($viewer, $request, $this->ledger->unit(LegalLeaveType::AnnualLeave, $request->getEndsOn()));
 	}
@@ -597,15 +603,16 @@ class Requests {
 	 * @throws DoesNotExistException $for is nobody with a record
 	 * @throws Refused a malformed date, or the last day before the first
 	 */
-	public function recordSickLeave(string $viewer, string $for, string $from, string $to): array {
+	public function recordSickLeave(string $viewer, string $for, string $from, string $to, string $givenNames, string $surnames): array {
 		if (!$this->access->writes($viewer)) {
 			throw new Forbidden(self::NOT_HR_SICK_LEAVE);
 		}
 		$type = Absence::SickLeave;
 		$count = $this->countOf($from, $to, $this->ledger->unit($type, $from), null, null);
+		$signature = self::writtenSignature($givenNames, $surnames);
 		$uid = $this->entrant($viewer, $for);
 
-		$request = $this->atomic(function () use ($viewer, $uid, $type, $count, $from, $to): Request {
+		$request = $this->atomic(function () use ($viewer, $uid, $type, $count, $from, $to, $signature): Request {
 			// The person's Requests are written one after the other, this Sick leave among them.
 			$this->people->lock($uid) ?? throw new DoesNotExistException(self::NO_ENTRANT);
 			$cited = $this->cite($type, $from, $to, null);
@@ -635,6 +642,7 @@ class Requests {
 			$request->setState(RequestState::Registered->value);
 			$request->setRuleVersions(json_encode($cited, JSON_THROW_ON_ERROR));
 			$request->setEnteredBy($uid === $viewer ? null : $viewer);
+			self::sign($request, $signature);
 			$this->requests->insert($request);
 			$this->steps->insert($this->step($request, StepKind::Registered, $viewer, null, null, $note));
 			return $request;
@@ -1642,8 +1650,9 @@ class Requests {
 	 * decider; approved when its type needs no approval; informed for an Absence notice.
 	 *
 	 * @param list<array{rule: string, version: int}> $cited
+	 * @param array{string, string} $signature the written signature's nombres and apellidos
 	 */
-	private function create(string $viewer, string $uid, LeaveType $type, RequestKind $kind, string $from, string $to, float $days, ?Half $half, ?Relationship $kin, ?string $comment, array $cited): Request {
+	private function create(string $viewer, string $uid, LeaveType $type, RequestKind $kind, string $from, string $to, float $days, ?Half $half, ?Relationship $kin, ?string $comment, array $cited, array $signature): Request {
 		$request = new Request();
 		$request->setUid($uid);
 		$request->setLeaveType($type->id());
@@ -1662,6 +1671,7 @@ class Requests {
 		$request->setRuleVersions(json_encode($cited, JSON_THROW_ON_ERROR));
 		$request->setEnteredBy($uid === $viewer ? null : $viewer);
 		$request->setLate($from < Day::today($this->time));
+		self::sign($request, $signature);
 		$this->requests->insert($request);
 		$this->steps->insert($this->step($request, $type === Absence::Notice ? StepKind::Informed : StepKind::Asked, $viewer, null, null, null));
 		return $request;
@@ -1689,6 +1699,29 @@ class Requests {
 			}
 		}
 		return $this->views($viewer, [$request])[0];
+	}
+
+	/**
+	 * The written signature (CONTEXT.md), each part trimmed.
+	 *
+	 * @return array{string, string} the nombres and the apellidos
+	 * @throws Refused a part blank or over the columns' length
+	 */
+	private static function writtenSignature(string $givenNames, string $surnames): array {
+		$signature = [trim($givenNames), trim($surnames)];
+		if (in_array('', $signature, true)) {
+			throw new Refused(self::UNSIGNED);
+		}
+		if (max(array_map(mb_strlen(...), $signature)) > self::SIGNATURE_LENGTH) {
+			throw new Refused(self::LONG_SIGNATURE);
+		}
+		return $signature;
+	}
+
+	/** @param array{string, string} $signature */
+	private static function sign(Request $request, array $signature): void {
+		$request->setGivenNames($signature[0]);
+		$request->setSurnames($signature[1]);
 	}
 
 	/**
@@ -1885,6 +1918,7 @@ class Requests {
 			'state' => $state->value,
 			'folio' => $request->getFolio(),
 			'comment' => $request->getComment(),
+			'writtenSignature' => $request->getGivenNames() === null ? null : ['givenNames' => $request->getGivenNames(), 'surnames' => (string)$request->getSurnames()],
 			'enteredBy' => $request->getEnteredBy() === null ? null : $this->accounts->view((string)$request->getEnteredBy()),
 			'late' => $request->getLate() === true,
 			'cancellation' => $request->getCancellation(),
@@ -1899,7 +1933,7 @@ class Requests {
 		];
 		// A Sick leave is «Ausente» and its dates to everyone but its person and HR.
 		return $this->masked($viewer, $request, $type)
-			? array_replace($view, ['leaveType' => self::ABSENT, 'leaveTypeTitle' => Absence::ABSENT_TITLE, 'enteredBy' => null, 'ruleVersions' => [], 'trail' => []])
+			? array_replace($view, ['leaveType' => self::ABSENT, 'leaveTypeTitle' => Absence::ABSENT_TITLE, 'enteredBy' => null, 'writtenSignature' => null, 'ruleVersions' => [], 'trail' => []])
 			: $view;
 	}
 

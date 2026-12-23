@@ -111,6 +111,11 @@ _Avoid_: importación, migración
 A person's ask for days or hours of one Leave type (hours for an hour-based Local leave type), which counts only after it is approved and then Registered.
 _Avoid_: petición, formulario, ticket
 
+**Written signature** (firma escrita):
+The nombres and apellidos written on a Request by whoever enters it: the person, or the HR officer or Jefatura
+entering it for them. The Request keeps it and its Receipt prints it; the app compares it with nothing.
+_Avoid_: firma (alone), firma digital, firma electrónica
+
 **Registered** (registrada):
 The state of a Request the HR officer has entered in the official record; only then does it change a Balance.
 _Avoid_: closed, finalizada, procesada

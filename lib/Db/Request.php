@@ -48,6 +48,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setDocumentNumber(?string $documentNumber)
  * @method string|null getDocumentDate()
  * @method void setDocumentDate(?string $documentDate)
+ * @method string|null getGivenNames()
+ * @method void setGivenNames(string $givenNames)
+ * @method string|null getSurnames()
+ * @method void setSurnames(string $surnames)
  */
 class Request extends Entity {
 	protected ?string $uid = null;
@@ -79,6 +83,9 @@ class Request extends Entity {
 	/** The outside document a Director's Request is registered with: its number and Y-m-d date; null for any other. */
 	protected ?string $documentNumber = null;
 	protected ?string $documentDate = null;
+	/** The written signature: the nombres and apellidos whoever entered it wrote; null on a Request made without one. */
+	protected ?string $givenNames = null;
+	protected ?string $surnames = null;
 
 	public function __construct() {
 		$this->addType('days', 'float');
