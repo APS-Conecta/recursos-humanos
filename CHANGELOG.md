@@ -24,9 +24,14 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   they took `rut`. The person shapes, «En nombre de», the Initial load rows and the events carry no RUT, and the events
   name the person by `uid`. The owner made this a one-time exception to «API v1 only grows» and to the rule that a
   shipped route is never renamed: the app keeps no RUT.
+  The person shapes carry no `givenNames` or `surnames`, only the account and its name, and completing a record takes
+  neither (#113).
 - The account keys each person's record (#112). «Completar ficha», «Personal», the Receipt, the Record sheet and the
   Initial load ask and show no RUT; «Personal» searches by name, account or cargo, and the Initial load matches its
   rows by account.
+- The record's name is the account's name (#113): «Completar ficha» asks no nombres or apellidos, the record follows
+  its account's display name and keeps the last one once the account is deleted, and the Record sheet, the Receipt and
+  the Initial load show it, with no nombres or apellidos columns.
 - While no Delegation is recorded, the Director decides the Requests of a person with a Jefatura or a Stand-in, or the
   Subdirector when the Director is away; recording the Delegation hands the waiting Requests to the Jefaturas and
   Stand-ins (#119).
@@ -34,6 +39,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Removed
 
 - The RUT, its verifier-digit check and its uniqueness: the upgrade drops the column and its unique index (#112).
+- The typed nombres and apellidos of each record: the upgrade drops the columns (#113).
 
 ## [0.2.0] - 2026-12-22
 

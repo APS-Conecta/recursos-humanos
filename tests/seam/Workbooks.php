@@ -48,7 +48,7 @@ trait Workbooks {
 	 * @return array{string, array<string, string|int|float>}
 	 */
 	private static function fourYearsRow(string $uid, int $year): array {
-		return [$uid, ['Nombres' => 'Carla', 'Apellidos' => 'Fuentes Lagos', 'Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
+		return [$uid, ['Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
 			'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 15, sprintf(self::ACCUMULATED, $year - 1) => 6.5]];
 	}
 
@@ -191,7 +191,7 @@ trait Workbooks {
 	/** $bytes, a workbook, in a file of this class's with one more filled row in $sheet than an upload reads. */
 	private static function tooManyRows(string $bytes, string $sheet): string {
 		$path = self::saved($bytes);
-		self::fill($path, array_map(static fn (int $i): array => ["nobody-$i", ['Nombres' => 'x']], range(1, 2001)), $sheet);
+		self::fill($path, array_map(static fn (int $i): array => ["nobody-$i", ['Régimen' => 'x']], range(1, 2001)), $sheet);
 		return $path;
 	}
 

@@ -14,10 +14,8 @@ use OCP\AppFramework\Db\Entity;
  *
  * @method string getUid()
  * @method void setUid(string $uid)
- * @method string getGivenNames()
- * @method void setGivenNames(string $givenNames)
- * @method string getSurnames()
- * @method void setSurnames(string $surnames)
+ * @method string getName()
+ * @method void setName(string $name)
  * @method string getStartDate()
  * @method void setStartDate(string $startDate)
  * @method int getPriorMonths()
@@ -30,8 +28,8 @@ use OCP\AppFramework\Db\Entity;
 class Person extends Entity {
 	// Null until set: Entity writes only the fields a setter changed.
 	protected ?string $uid = null;
-	protected ?string $givenNames = null;
-	protected ?string $surnames = null;
+	/** The account's display name, kept in step with it; the last one once the account is deleted. */
+	protected ?string $name = null;
 	/** Y-m-d */
 	protected ?string $startDate = null;
 	/** Prior public service, in months. */

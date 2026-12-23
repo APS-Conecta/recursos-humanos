@@ -7,7 +7,6 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\RecordSheet;
 
 use OCA\RecursosHumanos\Access\Access;
-use OCA\RecursosHumanos\Accounts;
 use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\RequestMapper;
 use OCA\RecursosHumanos\Ledger\Absence;
@@ -47,7 +46,6 @@ class RecordSheet {
 		private Requests $tally,
 		private Ledger $ledger,
 		private RuleBook $rules,
-		private Accounts $accounts,
 		private ITempManager $temp,
 		private ITimeFactory $time,
 	) {
@@ -62,24 +60,32 @@ class RecordSheet {
 		if ($writer === null || !$this->folder->keepGroups($this->access->picked())) {
 			return;
 		}
+		// The records' names, not the accounts': the worker that runs this keeps an account as it first read it.
+		$names = [];
+		foreach ($this->people->all() as $person) {
+			$names[$person->getUid()] = $person->getName();
+		}
 		$path = $this->temp->getTemporaryFile('.xlsx');
 		XlsxWriter::write($path, [
 			InitialLoad::BALANCE_SHEET => $this->load->balanceSheet(),
-			'Solicitudes' => $this->requestSheet(),
-			'Movimientos' => $this->movementSheet(),
+			'Solicitudes' => $this->requestSheet($names),
+			'Movimientos' => $this->movementSheet($names),
 			'Totales' => $this->totalSheet(),
 		]);
 		$this->folder->write($writer, self::FILE, (string)file_get_contents($path));
 		unlink($path);
 	}
 
-	/** @return array{rows: list<list<string|int|float|null>>, widths: list<int>, dates: list<int>} */
-	private function requestSheet(): array {
+	/**
+	 * @param array<string, string> $names each record's name, by account
+	 * @return array{rows: list<list<string|int|float|null>>, widths: list<int>, dates: list<int>}
+	 */
+	private function requestSheet(array $names): array {
 		$rows = [['Solicitud', 'Cuenta', 'Nombre', 'Permiso', 'Desde', 'Hasta', 'Días u horas', 'Estado']];
 		foreach ($this->requests->all() as $request) {
 			$uid = $request->getUid();
 			$absent = $request->getLeaveType() === Absence::SickLeave->value;
-			$rows[] = [$request->getId(), $uid, $this->accounts->name($uid),
+			$rows[] = [$request->getId(), $uid, $names[$uid],
 				$absent ? Absence::ABSENT_TITLE : $this->rules->leaveType($request->getLeaveType())?->title() ?? $request->getLeaveType(),
 				// An Accumulation has no day.
 				$request->getStartsOn() === null ? null : XlsxWriter::serial($request->getStartsOn()),
@@ -89,14 +95,17 @@ class RecordSheet {
 		return ['rows' => $rows, 'widths' => [12, 18, 28, 24, 12, 12, 12, 16], 'dates' => [5, 6]];
 	}
 
-	/** @return array{rows: list<list<string|int|float|null>>, widths: list<int>, dates: list<int>} */
-	private function movementSheet(): array {
+	/**
+	 * @param array<string, string> $names each record's name, by account
+	 * @return array{rows: list<list<string|int|float|null>>, widths: list<int>, dates: list<int>}
+	 */
+	private function movementSheet(array $names): array {
 		$rows = [['Cuenta', 'Nombre', 'Permiso', 'Período', 'Fecha', 'Movimiento', 'Cantidad', 'Motivo', 'Solicitud']];
-		foreach ($this->people->all() as $person) {
-			$uid = $person->getUid();
+		foreach ($names as $uid => $name) {
+			$uid = (string)$uid;
 			foreach (array_reverse($this->ledger->of($uid)) as $movement) {
 				$view = $this->ledger->view($movement);
-				$rows[] = [$uid, $this->accounts->name($uid), $view['leaveTypeTitle'], $view['period'], XlsxWriter::serial($view['date']),
+				$rows[] = [$uid, $name, $view['leaveTypeTitle'], $view['period'], XlsxWriter::serial($view['date']),
 					self::KINDS[$view['kind']] ?? $view['kind'], $view['quantity'], $view['reason'], $view['request']];
 			}
 		}

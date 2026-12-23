@@ -28,23 +28,26 @@ class PeopleTest extends SeamTestCase {
 		$entry = self::entry(self::$officer, $newcomer);
 
 		self::assertSame(['uid' => $newcomer, 'name' => $newcomer, 'cargos' => [], 'complete' => false,
-			'givenNames' => null, 'surnames' => null, 'regime' => null, 'jefatura' => null, 'director' => false, 'days' => null], $entry);
+			'regime' => null, 'jefatura' => null, 'director' => false, 'days' => null], $entry);
 		self::assertSame([self::HR], self::entry(self::$officer, self::$officer)['cargos'], 'a cargo is what «Personal» searches by');
 	}
 
-	public function testARecordIsCompletedWithNombreYApellidosAndNoRut(): void {
+	public function testARecordIsCompletedWithTheAccountsNameAndNoNombresApellidosNorRut(): void {
 		$staff = self::person();
+		$name = self::renames($staff, 'María José Soto');
 		$jefatura = self::person();
 
 		$answer = self::ocs(self::$officer, 'POST', self::PEOPLE, self::record($staff,
-			['givenNames' => ' María  José ', 'jefatura' => $jefatura, 'shift' => true]));
+			['jefatura' => $jefatura, 'shift' => true]));
 
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
 		$person = self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $staff)['data']['person'];
-		$expected = ['uid' => $staff, 'complete' => true, 'givenNames' => 'María José', 'surnames' => 'Soto Ibarra', 'regime' => 'estatutoAps',
+		$expected = ['uid' => $staff, 'name' => $name, 'complete' => true, 'regime' => 'estatutoAps',
 			'jefatura' => ['uid' => $jefatura, 'name' => $jefatura], 'startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => true];
 		self::assertSame($expected, array_intersect_key($person, $expected));
-		self::assertArrayNotHasKey('rut', $person);
+		foreach (['rut', 'givenNames', 'surnames'] as $gone) {
+			self::assertArrayNotHasKey($gone, $person);
+		}
 		self::assertSame([['regime' => 'estatutoAps', 'from' => '2019-03-04']], $person['regimes']);
 		self::assertSame([['kind' => 'completed', 'actor' => ['uid' => self::$officer, 'name' => self::$officer], 'regime' => 'estatutoAps',
 			'from' => '2019-03-04', 'startDate' => null, 'reason' => null, 'jefatura' => null]], array_map(static fn (array $step): array => array_diff_key($step, ['at' => 0]), $person['trail']));
@@ -66,7 +69,6 @@ class PeopleTest extends SeamTestCase {
 	/** @return array<string, array{array<string, mixed>, string}> */
 	public static function refusedRecords(): array {
 		return [
-			'no apellidos' => [['surnames' => '  '], 'Escribe los nombres y los apellidos.'],
 			'no start date' => [['startDate' => '2019-02-30'], 'Elige la fecha de ingreso.'],
 			'negative prior service' => [['priorMonths' => -1], 'El servicio público anterior va en meses: un número entero desde 0.'],
 			'no Regime' => [['regime' => 'contrata'], 'Elige el régimen: Estatuto APS u Honorarios / sin derecho.'],
@@ -178,11 +180,34 @@ class PeopleTest extends SeamTestCase {
 		self::assertCount(1, self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $staff)['data']['person']['regimes']);
 	}
 
-	public function testTheDatabaseKeepsNoRut(): void {
+	public function testTheRecordsNameFollowsTheAccountsAndStaysOnceItIsDeleted(): void {
+		$renamedBefore = self::person();
+		$before = self::renames($renamedBefore, 'Rosa Elena Fuentes');
+		self::completes(self::$officer, $renamedBefore);
+		$renamedAfter = self::staff(self::$officer);
+		$after = self::renames($renamedAfter, 'Tomás Muñoz');
+		self::assertSame($after, self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $renamedAfter)['data']['person']['name']);
+
+		$team = self::person();
+		self::completes(self::$officer, $team, ['jefatura' => $renamedAfter]);
+
+		foreach ([$renamedBefore => $before, $renamedAfter => $after] as $uid => $name) {
+			self::deletes($uid);
+
+			self::assertSame($name, self::ocs(self::$officer, 'GET', self::PEOPLE . '/' . $uid)['data']['person']['name']);
+			self::assertSame($name, self::entry(self::$officer, $uid)['name'], '«Personal» keeps the last name');
+		}
+		self::assertSame($after, self::entry(self::$officer, $team)['jefatura']['name'], 'and so does whoever names the account');
+	}
+
+	public function testTheDatabaseKeepsNoRutNorTypedNames(): void {
 		$table = json_decode(self::occ('db:schema:export', 'oc_rh_people', '--output=json'), true, flags: JSON_THROW_ON_ERROR)['oc_rh_people'];
 
 		self::assertArrayHasKey('uid', $table['columns']);
-		self::assertArrayNotHasKey('rut', $table['columns']);
+		self::assertArrayHasKey('name', $table['columns']);
+		foreach (['rut', 'given_names', 'surnames'] as $gone) {
+			self::assertArrayNotHasKey($gone, $table['columns']);
+		}
 		self::assertArrayNotHasKey('rh_people_rut', $table['indexes']);
 	}
 

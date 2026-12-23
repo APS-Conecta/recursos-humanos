@@ -22,8 +22,6 @@ namespace OCA\RecursosHumanos;
  *     name: string,
  *     cargos: list<string>,
  *     complete: bool,
- *     givenNames: ?string,
- *     surnames: ?string,
  *     regime: 'estatutoAps'|'honorarios'|null,
  *     jefatura: ?RecursosHumanosAccount,
  *     director: bool,
