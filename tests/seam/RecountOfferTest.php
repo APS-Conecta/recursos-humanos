@@ -54,7 +54,7 @@ class RecountOfferTest extends SeamTestCase {
 		[self::$approved, self::$approvedName] = self::named('Ignacio Barahona');
 		self::$registeredLater = self::staff(self::$officer);
 		$january = self::$closed . '-01-01';
-		[self::$joiner, self::$joinerName] = self::named('Begoña Echeverría', ['startDate' => $january, 'priorMonths' => 1, 'regimeFrom' => $january]);
+		[self::$joiner, self::$joinerName] = self::named('Begoña Echeverría', ['startDate' => $january, 'priorMonths' => 1]);
 		self::occ('recursos_humanos:year-close', '--date=' . self::$open . '-01-01');
 		self::occ('recursos_humanos:grants', '--date=' . self::$open . '-01-01');
 		$from = self::march(1, 0, self::$open);

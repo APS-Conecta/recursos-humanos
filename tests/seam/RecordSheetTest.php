@@ -94,7 +94,7 @@ class RecordSheetTest extends SeamTestCase {
 		$staff = self::person();
 		// Fifteen years of service on 31 December: the Annual leave rises from 15 to 20 días hábiles (Ley 19.378 art. 18).
 		$start = sprintf('%d-12-31', $year - 15);
-		self::completes(self::$officer, $staff, ['startDate' => $start, 'regimeFrom' => $start, 'priorMonths' => 0]);
+		self::completes(self::$officer, $staff, ['startDate' => $start, 'priorMonths' => 0]);
 		// The rewrite the completion queued is done, so only the occ run below can bring the rise.
 		self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff]));
 
@@ -178,7 +178,7 @@ class RecordSheetTest extends SeamTestCase {
 	public function testACorrectedRecordSheetPreviewsEachChangedBalanceAndSavesItAsACorrectionOnlyOnGuardar(): void {
 		$year = self::thisYear();
 		[$corrected, $unchanged, $renamed, $overdrawn] = [self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer)];
-		$newcomer = self::person();
+		[$newcomer] = self::withoutRecord(1);
 		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$overdrawn]));
 		self::fill($path, [
 			[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]],

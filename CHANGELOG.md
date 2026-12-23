@@ -9,6 +9,14 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Every enabled account has its record (#114): the app makes it with default values (start date = that day, Estatuto
+  APS from then, no prior public service, shift or Jefatura, and the grants due by then) when the account is created,
+  on upgrade and, for any still missing one, in an hourly job; `occ recursos_humanos:default-records [--date=]` makes
+  a day's. The record's trail says the app made it, as the step `default`.
+- A person whose Administrative days HR has yet to set can ask for the Leave types that keep no Balance (#114).
+- A start date correction moves the Regime line that began on the old start date, and «Cambiar régimen» dated on the
+  start date replaces that line's Regime (#114).
+
 - «Descargar cartola» in «Mis días» and the person sidebar (#124): the «Cartola de días» PDF of a year, from the start
   date's year to this year, with each Leave type's Balance and Available days, the year's Movements and the day it is
   printed, for whoever reads the record. API v1 adds `GET /api/v1/people/{uid}/cartola`.
@@ -42,12 +50,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   require `givenNames` and `surnames`, the written signature (#115). The person shapes, «En nombre de», the Initial load rows and the events carry no RUT, and the events
   name the person by `uid`. The owner made this a one-time exception to «API v1 only grows» and to the rule that a
   shipped route is never renamed: the app keeps no RUT.
-  The person shapes carry no `givenNames` or `surnames`, only the account and its name, and completing a record takes
-  neither (#113).
-- The account keys each person's record (#112). «Completar ficha», «Personal», the Receipt, the Record sheet and the
-  Initial load ask and show no RUT; «Personal» searches by name, account or cargo, and the Initial load matches its
+  The person shapes carry no `givenNames` or `surnames`, only the account and its name, (#113).
+- The account keys each person's record (#112). «Personal», the Receipt, the Record sheet and the Initial load ask and
+  show no RUT; «Personal» searches by name, account or cargo, and the Initial load matches its
   rows by account.
-- The record's name is the account's name (#113): «Completar ficha» asks no nombres or apellidos, the record follows
+- The record's name is the account's name (#113): the app asks no nombres or apellidos for it, the record follows
   its account's display name and keeps the last one once the account is deleted, and the Record sheet, the Receipt and
   the Initial load show it, with no nombres or apellidos columns.
 - While no Delegation is recorded, the Director decides the Requests of a person with a Jefatura or a Stand-in, or the
@@ -56,6 +63,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- «Completar ficha» and `POST /api/v1/people`, the route that completed a record, with the «Falta completar» of an
+  account without one (#114), within the one-time change of API v1 above.
 - The RUT, its verifier-digit check and its uniqueness: the upgrade drops the column and its unique index (#112).
 - The typed nombres and apellidos of each record: the upgrade drops the columns (#113).
 

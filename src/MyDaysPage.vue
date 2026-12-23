@@ -8,7 +8,7 @@
 		<NcEmptyContent
 			v-else-if="person === null"
 			name="Tus días aparecerán aquí"
-			description="Cuando Recursos Humanos complete tu ficha, verás tu feriado legal, tus días administrativos y tus otros permisos.">
+			description="Cuando tu ficha esté lista, verás tu feriado legal, tus días administrativos y tus otros permisos.">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiCalendarAccountOutline" />
 			</template>
@@ -110,7 +110,7 @@ import { deciderText, rangeText } from './requests.js'
 /**
  * «Mis días» (recursos-humanos#5, #6): this year's Balance and Available days of each Leave type,
  * the person's Years of service, the day their Annual leave rises, who decides their Requests and
- * their own Movements (#15, story 23); empty until HR completes the record.
+ * their own Movements (#15, story 23); empty until the app makes the record.
  */
 export default {
 	name: 'MyDaysPage',
@@ -118,7 +118,7 @@ export default {
 	setup: () => ({ REGIMES, deciderText, longDay, rangeText, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
 	data: () => ({
 		state: 'loading',
-		/** The caller's record, null until HR completes it. */
+		/** The caller's record, null until the app makes it. */
 		person: null,
 	}),
 

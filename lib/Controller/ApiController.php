@@ -98,7 +98,7 @@ class ApiController extends OCSController {
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{uid: string, roles: array{hrOfficer: bool, director: bool, subdirector: bool, jefatura: bool, standIn: bool, overview: bool, administrator: bool}, person: ?RecursosHumanosPerson}, array{}>
 	 *
-	 * 200: The caller, their roles and their record, null until HR completes it
+	 * 200: The caller, their roles and their record, null until the app makes it
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
@@ -110,8 +110,7 @@ class ApiController extends OCSController {
 
 	/**
 	 * «Personal»: every account with its person record and this year's Balances, Available days
-	 * and Years of service, sorted by name, those without one marked incomplete («Falta
-	 * completar»); anyone but an HR officer or an Overview group member gets only their own
+	 * and Years of service, sorted by name; anyone but an HR officer or an Overview group member gets only their own
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{people: list<RecursosHumanosStaffEntry>}, array{}>
 	 *
@@ -184,32 +183,6 @@ class ApiController extends OCSController {
 		} catch (Refused $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
 		}
-	}
-
-	/**
-	 * «Completar ficha»: an HR officer writes the record of an account that has none, with its first Regime line
-	 *
-	 * @param string $uid The account's uid
-	 * @param string $startDate The start date, YYYY-MM-DD
-	 * @param 'estatutoAps'|'honorarios' $regime The Regime
-	 * @param string $regimeFrom The date the Regime applies from, YYYY-MM-DD
-	 * @param int $priorMonths Prior public service, in months
-	 * @param bool $shift Whether the person works shifts
-	 * @param string|null $jefatura The Jefatura's uid; none sends the person's Requests to the Director
-	 * @return DataResponse<Http::STATUS_CREATED, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
-	 *
-	 * 201: The completed record
-	 * 403: The caller is not an HR officer
-	 * 404: No such account
-	 * 422: A field is missing or wrong, the Regime starts after the start date, or the account already has its record
-	 */
-	#[NoAdminRequired]
-	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
-	#[ApiRoute(verb: 'POST', url: '/api/v1/people')]
-	public function completeRecord(string $uid, string $startDate, string $regime,
-		string $regimeFrom, int $priorMonths = 0, bool $shift = false, ?string $jefatura = null): DataResponse {
-		return $this->answer(fn (): array => ['person' => $this->people->complete((string)$this->userId, $uid,
-			$startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura)], Http::STATUS_CREATED);
 	}
 
 	/**
@@ -364,7 +337,7 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Completar ficha» for a mid-year joiner: an HR officer sets this year's Administrative days,
+	 * «Fijar días administrativos»: an HR officer sets a mid-year joiner's Administrative days for this year,
 	 * which the establishment rule leaves to HR
 	 *
 	 * @param string $uid The person's account id

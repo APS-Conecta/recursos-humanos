@@ -1646,6 +1646,7 @@
                     "kind": {
                         "type": "string",
                         "enum": [
+                            "default",
                             "completed",
                             "regime",
                             "jefatura",
@@ -1749,7 +1750,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The caller, their roles and their record, null until HR completes it",
+                        "description": "The caller, their roles and their record, null until the app makes it",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1865,7 +1866,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/people": {
             "get": {
                 "operationId": "api-people",
-                "summary": "«Personal»: every account with its person record and this year's Balances, Available days and Years of service, sorted by name, those without one marked incomplete («Falta completar»); anyone but an HR officer or an Overview group member gets only their own",
+                "summary": "«Personal»: every account with its person record and this year's Balances, Available days and Years of service, sorted by name; anyone but an HR officer or an Overview group member gets only their own",
                 "tags": [
                     "api"
                 ],
@@ -1921,270 +1922,6 @@
                                                             "items": {
                                                                 "$ref": "#/components/schemas/StaffEntry"
                                                             }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Current user is not logged in",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": []
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "post": {
-                "operationId": "api-complete-record",
-                "summary": "«Completar ficha»: an HR officer writes the record of an account that has none, with its first Regime line",
-                "tags": [
-                    "api"
-                ],
-                "security": [
-                    {
-                        "bearer_auth": []
-                    },
-                    {
-                        "basic_auth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "required": [
-                                    "uid",
-                                    "startDate",
-                                    "regime",
-                                    "regimeFrom"
-                                ],
-                                "properties": {
-                                    "uid": {
-                                        "type": "string",
-                                        "description": "The account's uid"
-                                    },
-                                    "startDate": {
-                                        "type": "string",
-                                        "description": "The start date, YYYY-MM-DD"
-                                    },
-                                    "regime": {
-                                        "type": "string",
-                                        "enum": [
-                                            "estatutoAps",
-                                            "honorarios"
-                                        ],
-                                        "description": "The Regime"
-                                    },
-                                    "regimeFrom": {
-                                        "type": "string",
-                                        "description": "The date the Regime applies from, YYYY-MM-DD"
-                                    },
-                                    "priorMonths": {
-                                        "type": "integer",
-                                        "format": "int64",
-                                        "default": 0,
-                                        "description": "Prior public service, in months"
-                                    },
-                                    "shift": {
-                                        "type": "boolean",
-                                        "default": false,
-                                        "description": "Whether the person works shifts"
-                                    },
-                                    "jefatura": {
-                                        "type": "string",
-                                        "nullable": true,
-                                        "default": null,
-                                        "description": "The Jefatura's uid; none sends the person's Requests to the Director"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                "parameters": [
-                    {
-                        "name": "OCS-APIRequest",
-                        "in": "header",
-                        "description": "Required to be true for the API request to pass",
-                        "required": true,
-                        "schema": {
-                            "type": "boolean",
-                            "default": true
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "The completed record",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "person"
-                                                    ],
-                                                    "properties": {
-                                                        "person": {
-                                                            "$ref": "#/components/schemas/Person"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "The caller is not an HR officer",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "message": {
-                                                            "type": "string"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "No such account",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "message": {
-                                                            "type": "string"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "A field is missing or wrong, the Regime starts after the start date, or the account already has its record",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "message": {
-                                                            "type": "string"
                                                         }
                                                     }
                                                 }
@@ -4347,7 +4084,7 @@
         "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/administrative-days": {
             "post": {
                 "operationId": "api-set-administrative-days",
-                "summary": "«Completar ficha» for a mid-year joiner: an HR officer sets this year's Administrative days, which the establishment rule leaves to HR",
+                "summary": "«Fijar días administrativos»: an HR officer sets a mid-year joiner's Administrative days for this year, which the establishment rule leaves to HR",
                 "tags": [
                     "api"
                 ],

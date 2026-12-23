@@ -41,7 +41,7 @@ class LedgerTest extends SeamTestCase {
 	public function testFourteenYearsElevenMonthsGrant15DaysAndAServiceRiseOf5OnTheDay15AreReached(): void {
 		$year = self::$year;
 		$start = sprintf('%d-02-01', $year - 15);
-		$account = self::completesWith(['startDate' => $start, 'regimeFrom' => $start, 'priorMonths' => 0]);
+		$account = self::completesWith(['startDate' => $start, 'priorMonths' => 0]);
 
 		self::occ('recursos_humanos:grants', "--date=$year-12-31");
 
@@ -55,7 +55,7 @@ class LedgerTest extends SeamTestCase {
 
 	public function testEveryBalanceIsTheSumOfMovementsThatSayWhenWhoWhyAndUnderWhichRuleVersion(): void {
 		$year = self::$year;
-		$account = self::completesWith(['startDate' => '2010-06-15', 'regimeFrom' => '2010-06-15', 'priorMonths' => 0]);
+		$account = self::completesWith(['startDate' => '2010-06-15', 'priorMonths' => 0]);
 		self::occ('recursos_humanos:grants', "--date=$year-12-31");
 
 		$person = self::read($account);
@@ -72,7 +72,9 @@ class LedgerTest extends SeamTestCase {
 				self::assertSame(1, $line['ruleVersion']['version']);
 			}
 		}
-		self::assertSame(["Días administrativos $year.", "Capacitación $year."], [
+		// Training is granted on the day the app made the record, before HR corrected it.
+		$joined = self::today() > "$year-01-01" ? ', desde su ingreso' : '';
+		self::assertSame(["Días administrativos $year.", "Capacitación $year$joined."], [
 			self::lines($person, 'administrativeDay', ['reason'])[0]['reason'], self::lines($person, 'training', ['reason'])[0]['reason'],
 		]);
 		self::assertSame([6, 5], [self::balanceIn($person, 'administrativeDay')['balance'], self::balanceIn($person, 'training')['balance']]);
@@ -80,7 +82,7 @@ class LedgerTest extends SeamTestCase {
 
 	public function testAGrantIsWrittenOnceHoweverOftenTheGrantsRun(): void {
 		$year = self::$year;
-		$account = self::completesWith(['startDate' => '2015-01-10', 'regimeFrom' => '2015-01-10', 'priorMonths' => 0]);
+		$account = self::completesWith(['startDate' => '2015-01-10', 'priorMonths' => 0]);
 		self::occ('recursos_humanos:grants', "--date=$year-12-31");
 		$before = self::read($account)['movements'];
 
@@ -92,7 +94,7 @@ class LedgerTest extends SeamTestCase {
 
 	public function testAnnualLeaveStartsTheDayServicePassesOneYear(): void {
 		$next = self::$year + 1;
-		$account = self::completesWith(['startDate' => sprintf('%d-06-10', self::$year), 'regimeFrom' => sprintf('%d-06-10', self::$year), 'priorMonths' => 0]);
+		$account = self::completesWith(['startDate' => sprintf('%d-06-10', self::$year), 'priorMonths' => 0]);
 		self::assertSame("$next-06-11", self::read($account)['days']['annualLeaveFrom']);
 
 		self::occ('recursos_humanos:grants', "--date=$next-06-10");
@@ -106,7 +108,7 @@ class LedgerTest extends SeamTestCase {
 	public function testAMidYearJoinerIsFaltaCompletarUntilHrSetsTheirAdministrativeDays(): void {
 		$year = self::$year;
 		$staff = self::person();
-		$account = self::completesWith(['startDate' => "$year-03-02", 'regimeFrom' => "$year-03-02", 'priorMonths' => 0], $staff);
+		$account = self::completesWith(['startDate' => "$year-03-02", 'priorMonths' => 0], $staff);
 
 		$person = self::read($account);
 		self::assertFalse($person['complete']);
@@ -131,8 +133,8 @@ class LedgerTest extends SeamTestCase {
 	public function testAdministrativeDaysAreSetByHandOnlyByHrForAMidYearJoinerWithinTheYearsDays(): void {
 		$year = self::$year;
 		$staff = self::person();
-		$joiner = self::completesWith(['startDate' => "$year-04-01", 'regimeFrom' => "$year-04-01", 'priorMonths' => 0], $staff);
-		$veteran = self::completesWith(['startDate' => '2012-08-01', 'regimeFrom' => '2012-08-01']);
+		$joiner = self::completesWith(['startDate' => "$year-04-01", 'priorMonths' => 0], $staff);
+		$veteran = self::completesWith(['startDate' => '2012-08-01']);
 		$range = [422, ['message' => 'Los días administrativos van de 0 a 6, en días enteros o medios días.']];
 
 		self::assertSame(403, self::ocs($staff, 'POST', self::PEOPLE . "/$joiner/administrative-days", ['days' => 6])['status'], 'only HR sets them');
@@ -144,13 +146,13 @@ class LedgerTest extends SeamTestCase {
 
 	public function testHonorariosPeopleGetNoAnnualLeaveOrAdministrativeDays(): void {
 		$year = self::$year;
-		$account = self::completesWith(['startDate' => '2016-05-02', 'regime' => 'honorarios', 'regimeFrom' => '2016-05-02']);
-		$joiner = self::completesWith(['startDate' => "$year-05-04", 'regime' => 'honorarios', 'regimeFrom' => "$year-05-04", 'priorMonths' => 0]);
+		$account = self::completesWith(['startDate' => '2016-05-02', 'regime' => 'honorarios']);
+		$joiner = self::completesWith(['startDate' => "$year-05-04", 'regime' => 'honorarios', 'priorMonths' => 0]);
 		self::occ('recursos_humanos:grants', "--date=$year-12-31");
 
 		foreach ([$account, $joiner] as $honorarios) {
 			$person = self::read($honorarios);
-			self::assertSame([], $person['movements']);
+			self::assertSame([], array_intersect(array_column($person['movements'], 'leaveType'), ['annualLeave', 'administrativeDay']));
 			self::assertSame([0, 0, 0], self::legal(array_column($person['days']['balances'], 'balance')));
 			self::assertTrue($person['complete'], 'nothing for HR to set');
 		}
@@ -160,7 +162,7 @@ class LedgerTest extends SeamTestCase {
 
 	public function testARegimeChangeToTheEstatutoApsGrantsWhatIsDueAtOnce(): void {
 		$year = self::$year;
-		$account = self::completesWith(['startDate' => '2021-09-01', 'regime' => 'honorarios', 'regimeFrom' => '2021-09-01']);
+		$account = self::completesWith(['startDate' => '2021-09-01', 'regime' => 'honorarios']);
 
 		$answer = self::ocs(self::$officer, 'POST', self::PEOPLE . "/$account/regimes",
 			['regime' => 'estatutoAps', 'from' => sprintf('%d-12-01', $year - 1), 'reason' => 'Nombramiento en planta.']);
@@ -172,13 +174,13 @@ class LedgerTest extends SeamTestCase {
 	public function testMovingToTheEstatutoApsMidYearIsJoiningMidYear(): void {
 		$year = self::$year;
 		$staff = self::person();
-		$account = self::completesWith(['startDate' => sprintf('%d-03-01', $year - 3), 'regime' => 'honorarios', 'regimeFrom' => sprintf('%d-03-01', $year - 3)], $staff);
+		$account = self::completesWith(['startDate' => sprintf('%d-03-01', $year - 3), 'regime' => 'honorarios'], $staff);
 		self::ocs(self::$officer, 'POST', self::PEOPLE . "/$account/regimes", ['regime' => 'estatutoAps', 'from' => "$year-06-01", 'reason' => 'Nombramiento en planta.']);
 		self::occ('recursos_humanos:grants', "--date=$year-12-31");
 
 		$person = self::read($account);
-		self::assertSame([15, 0, 5], self::legal(array_column($person['days']['balances'], 'balance')), 'Annual leave and Training from the day the Estatuto APS starts');
-		self::assertSame(["$year-06-01", "$year-06-01"], array_column(array_filter($person['movements'], static fn (array $line): bool => $line['period'] === $year), 'date'));
+		self::assertSame([15, 0, 5], self::legal(array_column($person['days']['balances'], 'balance')), 'Annual leave and Training of one who joins the year');
+		self::assertSame(["$year-06-01"], array_column(self::lines($person, 'annualLeave', ['date']), 'date'), 'from the day the Estatuto APS starts');
 		self::assertSame(['administrativeDays'], $person['days']['missing']);
 		self::assertFalse(self::entry(self::$officer, $staff)['complete']);
 
@@ -190,7 +192,7 @@ class LedgerTest extends SeamTestCase {
 	public function testAServiceRiseNeverLandsWithoutTheYearsGrant(): void {
 		$year = self::$year;
 		$start = sprintf('%d-09-01', $year - 15);
-		$account = self::completesWith(['startDate' => $start, 'regime' => 'honorarios', 'regimeFrom' => $start, 'priorMonths' => 0]);
+		$account = self::completesWith(['startDate' => $start, 'regime' => 'honorarios', 'priorMonths' => 0]);
 		self::ocs(self::$officer, 'POST', self::PEOPLE . "/$account/regimes", ['regime' => 'estatutoAps', 'from' => "$year-06-01", 'reason' => 'Nombramiento en planta.']);
 		self::occ('recursos_humanos:grants', "--date=$year-12-31");
 
@@ -205,7 +207,7 @@ class LedgerTest extends SeamTestCase {
 	public function testMisDiasShowsTheCallersOwnBalancesYearsOfServiceAndNextRise(): void {
 		$year = self::$year;
 		$staff = self::person();
-		self::completesWith(['startDate' => sprintf('%d-01-01', $year - 10), 'regimeFrom' => sprintf('%d-01-01', $year - 10), 'priorMonths' => 24], $staff);
+		self::completesWith(['startDate' => sprintf('%d-01-01', $year - 10), 'priorMonths' => 24], $staff);
 
 		$days = self::ocs($staff, 'GET', '/apps/recursos_humanos/api/v1/me')['data']['person']['days'];
 

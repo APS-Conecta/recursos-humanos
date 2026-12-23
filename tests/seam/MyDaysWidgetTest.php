@@ -141,7 +141,7 @@ class MyDaysWidgetTest extends SeamTestCase {
 	}
 
 	public function testWithoutARecordTheWidgetShowsItsEmptyText(): void {
-		$widget = self::widget(self::person());
+		$widget = self::widget(self::withoutRecord(1)[0]);
 
 		self::assertSame([], $widget['items']);
 		self::assertSame('No tienes saldos ni próximas ausencias.', $widget['emptyContentMessage']);

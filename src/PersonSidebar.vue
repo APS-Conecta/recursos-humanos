@@ -14,53 +14,6 @@
 					No se pudo cargar la ficha. Recarga la página.
 				</NcNoteCard>
 
-				<form v-else-if="form === 'complete'" class="rh-form" @submit.prevent="complete">
-					<NcDateTimePickerNative
-						id="rh-start"
-						:modelValue="asDate(draft.startDate)"
-						type="date"
-						label="Fecha de ingreso"
-						@update:modelValue="draft.startDate = asDay($event)" />
-					<NcTextField
-						v-model="draft.priorMonths"
-						type="number"
-						min="0"
-						label="Servicio público anterior (meses)" />
-					<NcSelect
-						v-model="draft.regime"
-						inputLabel="Régimen"
-						:options="regimes"
-						:reduce="(option) => option.id"
-						:clearable="false" />
-					<NcDateTimePickerNative
-						id="rh-regime-from"
-						:modelValue="asDate(draft.regimeFrom || draft.startDate)"
-						type="date"
-						label="Régimen desde"
-						@update:modelValue="draft.regimeFrom = asDay($event)" />
-					<NcCheckboxRadioSwitch v-model="draft.shift" type="switch">
-						{{ SHIFT_LABEL }}
-					</NcCheckboxRadioSwitch>
-					<NcSelect
-						v-model="draft.jefatura"
-						inputLabel="Jefatura directa"
-						:placeholder="noJefatura"
-						:options="jefaturas"
-						:reduce="(option) => option.uid"
-						label="name" />
-					<NcNoteCard v-if="error" type="error">
-						{{ error }}
-					</NcNoteCard>
-					<div class="rh-buttons">
-						<NcButton variant="tertiary" @click="close">
-							Volver
-						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
-							Guardar
-						</NcButton>
-					</div>
-				</form>
-
 				<form v-else-if="form === 'regime'" class="rh-form" @submit.prevent="changeRegime">
 					<NcSelect
 						v-model="draft.regime"
@@ -323,16 +276,9 @@
 					</div>
 				</form>
 
-				<template v-else-if="person === null">
-					<NcNoteCard type="warning" heading="Falta completar">
-						Sin su ficha no puede pedir días: falta la fecha de ingreso, el servicio anterior, el régimen y la jefatura directa.
-					</NcNoteCard>
-					<div v-if="writes" class="rh-buttons">
-						<NcButton variant="primary" @click="open('complete')">
-							Completar ficha
-						</NcButton>
-					</div>
-				</template>
+				<NcNoteCard v-else-if="person === null" type="info">
+					Su ficha todavía no está lista: la app la crea con valores por defecto en menos de una hora.
+				</NcNoteCard>
 
 				<template v-else>
 					<template v-if="person.days.missing.includes('administrativeDays')">
@@ -341,7 +287,7 @@
 						</NcNoteCard>
 						<div v-if="writes" class="rh-buttons">
 							<NcButton variant="primary" @click="open('administrativeDays')">
-								Completar ficha
+								Fijar días administrativos
 							</NcButton>
 						</div>
 					</template>
@@ -470,8 +416,7 @@ import { cargoLine, REGIMES, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
 const TITLES = {
-	complete: 'Completar ficha',
-	administrativeDays: 'Completar ficha',
+	administrativeDays: 'Fijar días administrativos',
 	regime: 'Cambiar régimen',
 	startDate: 'Corregir fecha de ingreso',
 	priorService: 'Corregir servicio anterior',
@@ -482,13 +427,13 @@ const TITLES = {
 	shift: 'Cambiar turno',
 }
 
-/** The shift switch, in «Completar ficha» and «Cambiar turno». */
+/** The shift switch of «Cambiar turno». */
 const SHIFT_LABEL = 'Trabaja en turnos: el feriado legal se cuenta de lunes a viernes'
 
 /**
  * A person's sidebar in «Personal» (recursos-humanos#3, #5) and «Mi equipo» (#14): «Resumen»,
- * their record with its Regime lines, Stand-ins and trail and, in «Personal», HR's «Completar
- * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), «Cambiar turno» (#117),
+ * their record with its Regime lines, Stand-ins and trail and, in «Personal», HR's «Fijar días
+ * administrativos», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), «Cambiar turno» (#117),
  * «Registrar licencia médica» (#12), by its dates alone, «Corregir fecha de ingreso» and «Corregir
  * saldo» (#18) and «Corregir servicio anterior» (#116), where «Cambiar régimen» and the two
  * «Corregir» of the record's dates and service show the Recount before HR confirms; «Movimientos»,
@@ -610,7 +555,6 @@ export default {
 			this.tab = 'summary'
 			this.error = ''
 			this.draft = {
-				complete: () => ({ startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
 				startDate: () => ({ startDate: this.person.startDate, reason: '' }),
@@ -641,19 +585,10 @@ export default {
 				return `Cambió el turno: ${step.shift ? 'trabaja en turnos' : 'no trabaja en turnos'}`
 			}
 			const regime = `${REGIMES[step.regime]} desde el ${longDay(step.from)}`
+			if (step.kind === 'default') {
+				return `Creó la ficha con valores por defecto: ${regime}`
+			}
 			return step.kind === 'completed' ? `Completó la ficha: ${regime}` : `Cambió el régimen: ${regime}`
-		},
-
-		async complete() {
-			await this.save(() => ocsPost('people', {
-				uid: this.entry.uid,
-				startDate: this.draft.startDate,
-				priorMonths: Number.parseInt(this.draft.priorMonths, 10) || 0,
-				shift: this.draft.shift,
-				jefatura: this.draft.jefatura,
-				regime: this.draft.regime,
-				regimeFrom: this.draft.regimeFrom || this.draft.startDate,
-			}))
 		},
 
 		async setAdministrativeDays() {

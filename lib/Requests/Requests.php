@@ -170,7 +170,7 @@ class Requests {
 	private const SIGNATURE_LENGTH = 200;
 	private const UNSIGNED = 'Escribe los nombres y los apellidos.';
 	private const LONG_SIGNATURE = 'Los nombres y los apellidos van en a lo más 200 caracteres cada uno.';
-	private const NO_RECORD = 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.';
+	private const NO_RECORD = 'Tu ficha todavía no está lista: vuelve a intentarlo en una hora.';
 	private const MISSING_DAYS = 'Recursos Humanos aún no fija tus días administrativos de %d: ingresaste a mitad de año.';
 	private const HONORARIOS = 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.';
 	private const NOT_HONORARIOS = 'El aviso de ausencia es para quienes están a honorarios: pide el tipo de permiso que corresponde.';
@@ -1263,7 +1263,8 @@ class Requests {
 		}
 		$lines = $this->regimes->of($person->getUid());
 		$today = Day::today($this->time);
-		if ($this->grants->missing($person, $lines, $today) !== []) {
+		// A Leave type that keeps no Balance waits for no day HR has yet to set (#114).
+		if ($type->keepsBalance() && $this->grants->missing($person, $lines, $today) !== []) {
 			return sprintf(self::MISSING_DAYS, Day::year($today));
 		}
 		// An Absence notice is for honorarios only, and every other Leave type for the Estatuto APS only.
