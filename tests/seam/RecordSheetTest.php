@@ -342,7 +342,9 @@ class RecordSheetTest extends SeamTestCase {
 		self::opens(self::$officer);
 		do {
 			$answer = self::dav(self::$officer, 'GET', self::FILE);
-			if ($answer['status'] === 200 && (new ZipArchive())->open($path = self::saved($answer['body'])) === true && $ready($path)) {
+			// Only a body with bytes: a read during the rewrite can come back empty, and ZipArchive opens
+			// an empty file, then removes it on close.
+			if ($answer['status'] === 200 && $answer['body'] !== '' && (new ZipArchive())->open($path = self::saved($answer['body'])) === true && $ready($path)) {
 				return $path;
 			}
 			usleep(500_000);
