@@ -16,6 +16,7 @@ use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\Request;
 use OCA\RecursosHumanos\Db\RequestMapper;
 use OCA\RecursosHumanos\Db\RequestStepMapper;
+use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\Requests\CancellationState;
 use OCA\RecursosHumanos\Requests\Capacity;
 use OCA\RecursosHumanos\Requests\Deciders;
@@ -68,7 +69,13 @@ class Reminders {
 			return 0;
 		}
 		$since = $this->since($request);
-		if ($today < $this->workingDays->end(Day::after($since), self::WORKING_DAYS, Unit::Habiles->value)) {
+		try {
+			$due = $this->workingDays->end(Day::after($since), self::WORKING_DAYS, Unit::Habiles->value);
+		} catch (Refused) {
+			// The count enters a year with no Public holiday list: skipped unmarked until the list loads.
+			return 0;
+		}
+		if ($today < $due) {
 			return 0;
 		}
 
