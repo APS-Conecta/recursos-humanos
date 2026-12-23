@@ -68,6 +68,9 @@ class StatementsTest extends SeamTestCase {
 		self::correct($staff, self::$year, -0.5, 'Medio día tomado en papel');
 		// Approved and not Registered: in flight, so off Available and not off the Balance.
 		self::approved($jefatura, $staff, 'administrativeDay', self::march(2, 0), self::march(2, 0));
+		// Next year's days, as `occ recursos_humanos:grants` writes them on 1 January.
+		$next = self::$year + 1;
+		self::occ('recursos_humanos:grants', "--date=$next-01-01");
 
 		$before = self::today();
 		$download = self::download($staff, self::path($staff));
@@ -90,6 +93,7 @@ class StatementsTest extends SeamTestCase {
 		foreach (['RUT', 'Folio', 'Jefatura directa', 'Director/a', 'Funcionario/a'] as $absent) {
 			self::assertStringNotContainsString($absent, $text);
 		}
+		self::assertStringNotContainsString("Días administrativos $next", $text, 'next year is not on this year\'s');
 	}
 
 	public function testAPastYearsCartolaCarriesThatYearsBalancesAndMovements(): void {
@@ -121,6 +125,11 @@ class StatementsTest extends SeamTestCase {
 		foreach ([2019, self::$year] as $year) {
 			self::assertSame(200, self::download($staff, self::path($staff) . "?year=$year")['status'], "$year");
 		}
+		// The start date's year has no Movement, and a server without the establishment's name prints none.
+		self::occ('config:app:delete', 'recursos_humanos', 'establishment');
+		$first = self::pdfText(self::download($staff, self::path($staff) . '?year=2019')['body']);
+		self::assertStringStartsWith('Cartola de días 2019 ', $first);
+		self::assertStringContainsString('Movimientos de 2019 Sin movimientos.', $first);
 	}
 
 	private static function path(string $uid): string {

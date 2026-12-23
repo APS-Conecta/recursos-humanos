@@ -99,7 +99,7 @@ class Statements {
 			'date' => Spanish::day($movement['date']),
 			'kind' => self::KINDS[$movement['kind']],
 			'type' => sprintf('%s %d', $movement['leaveTypeTitle'], $movement['period']),
-			'days' => ($quantity > 0 ? '+' : ($quantity < 0 ? '−' : ''))
+			'days' => ($quantity < 0 ? '−' : '+')
 				. Spanish::quantity(abs($quantity), $type->measure(), $this->ledger->unit($type, $movement['period'] . '-01-01')),
 			'why' => sprintf('%s · %s', $movement['actor']['name'] ?? 'Automático (la app)', $movement['reason']),
 		];
