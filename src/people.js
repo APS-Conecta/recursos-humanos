@@ -14,16 +14,6 @@ export const REGIMES = {
 export const cargoLine = (cargos) => cargos.join(' · ')
 
 /**
- * 12345678-5 as people write it: 12.345.678-5.
- *
- * @param rut
- */
-export function dottedRut(rut) {
-	const [body, verifier] = rut.split('-')
-	return `${body.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${verifier}`
-}
-
-/**
  * A Unix time as the trail shows it.
  *
  * @param seconds

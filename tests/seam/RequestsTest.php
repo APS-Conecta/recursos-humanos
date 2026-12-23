@@ -103,8 +103,7 @@ class RequestsTest extends SeamTestCase {
 	public function testARequestAboveAvailableAfterABalanceCorrectionIsNotApproved(): void {
 		$person = self::completed(self::$jefatura);
 		$id = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 3))['data']['request']['id'];
-		$rut = self::entry(self::$officer, $person)['rut'];
-		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/people/$rut/corrections",
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::API . "/people/$person/corrections",
 			['leaveType' => 'administrativeDay', 'period' => self::$year, 'days' => -3, 'reason' => 'Tres días tomados antes de la app.'])['status']);
 
 		$approved = self::ocs(self::$jefatura, 'POST', self::API . "/requests/$id/approval");
@@ -785,13 +784,12 @@ class RequestsTest extends SeamTestCase {
 	}
 
 	public function testHrAndTheJefaturaEnterARequestOnSomeonesBehalfWhichGoesThroughTheSameFlow(): void {
-		$rut = self::rut();
-		$person = self::completed(self::$jefatura, ['rut' => $rut]);
+		$person = self::completed(self::$jefatura);
 		$colleague = self::completed(self::person());
 		$forPerson = static fn (string $who, string $from, ?string $as = null): array => self::sends($who,
-			['leaveType' => 'administrativeDay', 'from' => $from, 'to' => $from, 'rut' => $as ?? $rut]);
+			['leaveType' => 'administrativeDay', 'from' => $from, 'to' => $from, 'uid' => $as ?? $person]);
 
-		$preview = self::previews(self::$officer, ['leaveType' => 'annualLeave', 'from' => self::march(1, 0), 'to' => self::march(1, 0), 'rut' => $rut]);
+		$preview = self::previews(self::$officer, ['leaveType' => 'annualLeave', 'from' => self::march(1, 0), 'to' => self::march(1, 0), 'uid' => $person]);
 		$byHr = $forPerson(self::$officer, self::march(1, 0));
 		$byJefatura = $forPerson(self::$jefatura, self::march(1, 1));
 
@@ -810,17 +808,17 @@ class RequestsTest extends SeamTestCase {
 		self::assertSame(4, self::balance($person, 'administrativeDay')['available']);
 
 		$own = $forPerson($person, self::march(1, 2));
-		self::assertSame([201, null], [$own['status'], $own['data']['request']['enteredBy']], 'the person\'s own RUT is their own Request');
+		self::assertSame([201, null], [$own['status'], $own['data']['request']['enteredBy']], 'the person\'s own account is their own Request');
 		$refusal = [404, ['message' => 'No encontramos a esa persona entre las que puedes ingresar solicitudes: Recursos Humanos ingresa por cualquiera, y cada jefatura, por las personas a su cargo.']];
 		self::assertSame($refusal, self::answer($forPerson($colleague, self::march(1, 3))), 'only HR and the person\'s Jefatura');
-		self::assertSame($refusal, self::answer($forPerson(self::$officer, self::march(1, 3), self::rut())), 'a RUT with no record');
-		self::assertSame($refusal[0], self::previews($colleague, ['leaveType' => 'annualLeave', 'from' => self::march(1, 3), 'to' => self::march(1, 3), 'rut' => $rut])['status']);
+		self::assertSame($refusal, self::answer($forPerson(self::$officer, self::march(1, 3), self::nobody())), 'an account with no record');
+		self::assertSame($refusal[0], self::previews($colleague, ['leaveType' => 'annualLeave', 'from' => self::march(1, 3), 'to' => self::march(1, 3), 'uid' => $person])['status']);
 	}
 
 	public function testEnNombreDeListsEveryoneForHrTheJefaturasPeopleForAJefaturaAndNobodyForTheRest(): void {
 		$person = self::completed(self::$jefatura);
 		$colleague = self::completed(self::person());
-		$listed = static fn (string $who): array => array_column(self::ocs($who, 'GET', self::API . '/requests/on-behalf')['data']['people'], 'rut', 'uid');
+		$listed = static fn (string $who): array => array_column(self::ocs($who, 'GET', self::API . '/requests/on-behalf')['data']['people'], 'name', 'uid');
 
 		self::assertArrayHasKey($person, $listed(self::$officer));
 		self::assertArrayHasKey($colleague, $listed(self::$officer));
@@ -890,16 +888,16 @@ class RequestsTest extends SeamTestCase {
 
 	public function testHrRecordsASickLeaveByDatesOnlyRegisteredAtOnceWhichEveryoneButThePersonAndHrReadsAsAusente(): void {
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
 		// Saturday to Tuesday: a Sick leave counts in días corridos.
 		$from = self::march(1, 5);
 		$to = self::march(2, 1);
 		foreach ([$person, self::$jefatura] as $other) {
 			self::assertSame([403, ['message' => 'Solo Recursos Humanos registra las licencias médicas.']],
-				self::answer(self::recordsSickLeave($other, ['rut' => $rut, 'from' => $from, 'to' => $to])));
+				self::answer(self::recordsSickLeave($other, ['uid' => $person, 'from' => $from, 'to' => $to])));
 		}
 
-		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $from, 'to' => $to, 'comment' => 'Diagnóstico']);
+		$recorded = self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => $from, 'to' => $to, 'comment' => 'Diagnóstico']);
 
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
 		$sick = $recorded['data']['request'];
@@ -923,29 +921,29 @@ class RequestsTest extends SeamTestCase {
 
 	public function testNobodyAsksForASickLeaveOrItsCancellationAndHrRecordsOneOnlyWithRealDatesForSomeoneWithARecord(): void {
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
 		$next = self::$year + 1;
 
 		self::assertSame([422, ['message' => 'La licencia médica la registra Recursos Humanos, solo con sus fechas.']],
 			self::answer(self::asks($person, 'sickLeave', self::march(1, 0), self::march(1, 0))));
-		self::assertSame(404, self::recordsSickLeave(self::$officer, ['rut' => self::rut(), 'from' => self::march(1, 0), 'to' => self::march(1, 0)])['status']);
+		self::assertSame(404, self::recordsSickLeave(self::$officer, ['uid' => self::nobody(), 'from' => self::march(1, 0), 'to' => self::march(1, 0)])['status']);
 		self::assertSame([422, ['message' => 'Elige la fecha de inicio.']],
-			self::answer(self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => 'mañana', 'to' => self::march(1, 0)])));
+			self::answer(self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => 'mañana', 'to' => self::march(1, 0)])));
 		self::assertSame([422, ['message' => 'La fecha de término es anterior a la de inicio.']],
-			self::answer(self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 1), 'to' => self::march(1, 0)])));
+			self::answer(self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => self::march(1, 1), 'to' => self::march(1, 0)])));
 
-		$ahead = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 0, $next), 'to' => self::march(1, 0, $next)])['data']['request']['id'];
+		$ahead = self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => self::march(1, 0, $next), 'to' => self::march(1, 0, $next)])['data']['request']['id'];
 		self::assertSame([422, ['message' => 'La licencia médica la corrige Recursos Humanos.']],
 			self::answer(self::ocs($person, 'POST', self::API . "/requests/$ahead/cancellation")));
 	}
 
 	public function testASickLeaveOverARegisteredAnnualLeaveReturnsNoDayAndSaysSoByTheEstablishmentRule(): void {
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
+		self::completes(self::$officer, $person, ['jefatura' => self::$jefatura]);
 		$leave = self::approved(self::$jefatura, $person, 'annualLeave', self::march(1, 0), self::march(1, 4));
 		$folio = self::ocs(self::$officer, 'POST', self::API . "/requests/$leave/registration")['data']['request']['folio'];
 
-		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => self::march(1, 2), 'to' => self::march(2, 0)]);
+		$recorded = self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => self::march(1, 2), 'to' => self::march(2, 0)]);
 
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
 		$sick = $recorded['data']['request'];

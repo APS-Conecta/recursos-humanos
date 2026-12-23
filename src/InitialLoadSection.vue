@@ -36,7 +36,6 @@
 			<ul class="rh-load">
 				<li v-for="row in rows" :key="row.row">
 					<strong>Fila {{ row.row }} · {{ row.name ?? row.uid }}</strong>
-					<span v-if="row.rut" class="rh-hint"> · {{ row.rut }}</span>
 					<div v-if="row.reason" class="rh-error">
 						{{ row.reason }}
 					</div>

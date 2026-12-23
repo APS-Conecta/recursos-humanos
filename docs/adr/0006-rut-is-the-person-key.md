@@ -5,7 +5,7 @@
 
 # 6. The RUT, with nombre y apellidos, is the person key
 
-Accepted, 2026-11-19.
+Superseded by [ADR 0007](0007-the-account-is-the-person-key.md). Accepted, 2026-11-19.
 
 Nextcloud usernames can change, and payroll, outside systems and the Excel upload need a stable key. The HR officer
 enters or confirms each person's RUT, checked by its verifier digit, together with their legal nombre y apellidos. The

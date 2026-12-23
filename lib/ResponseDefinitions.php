@@ -22,7 +22,6 @@ namespace OCA\RecursosHumanos;
  *     name: string,
  *     cargos: list<string>,
  *     complete: bool,
- *     rut: ?string,
  *     givenNames: ?string,
  *     surnames: ?string,
  *     regime: 'estatutoAps'|'honorarios'|null,
@@ -241,7 +240,7 @@ namespace OCA\RecursosHumanos;
  *
  * @psalm-type RecursosHumanosRequest = array{
  *     id: int,
- *     person: array{uid: string, name: string, rut: string, cargos: list<string>, shift: bool},
+ *     person: array{uid: string, name: string, cargos: list<string>, shift: bool},
  *     kind: 'leave'|'accumulation',
  *     leaveType: string,
  *     leaveTypeTitle: string,
@@ -307,7 +306,6 @@ namespace OCA\RecursosHumanos;
  *     row: int,
  *     uid: string,
  *     name: ?string,
- *     rut: ?string,
  *     reason: ?string,
  *     balances: list<array{leaveType: string, leaveTypeTitle: string, period: int, balance: float}>,
  * }

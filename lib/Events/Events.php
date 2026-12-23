@@ -7,7 +7,6 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Events;
 
 use OCA\RecursosHumanos\Db\Movement;
-use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Db\Request;
 use OCA\RecursosHumanos\Ledger\Absence;
 use OCA\RecursosHumanos\Requests\Requests;
@@ -16,15 +15,14 @@ use OCP\EventDispatcher\IEventDispatcher;
 
 /**
  * The app's events (recursos-humanos#1, Nextcloud integration; story 83): what each one carries to
- * an outside system through Nextcloud's webhooks app. A Request's: its id, the person's RUT, its
+ * an outside system through Nextcloud's webhooks app. A Request's: its id, the person's account, its
  * kind, Leave type, dates, days, state and Cancellation; a Sick leave's Leave type is «Ausente»,
  * with its dates and no days, as everyone but its person and HR reads it. A Movement's: its id,
- * the person's RUT, Leave type, period, date, kind, quantity and Request, never its reason.
+ * the person's account, Leave type, period, date, kind, quantity and Request, never its reason.
  */
 class Events {
 	public function __construct(
 		private IEventDispatcher $dispatcher,
-		private PersonMapper $people,
 		private RuleBook $rules,
 	) {
 	}
@@ -34,7 +32,7 @@ class Events {
 		$type = $this->rules->leaveType($request->getLeaveType());
 		$carried = [
 			'id' => $request->getId(),
-			'rut' => $this->rut($request->getUid()),
+			'uid' => $request->getUid(),
 			'kind' => $request->getKind(),
 			'leaveType' => $request->getLeaveType(),
 			'leaveTypeTitle' => $type?->title(),
@@ -56,7 +54,7 @@ class Events {
 	public function movement(Movement $movement): void {
 		$this->dispatcher->dispatchTyped(new MovementWritten([
 			'id' => $movement->getId(),
-			'rut' => $this->rut($movement->getUid()),
+			'uid' => $movement->getUid(),
 			'leaveType' => $movement->getLeaveType(),
 			'leaveTypeTitle' => $this->rules->leaveType($movement->getLeaveType())?->title(),
 			'period' => $movement->getPeriodYear(),
@@ -65,9 +63,5 @@ class Events {
 			'quantity' => $movement->getQuantity(),
 			'request' => $movement->getRequestId(),
 		]));
-	}
-
-	private function rut(string $uid): ?string {
-		return $this->people->byUid($uid)?->getRut();
 	}
 }
