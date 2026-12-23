@@ -84,6 +84,13 @@ abstract class SeamTestCase extends TestCase {
 		return $admin;
 	}
 
+	/** @return list<string> what «Puesta en marcha» reads to the viewer */
+	protected static function setupLines(string $viewer): array {
+		$read = self::ocs($viewer, 'GET', self::APP . '/settings/setup');
+		self::assertSame(200, $read['status'], json_encode($read['data']));
+		return $read['data']['lines'];
+	}
+
 	/** A Nextcloud group unique to this run, and its id, which begins with $prefix. */
 	protected static function group(string $prefix): string {
 		$group = $prefix . '-' . bin2hex(random_bytes(4));

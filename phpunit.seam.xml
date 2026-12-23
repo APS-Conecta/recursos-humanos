@@ -11,9 +11,11 @@
          cacheDirectory="/tmp/recursos-humanos-phpunit-seam">
     <!-- Two parts of about the same time, which CI runs at once, each on its own instance (ci.yml);
          without a testsuite option both run, one after the other. A new test file lands in part-2. -->
-    <!-- SetupTest is first: a Delegation is never removed, so it needs the instance without one. -->
+    <!-- NoDelegationTest is first and SetupTest next: a Delegation is never removed, so only the first
+         has an instance without one, and SetupTest reads the one it records. -->
     <testsuites>
         <testsuite name="part-1">
+            <file>tests/seam/NoDelegationTest.php</file>
             <file>tests/seam/SetupTest.php</file>
             <file>tests/seam/RequestsTest.php</file>
             <file>tests/seam/InitialLoadTest.php</file>
@@ -22,6 +24,7 @@
         </testsuite>
         <testsuite name="part-2">
             <directory>tests/seam</directory>
+            <exclude>tests/seam/NoDelegationTest.php</exclude>
             <exclude>tests/seam/SetupTest.php</exclude>
             <exclude>tests/seam/RequestsTest.php</exclude>
             <exclude>tests/seam/InitialLoadTest.php</exclude>

@@ -719,7 +719,7 @@ class ApiController extends OCSController {
 	 * 201: The approved Request
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: It is already decided, a Jefatura decides and HR has recorded no Delegation, or it asks more than Available in a year
+	 * 422: It is already decided, or it asks more than Available in a year
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -740,7 +740,7 @@ class ApiController extends OCSController {
 	 * 201: The rejected Request
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: The reason is missing or too long, it is already decided, a Jefatura decides and HR has recorded no Delegation, or the Rule version in force forbids rejecting Annual leave
+	 * 422: The reason is missing or too long, it is already decided, or the Rule version in force forbids rejecting Annual leave
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -921,7 +921,7 @@ class ApiController extends OCSController {
 	 * 201: The Request with its Cancellation confirmed
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: No Cancellation is asked, or a Jefatura decides and HR has recorded no Delegation
+	 * 422: No Cancellation is asked
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -941,7 +941,7 @@ class ApiController extends OCSController {
 	 * 201: The Request with its Cancellation not confirmed
 	 * 403: The caller may read it but does not decide it
 	 * 404: No such Request, or it is not the caller's to read
-	 * 422: No Cancellation is asked, a Jefatura decides and HR has recorded no Delegation, or the reason is missing or too long
+	 * 422: No Cancellation is asked, or the reason is missing or too long
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]

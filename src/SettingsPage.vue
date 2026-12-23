@@ -224,7 +224,7 @@
 						<span class="rh-hint">· registrada por {{ delegation.recordedBy.name }} el {{ stamp(delegation.recordedAt) }}</span>
 					</dd>
 					<dd v-else>
-						Sin registrar: hasta que la registres, las jefaturas no pueden decidir.
+						Sin registrar: hasta que la registres, deciden el Director/a o, si falta, el Subdirector/a, no las jefaturas.
 					</dd>
 					<dt>Delega en</dt>
 					<dd>La jefatura directa que Recursos Humanos asigna a cada persona. Sin jefatura, decide el Director/a.</dd>

@@ -31,7 +31,8 @@ use OCP\IUserManager;
  * capacity, and the Director's Delegation that lets a Jefatura decide.
  *
  * - **The assigned Jefatura decides «por delegación del Director/a»**; a Jefatura who is the
- *   Director decides as Director.
+ *   Director decides as Director. While no Delegation is recorded, a Jefatura who is not the
+ *   Director, and any Stand-in named for them, are passed over as an absent Jefatura is (#119).
  * - **Without a Jefatura, the Director decides «como Director/a»**: any account in the Director's
  *   cargo group.
  * - **The Director's own Requests are decided outside the app**: nobody decides them here, and HR
@@ -94,14 +95,17 @@ class Deciders {
 		$jefatura = $person->getJefatura();
 		$chained = false;
 		if ($jefatura !== null && !$this->access->isDirector($jefatura)) {
-			$standIn = $this->standIns->on($jefatura, $today)?->getStandIn();
-			if ($standIn !== null && $standIn !== $uid) {
-				return new Decider(Capacity::StandIn, [$standIn], $jefatura, true);
+			// Both a Jefatura and a Stand-in decide on the Delegation.
+			if ($this->delegation() !== null) {
+				$standIn = $this->standIns->on($jefatura, $today)?->getStandIn();
+				if ($standIn !== null && $standIn !== $uid) {
+					return new Decider(Capacity::StandIn, [$standIn], $jefatura, true);
+				}
+				if (!$this->absent($jefatura, $today)) {
+					return new Decider(Capacity::Delegation, [$jefatura]);
+				}
 			}
-			if (!$this->absent($jefatura, $today)) {
-				return new Decider(Capacity::Delegation, [$jefatura]);
-			}
-			// An absent Jefatura passes to the Director.
+			// An absent Jefatura, or one without a Delegation, passes to the Director.
 			$jefatura = null;
 			$chained = true;
 		}
