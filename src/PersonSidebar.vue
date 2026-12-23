@@ -125,6 +125,35 @@
 					</div>
 				</form>
 
+				<form v-else-if="form === 'priorService'" class="rh-form" @submit.prevent="correctPriorService">
+					<NcTextField
+						v-model="draft.priorMonths"
+						type="number"
+						min="0"
+						required
+						label="Servicio público anterior corregido (meses)" />
+					<NcTextArea
+						v-model="draft.reason"
+						label="Motivo (obligatorio)"
+						placeholder="Por ejemplo: certificado de relación de servicios."
+						resize="vertical" />
+					<RecountPreview v-if="recount" :lines="recount" />
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<p class="rh-hint">
+						Antes de guardar, ves el recálculo de sus saldos año a año. Al confirmar, cada diferencia queda como un movimiento con tu motivo, sin notificar a nadie.
+					</p>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							{{ recount ? 'Confirmar' : 'Ver recálculo' }}
+						</NcButton>
+					</div>
+				</form>
+
 				<form v-else-if="form === 'correction'" class="rh-form" @submit.prevent="correctBalance">
 					<NcSelect
 						v-model="draft.leaveType"
@@ -330,7 +359,7 @@
 						<dt>Fecha de ingreso</dt>
 						<dd>
 							{{ longDay(person.startDate) }}
-							<span v-if="person.priorMonths > 0" class="rh-hint">· más {{ person.priorMonths }} {{ person.priorMonths === 1 ? 'mes' : 'meses' }} de servicio público anterior</span>
+							<span v-if="person.priorMonths > 0" class="rh-hint">· más {{ serviceText(person.priorMonths) }} de servicio público anterior</span>
 						</dd>
 						<dt>Jefatura directa</dt>
 						<dd>{{ entry.director ? 'Decisión externa' : person.jefatura ? person.jefatura.name : 'Sin jefatura: decide el Director/a' }}</dd>
@@ -346,6 +375,9 @@
 					<div v-if="writes" class="rh-buttons">
 						<NcButton variant="secondary" @click="open('startDate')">
 							Corregir fecha de ingreso
+						</NcButton>
+						<NcButton variant="secondary" @click="open('priorService')">
+							Corregir servicio anterior
 						</NcButton>
 						<NcButton variant="secondary" @click="open('regime')">
 							Cambiar régimen
@@ -431,6 +463,7 @@ import WrittenSignature from './WrittenSignature.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
+import { serviceText } from './ledger.js'
 import { cargoLine, REGIMES, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
@@ -439,6 +472,7 @@ const TITLES = {
 	administrativeDays: 'Completar ficha',
 	regime: 'Cambiar régimen',
 	startDate: 'Corregir fecha de ingreso',
+	priorService: 'Corregir servicio anterior',
 	correction: 'Corregir saldo',
 	jefatura: 'Asignar jefatura',
 	standIn: 'Nombrar subrogante',
@@ -452,10 +486,12 @@ const SHIFT_LABEL = 'Trabaja en turnos: el feriado legal se cuenta de lunes a vi
 /**
  * A person's sidebar in «Personal» (recursos-humanos#3, #5) and «Mi equipo» (#14): «Resumen»,
  * their record with its Regime lines, Stand-ins and trail and, in «Personal», HR's «Completar
- * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), «Cambiar turno» (#117), «Registrar
- * licencia médica» (#12), by its dates alone, and «Corregir fecha de ingreso» and «Corregir saldo»
- * (#18), where «Cambiar régimen» and «Corregir fecha de ingreso» show the Recount before HR
- * confirms; «Movimientos», their Ledger with each Balance as the sum of its Movements. A member of the Director's cargo group has no Jefatura: «Decisión
+ * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), «Cambiar turno» (#117),
+ * «Registrar licencia médica» (#12), by its dates alone, «Corregir fecha de ingreso» and «Corregir
+ * saldo» (#18) and «Corregir servicio anterior» (#116), where «Cambiar régimen» and the two
+ * «Corregir» of the record's dates and service show the Recount before HR confirms; «Movimientos»,
+ * their Ledger with each Balance as the sum of its Movements. A member of the Director's cargo group
+ * has no Jefatura: «Decisión
  * externa».
  */
 export default {
@@ -480,6 +516,7 @@ export default {
 		asDay,
 		daysWord,
 		longDay,
+		serviceText,
 		mdiCardAccountDetailsOutline,
 		mdiHistory,
 		number,
@@ -575,6 +612,7 @@ export default {
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
 				startDate: () => ({ startDate: this.person.startDate, reason: '' }),
+				priorService: () => ({ priorMonths: String(this.person.priorMonths), reason: '' }),
 				correction: () => ({ leaveType: 'annualLeave', period: String(this.person.days.year), days: '', reason: '' }),
 				jefatura: () => ({ jefatura: this.person.jefatura?.uid ?? null }),
 				standIn: () => ({ standIn: null, from: '', to: '' }),
@@ -590,6 +628,9 @@ export default {
 		stepText(step) {
 			if (step.kind === 'startDate') {
 				return `Corrigió la fecha de ingreso: ${longDay(step.startDate)}`
+			}
+			if (step.kind === 'priorService') {
+				return `Corrigió el servicio público anterior: ${serviceText(step.priorMonths)}`
 			}
 			if (step.kind === 'jefatura') {
 				return `Asignó la jefatura: ${step.jefatura?.name ?? 'sin jefatura directa'}`
@@ -627,6 +668,11 @@ export default {
 		async correctStartDate() {
 			const change = { startDate: this.draft.startDate }
 			await this.previewThenSave(`people/${encodeURIComponent(this.person.uid)}/start-date`, change, { ...change, reason: this.draft.reason })
+		},
+
+		async correctPriorService() {
+			const change = { priorMonths: Number(this.draft.priorMonths) }
+			await this.previewThenSave(`people/${encodeURIComponent(this.person.uid)}/prior-service`, change, { ...change, reason: this.draft.reason })
 		},
 
 		async correctBalance() {

@@ -19,7 +19,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { recountText } from './ledger.js'
 
 /**
- * The Recount of a start date correction or a Regime change (#18), year by year, as the API
+ * The Recount of a start date or prior public service correction, or a Regime change (#18), year by year, as the API
  * previews it before HR confirms the change.
  */
 export default {
