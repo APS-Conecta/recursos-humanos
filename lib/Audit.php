@@ -13,7 +13,7 @@ use OCP\Log\Audit\CriticalActionPerformedEvent;
  * Nextcloud's audit log (recursos-humanos#1, Audit; story 79): one line per decision,
  * registration, correction, Recount, Stand-in, Delegation and settings change, which Nextcloud's
  * admin_audit app writes to audit.log with the account that acted. A line names the action and
- * the ids it acted on, never a name, a RUT or a reason.
+ * the ids it acted on, never a name or a reason.
  */
 class Audit {
 	private const LINE = 'Recursos Humanos: ';

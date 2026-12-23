@@ -9,13 +9,12 @@
 			<p class="rh-hint">
 				{{ summary }}
 			</p>
-			<NcTextField v-model="query" class="rh-search" label="Buscar por nombre, RUT o cargo" />
+			<NcTextField v-model="query" class="rh-search" label="Buscar por nombre, cuenta o cargo" />
 			<div class="rh-table-wrap">
 				<table class="rh-table">
 					<thead>
 						<tr>
 							<th>Persona</th>
-							<th>RUT</th>
 							<th>Régimen</th>
 							<th>Años de servicio</th>
 							<th>Jefatura directa</th>
@@ -42,9 +41,6 @@
 									variant="warning"
 									noClose />
 							</td>
-							<td class="rh-number">
-								{{ person.rut ? dottedRut(person.rut) : '—' }}
-							</td>
 							<td>
 								<NcChip
 									v-if="person.regime"
@@ -70,7 +66,7 @@
 							</td>
 						</tr>
 						<tr v-if="shown.length === 0">
-							<td colspan="6" class="rh-hint">
+							<td colspan="5" class="rh-hint">
 								Nadie coincide con la búsqueda.
 							</td>
 						</tr>
@@ -92,12 +88,12 @@ import { ocsGet } from './api.js'
 import { textMatches } from './aps/filters.js'
 import { number } from './days.js'
 import { serviceText } from './ledger.js'
-import { cargoLine, dottedRut, REGIMES } from './people.js'
+import { cargoLine, REGIMES } from './people.js'
 
 /**
  * «Personal» for HR and the Overview groups (recursos-humanos#3, #15): every account and its
  * record with its Years of service and this year's Balances and Available days, searched by name,
- * RUT or cargo, and the totals per Leave type. Only HR's sidebar writes.
+ * account or cargo, and the totals per Leave type. Only HR's sidebar writes.
  */
 export default {
 	name: 'StaffPage',
@@ -110,11 +106,11 @@ export default {
 	},
 
 	emits: ['open', 'loaded'],
-	setup: () => ({ REGIMES, cargoLine, dottedRut, number, serviceText }),
+	setup: () => ({ REGIMES, cargoLine, number, serviceText }),
 	data: () => ({ state: 'loading', people: [], query: '' }),
 	computed: {
 		shown() {
-			return this.people.filter((person) => textMatches(this.query, [person.name, person.givenNames, person.surnames, person.rut, person.rut && dottedRut(person.rut), ...person.cargos]))
+			return this.people.filter((person) => textMatches(this.query, [person.name, person.givenNames, person.surnames, person.uid, ...person.cargos]))
 		},
 
 		/** The year the Balances are of: this one, as the API counts them. */

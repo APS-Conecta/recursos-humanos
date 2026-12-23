@@ -57,7 +57,7 @@ class RecordSheetTest extends SeamTestCase {
 		$director = self::person();
 		self::joins($director, 'role-director-cesfam');
 		$staff = self::person();
-		$rut = self::completes(self::$officer, $staff);
+		self::completes(self::$officer, $staff);
 		$day = self::march(2, 1);
 
 		// Without a Jefatura, the Director decides.
@@ -69,15 +69,19 @@ class RecordSheetTest extends SeamTestCase {
 		self::assertSame(self::cells($template, self::SHEET)[1], self::cells($path, self::BALANCES)[1], 'Saldos has the Initial load\'s columns');
 		$balances = self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff];
 		// Ley 19.378 art. 59 grants six Administrative days a year: the registered one leaves five.
-		self::assertSame([$rut, 'Valentina Paz', 'Soto Ibarra', (string)self::serial('2019-03-04'), '26', 'Estatuto APS', '5'],
-			[$balances['RUT'], $balances['Nombres'], $balances['Apellidos'], $balances['Fecha de ingreso'], $balances['Servicio anterior (meses)'], $balances['Régimen'], $balances[self::ADMINISTRATIVE_DAYS]]);
+		self::assertSame(['Valentina Paz', 'Soto Ibarra', (string)self::serial('2019-03-04'), '26', 'Estatuto APS', '5'],
+			[$balances['Nombres'], $balances['Apellidos'], $balances['Fecha de ingreso'], $balances['Servicio anterior (meses)'], $balances['Régimen'], $balances[self::ADMINISTRATIVE_DAYS]]);
 		self::assertArrayNotHasKey('Jefatura (cuenta)', $balances, 'no Jefatura, no account');
+		foreach (['Solicitudes', 'Movimientos'] as $sheet) {
+			self::assertNotContains('RUT', self::cells($path, $sheet)[1], "$sheet names people by account");
+		}
+		self::assertNotContains('RUT', self::cells($path, self::BALANCES)[1]);
 		$request = self::byColumn($path, 'Solicitudes', 'Solicitud')[$id];
-		self::assertSame([$staff, $rut, 'Días administrativos', (string)self::serial($day), (string)self::serial($day), '1'],
-			[$request['Cuenta'], $request['RUT'], $request['Permiso'], $request['Desde'], $request['Hasta'], $request['Días u horas']]);
+		self::assertSame([$staff, 'Días administrativos', (string)self::serial($day), (string)self::serial($day), '1'],
+			[$request['Cuenta'], $request['Permiso'], $request['Desde'], $request['Hasta'], $request['Días u horas']]);
 		$used = array_values(array_filter(self::table($path, 'Movimientos'), static fn (array $row): bool => ($row['Solicitud'] ?? null) === $id));
-		self::assertSame([[$staff, $rut, 'Días administrativos', 'Uso', '-1']],
-			array_map(static fn (array $row): array => [$row['Cuenta'], $row['RUT'], $row['Permiso'], $row['Movimiento'], $row['Cantidad']], $used));
+		self::assertSame([[$staff, 'Días administrativos', 'Uso', '-1']],
+			array_map(static fn (array $row): array => [$row['Cuenta'], $row['Permiso'], $row['Movimiento'], $row['Cantidad']], $used));
 		$totals = array_values(array_filter(self::table($path, 'Totales'), static fn (array $row): bool => $row['Permiso'] === 'Días administrativos'));
 		self::assertSame(['Año', 'Mes'], array_column($totals, 'Período'));
 		self::assertGreaterThanOrEqual(1, (float)$totals[0]['Registrados'], 'the year\'s totals count the registered day');
@@ -89,7 +93,7 @@ class RecordSheetTest extends SeamTestCase {
 		$staff = self::person();
 		// Fifteen years of service on 31 December: the Annual leave rises from 15 to 20 días hábiles (Ley 19.378 art. 18).
 		$start = sprintf('%d-12-31', $year - 15);
-		$rut = self::completes(self::$officer, $staff, ['startDate' => $start, 'regimeFrom' => $start, 'priorMonths' => 0]);
+		self::completes(self::$officer, $staff, ['startDate' => $start, 'regimeFrom' => $start, 'priorMonths' => 0]);
 		// The rewrite the completion queued is done, so only the occ run below can bring the rise.
 		self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff]));
 
@@ -98,8 +102,8 @@ class RecordSheetTest extends SeamTestCase {
 		$rise = static fn (string $path): array => array_values(array_filter(self::table($path, 'Movimientos'),
 			static fn (array $row): bool => $row['Cuenta'] === $staff && $row['Movimiento'] === 'Concesión por años de servicio'));
 		$path = self::sheetOnce(static fn (string $path): bool => $rise($path) !== []);
-		self::assertSame([[$rut, 'Feriado legal', (string)$year, (string)self::serial("$year-12-31"), '5']],
-			array_map(static fn (array $row): array => [$row['RUT'], $row['Permiso'], $row['Período'], $row['Fecha'], $row['Cantidad']], $rise($path)));
+		self::assertSame([['Feriado legal', (string)$year, (string)self::serial("$year-12-31"), '5']],
+			array_map(static fn (array $row): array => [$row['Permiso'], $row['Período'], $row['Fecha'], $row['Cantidad']], $rise($path)));
 	}
 
 	public function testTheRecordSheetIsWrittenAfterTheFirstHrOfficerByAccountLeavesHr(): void {
@@ -122,7 +126,7 @@ class RecordSheetTest extends SeamTestCase {
 	public function testASickLeaveReadsAusenteWithItsDatesAlone(): void {
 		$staff = self::staff(self::$officer);
 		$from = self::march(2, 2);
-		$id = (string)self::recordsSickLeave(self::$officer, ['rut' => self::entry(self::$officer, $staff)['rut'], 'from' => $from, 'to' => $from])['data']['request']['id'];
+		$id = (string)self::recordsSickLeave(self::$officer, ['uid' => $staff, 'from' => $from, 'to' => $from])['data']['request']['id'];
 
 		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, 'Solicitudes', 'Solicitud')[$id]));
 
@@ -174,13 +178,12 @@ class RecordSheetTest extends SeamTestCase {
 		$year = self::thisYear();
 		[$corrected, $unchanged, $renamed, $overdrawn] = [self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer)];
 		$newcomer = self::person();
-		$newcomerRut = self::rut();
 		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$overdrawn]));
 		self::fill($path, [
 			[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]],
 			[$renamed, ['Nombres' => 'Valentina', self::ADMINISTRATIVE_DAYS => 4]],
 			[$overdrawn, [self::ADMINISTRATIVE_DAYS => 6.5]],
-			self::fourYearsRow($newcomer, $newcomerRut, $year),
+			self::fourYearsRow($newcomer, $year),
 		], self::BALANCES);
 		$expected = [$corrected => null, $renamed => self::RECORD_CHANGED, $overdrawn => sprintf(self::BALANCE, 'Días administrativos', $year, '6'), $newcomer => null];
 
@@ -192,7 +195,7 @@ class RecordSheetTest extends SeamTestCase {
 		self::assertSame([['administrativeDay', $year, 4.5]],
 			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $rows[$corrected]['balances']));
 		self::assertSame(6.0, (float)self::balance($corrected, 'administrativeDay')['balance'], 'nothing is written before «Guardar»');
-		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomerRut")['status']);
+		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomer")['status']);
 
 		$saved = self::upload(self::$officer, self::CORRECTION, $path);
 
@@ -207,8 +210,8 @@ class RecordSheetTest extends SeamTestCase {
 		foreach ([$unchanged, $renamed, $overdrawn] as $untouched) {
 			self::assertSame([6.0, []], [(float)self::balance($untouched, 'administrativeDay')['balance'], self::movements($untouched, 'kind', 'correction')]);
 		}
-		self::assertSame('Valentina Paz', self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::entry(self::$officer, $renamed)['rut'])['data']['person']['givenNames']);
-		self::assertSame(200, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomerRut")['status'], 'an account without a record loads as the Initial load loads it');
+		self::assertSame('Valentina Paz', self::ocs(self::$officer, 'GET', self::APP . '/people/' . $renamed)['data']['person']['givenNames']);
+		self::assertSame(200, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomer")['status'], 'an account without a record loads as the Initial load loads it');
 	}
 
 	public function testSavingTheSameCorrectedRecordSheetTwiceWritesOneCorrection(): void {
@@ -246,11 +249,11 @@ class RecordSheetTest extends SeamTestCase {
 	public function testARecordSheetTheUploadCannotReadIsRefusedWhole(string $route, string $fault): void {
 		$file = match ($fault) {
 			'none' => null,
-			'text' => self::saved('RUT;Nombres'),
+			'text' => self::saved('Cuenta;Nombres'),
 			'heavy' => self::saved(random_bytes(5 * 1024 * 1024 + 1)),
 			'bomb' => self::bomb(),
 			'sheet' => self::edited(self::sheetBytes(), 'xl/workbook.xml', 'name="Saldos"', 'name="Hoja1"'),
-			'header' => self::edited(self::sheetBytes(), 'xl/worksheets/sheet1.xml', '>RUT</t>', '>Rut chileno</t>'),
+			'header' => self::edited(self::sheetBytes(), 'xl/worksheets/sheet1.xml', '>Nombres</t>', '>Nombre legal</t>'),
 			'rows' => self::tooManyRows(self::sheetBytes(), self::BALANCES),
 		};
 		$reason = match ($fault) {
@@ -259,7 +262,7 @@ class RecordSheetTest extends SeamTestCase {
 			'heavy' => 'La planilla pesa más de 5 MB.',
 			'bomb' => 'La planilla es demasiado grande para leerla (más de 20 MB descomprimida).',
 			'sheet' => 'La planilla no trae la hoja «Saldos»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
-			'header' => 'La hoja «Saldos» no trae la columna «RUT»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
+			'header' => 'La hoja «Saldos» no trae la columna «Nombres»: corrige la planilla de respaldo de la carpeta «Recursos Humanos».',
 			'rows' => 'La hoja «Saldos» trae más de 2000 filas completadas.',
 		};
 

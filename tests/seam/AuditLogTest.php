@@ -44,7 +44,7 @@ class AuditLogTest extends SeamTestCase {
 		self::assertSame([[self::$director, self::AUDIT_LINE . "Request $rejected rejected"]],
 			self::after(self::$director, 'POST', "/requests/$rejected/rejection", ['reason' => 'Turno de urgencia']));
 		$end = self::auditLogEnd();
-		$sick = self::recordsSickLeave(self::$officer, ['rut' => self::entry(self::$officer, $person)['rut'], 'from' => self::march(2, 1), 'to' => self::march(2, 2)]);
+		$sick = self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => self::march(2, 1), 'to' => self::march(2, 2)]);
 		self::assertSame([[self::$officer, self::AUDIT_LINE . 'Request ' . $sick['data']['request']['id'] . ' registered']], self::audited($end));
 	}
 
@@ -74,25 +74,25 @@ class AuditLogTest extends SeamTestCase {
 
 	public function testEachCorrectionOfARecordLeavesOneLine(): void {
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person);
+		self::completes(self::$officer, $person);
 
-		$corrected = self::after(self::$officer, 'POST', "/people/$rut/corrections", ['leaveType' => 'annualLeave', 'period' => self::$year, 'days' => 1, 'reason' => 'Error de digitación']);
+		$corrected = self::after(self::$officer, 'POST', "/people/$person/corrections", ['leaveType' => 'annualLeave', 'period' => self::$year, 'days' => 1, 'reason' => 'Error de digitación']);
 
 		$movement = self::movements($person, 'kind', 'correction')[0]['id'];
 		self::assertSame([[self::$officer, self::AUDIT_LINE . "Balance corrected by Movement $movement"]], $corrected);
-		self::assertOneLine('Start date corrected', self::after(self::$officer, 'POST', "/people/$rut/start-date", ['startDate' => '2018-03-05', 'reason' => 'Decreto de nombramiento']));
-		self::assertOneLine('Regime changed', self::after(self::$officer, 'POST', "/people/$rut/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-02-01', 'reason' => 'Fin de contrato']));
+		self::assertOneLine('Start date corrected', self::after(self::$officer, 'POST', "/people/$person/start-date", ['startDate' => '2018-03-05', 'reason' => 'Decreto de nombramiento']));
+		self::assertOneLine('Regime changed', self::after(self::$officer, 'POST', "/people/$person/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-02-01', 'reason' => 'Fin de contrato']));
 	}
 
 	public function testAJefaturaAStandInAndADelegationEachLeaveOneLine(): void {
 		$jefatura = self::person();
-		$jefaturaRut = self::completes(self::$officer, $jefatura);
-		$rut = self::completes(self::$officer, self::person());
+		self::completes(self::$officer, $jefatura);
+		$account = self::completes(self::$officer, self::person());
 		$standIn = self::person();
 
-		self::assertOneLine('Jefatura assigned', self::after(self::$officer, 'POST', "/people/$rut/jefatura", ['jefatura' => $jefatura]));
+		self::assertOneLine('Jefatura assigned', self::after(self::$officer, 'POST', "/people/$account/jefatura", ['jefatura' => $jefatura]));
 		$end = self::auditLogEnd();
-		$named = self::names(self::$officer, $jefaturaRut, ['standIn' => $standIn, 'from' => self::march(1, 0), 'to' => self::march(1, 4)]);
+		$named = self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => self::march(1, 0), 'to' => self::march(1, 4)]);
 		self::assertSame(201, $named['status'], json_encode($named['data']));
 		self::assertSame([[self::$officer, self::AUDIT_LINE . 'Stand-in ' . $named['data']['person']['standIns'][0]['id'] . ' named']], self::audited($end));
 		$recorded = self::after(self::$officer, 'POST', '/settings/delegation', ['number' => '4321', 'date' => self::today()]);

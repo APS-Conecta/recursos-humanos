@@ -37,7 +37,7 @@ class DecidersTest extends SeamTestCase {
 
 	public function testAnActiveStandInDecidesTheJefaturasPeoplesRequestsAsSubroganteAndHearsOfTheNaming(): void {
 		$jefatura = self::person();
-		$rut = self::completes(self::$officer, $jefatura);
+		self::completes(self::$officer, $jefatura);
 		$standIn = self::person();
 		self::completes(self::$officer, $standIn, ['jefatura' => $jefatura]);
 		$person = self::person();
@@ -45,7 +45,7 @@ class DecidersTest extends SeamTestCase {
 		$today = self::today();
 		$last = self::$year . '-12-31';
 
-		$named = self::names(self::$officer, $rut, ['standIn' => $standIn, 'from' => $today, 'to' => $last]);
+		$named = self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => $today, 'to' => $last]);
 
 		self::assertSame(201, $named['status'], json_encode($named['data']));
 		$standIns = $named['data']['person']['standIns'];
@@ -77,17 +77,17 @@ class DecidersTest extends SeamTestCase {
 
 	public function testAnAbsentJefaturaSendsRequestsToTheDirectorAndAnAbsentDirectorToTheSubdirectorMarkedS(): void {
 		$director = $this->inCargo(self::DIRECTOR);
-		$directorRut = self::completes(self::$officer, $director);
+		self::completes(self::$officer, $director);
 		$subdirector = $this->inCargo(self::SUBDIRECTOR);
 		self::completes(self::$officer, $subdirector);
 		$jefatura = self::person();
-		$jefaturaRut = self::completes(self::$officer, $jefatura);
+		self::completes(self::$officer, $jefatura);
 		$person = self::person();
 		self::completes(self::$officer, $person, ['jefatura' => $jefatura]);
 		self::assertSame(['delegation', [$jefatura], null], self::decider($person));
 
 		// A Sick leave is a registered absence: it covers today, so the Jefatura is away.
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $jefaturaRut, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $jefatura, 'from' => self::today(), 'to' => self::today()])['status']);
 
 		self::assertSame(['director', [$director], null], self::decider($person));
 		$id = self::asks($person, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
@@ -96,7 +96,7 @@ class DecidersTest extends SeamTestCase {
 		self::assertSame(['kind' => 'approved', 'actor' => $director, 'capacity' => 'director', 'delegation' => null, 'note' => null], self::trail($approved)[1]);
 		self::assertContains('standInChain', array_column($approved['ruleVersions'], 'rule'));
 
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $directorRut, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $director, 'from' => self::today(), 'to' => self::today()])['status']);
 
 		self::assertSame(['subdirector', [$subdirector], null], self::decider($person));
 		$second = self::asks($person, 'administrativeDay', self::march(1, 1), self::march(1, 1))['data']['request']['id'];
@@ -174,16 +174,16 @@ class DecidersTest extends SeamTestCase {
 		$old = self::person();
 		$new = self::person();
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person, ['jefatura' => $old]);
+		self::completes(self::$officer, $person, ['jefatura' => $old]);
 		$id = self::asks($person, 'administrativeDay', self::march(2, 0), self::march(2, 0))['data']['request']['id'];
 		self::assertContains($id, self::toDecide($old));
-		$assigns = static fn (string $viewer, string $rut, string $jefatura): array => self::answer(self::ocs($viewer, 'POST', self::API . "/people/$rut/jefatura", ['jefatura' => $jefatura]));
-		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], $assigns($old, $rut, $new));
-		self::assertSame(404, $assigns(self::$officer, self::rut(), $new)[0]);
-		self::assertSame([422, ['message' => 'Una persona no puede ser su propia jefatura.']], $assigns(self::$officer, $rut, $person));
-		self::assertSame([422, ['message' => 'Esa jefatura no es una cuenta del establecimiento.']], $assigns(self::$officer, $rut, 'nobody-' . bin2hex(random_bytes(4))));
+		$assigns = static fn (string $viewer, string $person, string $jefatura): array => self::answer(self::ocs($viewer, 'POST', self::API . "/people/$person/jefatura", ['jefatura' => $jefatura]));
+		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], $assigns($old, $person, $new));
+		self::assertSame(404, $assigns(self::$officer, self::nobody(), $new)[0]);
+		self::assertSame([422, ['message' => 'Una persona no puede ser su propia jefatura.']], $assigns(self::$officer, $person, $person));
+		self::assertSame([422, ['message' => 'Esa jefatura no es una cuenta del establecimiento.']], $assigns(self::$officer, $person, self::nobody()));
 
-		[$status, $assigned] = $assigns(self::$officer, $rut, $new);
+		[$status, $assigned] = $assigns(self::$officer, $person, $new);
 
 		self::assertSame(201, $status, json_encode($assigned));
 		self::assertSame($new, $assigned['person']['jefatura']['uid']);
@@ -197,33 +197,33 @@ class DecidersTest extends SeamTestCase {
 
 	public function testOnlyHrNamesAStandInForAJefaturaOfSomeoneForARealRange(): void {
 		$jefatura = self::person();
-		$rut = self::completes(self::$officer, $jefatura);
+		self::completes(self::$officer, $jefatura);
 		$person = self::person();
-		$personRut = self::completes(self::$officer, $person, ['jefatura' => $jefatura]);
+		self::completes(self::$officer, $person, ['jefatura' => $jefatura]);
 		$standIn = self::person();
 		$director = $this->inCargo(self::DIRECTOR);
-		$directorRut = self::completes(self::$officer, $director);
+		self::completes(self::$officer, $director);
 		self::completes(self::$officer, self::person(), ['jefatura' => $director]);
 		$today = self::today();
 		$range = ['standIn' => $standIn, 'from' => $today, 'to' => self::$year . '-12-31'];
 
-		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], self::answer(self::names($jefatura, $rut, $range)));
-		self::assertSame(404, self::names(self::$officer, self::rut(), $range)['status']);
+		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], self::answer(self::names($jefatura, $jefatura, $range)));
+		self::assertSame(404, self::names(self::$officer, self::nobody(), $range)['status']);
 		foreach ([
-			[$rut, ['standIn' => ''], 'Elige quién subroga a la jefatura.'],
-			[$rut, ['standIn' => 'nobody-' . bin2hex(random_bytes(4))], 'Esa persona no es una cuenta del establecimiento.'],
-			[$rut, ['standIn' => $jefatura], 'Una jefatura no puede subrogarse a sí misma.'],
-			[$rut, ['from' => 'mañana'], 'Elige la fecha de inicio.'],
-			[$rut, ['to' => '31-12'], 'Elige la fecha de término.'],
-			[$rut, ['from' => self::$year . '-12-31', 'to' => self::$year . '-01-01'], 'La fecha de término es anterior a la de inicio.'],
-			[$personRut, [], 'Esta persona no es jefatura de nadie: asígnala como jefatura antes de nombrar quien la subrogue.'],
-			[$directorRut, [], 'Al Director/a no se le nombra subrogante: lo subroga el Subdirector/a.'],
+			[$jefatura, ['standIn' => ''], 'Elige quién subroga a la jefatura.'],
+			[$jefatura, ['standIn' => self::nobody()], 'Esa persona no es una cuenta del establecimiento.'],
+			[$jefatura, ['standIn' => $jefatura], 'Una jefatura no puede subrogarse a sí misma.'],
+			[$jefatura, ['from' => 'mañana'], 'Elige la fecha de inicio.'],
+			[$jefatura, ['to' => '31-12'], 'Elige la fecha de término.'],
+			[$jefatura, ['from' => self::$year . '-12-31', 'to' => self::$year . '-01-01'], 'La fecha de término es anterior a la de inicio.'],
+			[$person, [], 'Esta persona no es jefatura de nadie: asígnala como jefatura antes de nombrar quien la subrogue.'],
+			[$director, [], 'Al Director/a no se le nombra subrogante: lo subroga el Subdirector/a.'],
 		] as [$of, $change, $refusal]) {
 			self::assertSame([422, ['message' => $refusal]], self::answer(self::names(self::$officer, $of, array_replace($range, $change))), $refusal);
 		}
 
 		$next = self::$year + 1;
-		self::assertSame(201, self::names(self::$officer, $rut, ['standIn' => $standIn, 'from' => "$next-01-01", 'to' => "$next-01-31"])['status']);
+		self::assertSame(201, self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => "$next-01-01", 'to' => "$next-01-31"])['status']);
 		self::assertSame(['delegation', [$jefatura], null], self::decider($person), 'a Stand-in named for later does not decide today');
 	}
 }

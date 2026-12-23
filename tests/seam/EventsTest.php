@@ -55,38 +55,38 @@ class EventsTest extends SeamTestCase {
 	}
 
 	public function testAnAskApprovedAndRegisteredReachesTheSinkAsEachStepAndItsUseMovement(): void {
-		[$person, $rut] = self::staffWithRut();
+		$person = self::staff(self::$officer);
 		$from = self::march(1, 0);
 		$to = self::march(1, 4);
 
 		$id = self::approvedAndRegistered(self::$officer, self::$director, $person, 'annualLeave', $from, $to);
 
 		$use = self::movements($person, 'kind', 'use')[0];
-		$request = static fn (string $state): array => ['request' => self::payload($id, $rut, 'annualLeave', 'Feriado legal', $from, $to, 5, $state)];
+		$request = static fn (string $state): array => ['request' => self::payload($id, $person, 'annualLeave', 'Feriado legal', $from, $to, 5, $state)];
 		self::assertSame(self::sorted([
 			['RequestSubmitted', $request('pending')],
 			['RequestDecided', $request('approved')],
-			['MovementWritten', self::movement($use['id'], $rut, self::$year, $from, 'use', -5, $id)],
+			['MovementWritten', self::movement($use['id'], $person, self::$year, $from, 'use', -5, $id)],
 			['RequestRegistered', $request('registered')],
 		]), self::sorted(self::about($id)));
 	}
 
 	public function testASickLeaveReachesTheSinkAsAusenteWithItsDatesAlone(): void {
-		[, $rut] = self::staffWithRut();
+		$staff = self::staff(self::$officer);
 		$from = self::march(2, 0);
 		$to = self::march(2, 3);
 
-		$recorded = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $from, 'to' => $to]);
+		$recorded = self::recordsSickLeave(self::$officer, ['uid' => $staff, 'from' => $from, 'to' => $to]);
 
 		self::assertSame(201, $recorded['status'], json_encode($recorded['data']));
 		$id = $recorded['data']['request']['id'];
-		self::assertSame([['RequestRegistered', ['request' => ['id' => $id, 'rut' => $rut, 'kind' => 'leave', 'leaveType' => 'absent', 'leaveTypeTitle' => 'Ausente',
+		self::assertSame([['RequestRegistered', ['request' => ['id' => $id, 'uid' => $staff, 'kind' => 'leave', 'leaveType' => 'absent', 'leaveTypeTitle' => 'Ausente',
 			'from' => $from, 'to' => $to, 'measure' => null, 'days' => null, 'adjustedDays' => null, 'state' => 'registered', 'cancellation' => null]]]], self::about($id));
 		self::assertStringNotContainsString('sickLeave', json_encode(self::about($id), JSON_THROW_ON_ERROR), 'no field names its type');
 	}
 
 	public function testAWithdrawnAndARejectedRequestReachTheSink(): void {
-		[$person, $rut] = self::staffWithRut();
+		$person = self::staff(self::$officer);
 		$day = self::march(1, 1);
 		$withdrawn = self::asks($person, 'administrativeDay', $day, $day)['data']['request']['id'];
 		$rejected = self::asks($person, 'administrativeDay', self::march(1, 2), self::march(1, 2))['data']['request']['id'];
@@ -95,8 +95,8 @@ class EventsTest extends SeamTestCase {
 		self::assertSame(201, self::ocs(self::$director, 'POST', self::APP . "/requests/$rejected/rejection", ['reason' => 'Turno de urgencia'])['status']);
 
 		self::assertSame(self::sorted([
-			['RequestSubmitted', ['request' => self::payload($withdrawn, $rut, 'administrativeDay', 'Días administrativos', $day, $day, 1, 'pending')]],
-			['RequestWithdrawn', ['request' => self::payload($withdrawn, $rut, 'administrativeDay', 'Días administrativos', $day, $day, 1, 'withdrawn')]],
+			['RequestSubmitted', ['request' => self::payload($withdrawn, $person, 'administrativeDay', 'Días administrativos', $day, $day, 1, 'pending')]],
+			['RequestWithdrawn', ['request' => self::payload($withdrawn, $person, 'administrativeDay', 'Días administrativos', $day, $day, 1, 'withdrawn')]],
 		]), self::sorted(self::about($withdrawn)));
 		self::assertSame(self::sorted([['RequestSubmitted', 'pending'], ['RequestDecided', 'rejected']]),
 			self::sorted(array_map(static fn (array $event): array => [$event[0], $event[1]['request']['state']], self::about($rejected))));
@@ -105,7 +105,7 @@ class EventsTest extends SeamTestCase {
 	public function testAnAbsenceNoticeReachesTheSinkInformedAndAcknowledged(): void {
 		$jefatura = self::person();
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person, ['jefatura' => $jefatura, 'regime' => 'honorarios']);
+		self::completes(self::$officer, $person, ['jefatura' => $jefatura, 'regime' => 'honorarios']);
 		$from = self::march(2, 1);
 		$id = self::asks($person, 'absenceNotice', $from, $from)['data']['request']['id'];
 
@@ -113,11 +113,11 @@ class EventsTest extends SeamTestCase {
 
 		self::assertSame(self::sorted([['RequestSubmitted', 'informed'], ['RequestAcknowledged', 'acknowledged']]),
 			self::sorted(array_map(static fn (array $event): array => [$event[0], $event[1]['request']['state']], self::about($id))));
-		self::assertSame([$rut], array_unique(array_map(static fn (array $event): string => $event[1]['request']['rut'], self::about($id))));
+		self::assertSame([$person], array_unique(array_map(static fn (array $event): string => $event[1]['request']['uid'], self::about($id))));
 	}
 
 	public function testACancellationReachesTheSinkAskedNotConfirmedConfirmedAndRegistered(): void {
-		[$person, $rut] = self::staffWithRut();
+		$person = self::staff(self::$officer);
 		$next = self::$year + 1;
 		self::occ('recursos_humanos:grants', "--date=$next-01-01");
 		$from = self::march(1, 0, $next);
@@ -132,13 +132,13 @@ class EventsTest extends SeamTestCase {
 		self::assertSame(201, self::ocs(self::$officer, 'POST', "$cancellation/registration")['status']);
 
 		$returned = self::movements($person, 'kind', 'cancellation')[0];
-		$request = static fn (string $state, string $cancellation): array => ['request' => self::payload($id, $rut, 'annualLeave', 'Feriado legal', $from, $to, 5, $state, $cancellation)];
+		$request = static fn (string $state, string $cancellation): array => ['request' => self::payload($id, $person, 'annualLeave', 'Feriado legal', $from, $to, 5, $state, $cancellation)];
 		self::assertSame(self::sorted([
 			['RequestCancellationAsked', $request('registered', 'asked')],
 			['RequestCancellationNotConfirmed', $request('registered', 'notConfirmed')],
 			['RequestCancellationAsked', $request('registered', 'asked')],
 			['RequestCancellationConfirmed', $request('registered', 'confirmed')],
-			['MovementWritten', self::movement($returned['id'], $rut, $next, $from, 'cancellation', 5, $id)],
+			['MovementWritten', self::movement($returned['id'], $person, $next, $from, 'cancellation', 5, $id)],
 			['RequestCancellationRegistered', $request('cancelled', 'confirmed')],
 		]), self::sorted(self::only(self::about($id), 'Cancellation', 'cancellation')));
 	}
@@ -146,9 +146,9 @@ class EventsTest extends SeamTestCase {
 	public function testANewHolidayReachesTheSinkAsTheRecountOfTheRequestButNotOfTheSickLeave(): void {
 		$from = self::weekdayOf('november', 2, 0);
 		$to = self::weekdayOf('november', 2, 4);
-		[$person, $rut] = self::staffWithRut();
+		$person = self::staff(self::$officer);
 		$id = self::approvedAndRegistered(self::$officer, self::$director, $person, 'annualLeave', $from, $to);
-		$sick = self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $from, 'to' => $to])['data']['request']['id'];
+		$sick = self::recordsSickLeave(self::$officer, ['uid' => $person, 'from' => $from, 'to' => $to])['data']['request']['id'];
 		$day = self::freeDay(self::$officer, $from, $to);
 		$days = self::ocs($person, 'GET', self::APP . "/requests/$id")['data']['request']['days'];
 
@@ -157,29 +157,23 @@ class EventsTest extends SeamTestCase {
 		self::assertSame(201, $added['status'], json_encode($added['data']));
 		$returned = self::movements($person, 'kind', 'holidayReturn')[0];
 		self::assertSame(self::sorted([
-			['RequestRecounted', ['request' => self::payload($id, $rut, 'annualLeave', 'Feriado legal', $from, $to, $days - 1, 'registered')]],
-			['MovementWritten', self::movement($returned['id'], $rut, self::$year, $from, 'holidayReturn', 1, $id)],
+			['RequestRecounted', ['request' => self::payload($id, $person, 'annualLeave', 'Feriado legal', $from, $to, $days - 1, 'registered')]],
+			['MovementWritten', self::movement($returned['id'], $person, self::$year, $from, 'holidayReturn', 1, $id)],
 		]), self::sorted(self::only(self::about($id), 'Recounted', 'holidayReturn')));
 		self::assertSame(['RequestRegistered'], array_column(self::about($sick), 0), 'the Recount skips a Sick leave');
 
 		self::assertSame(200, self::ocs(self::$officer, 'POST', self::APP . '/holidays/' . $added['data']['holiday']['id'] . '/removal')['status']);
 	}
 
-	/** @return array{string, string} a fresh person whose record HR completes without a Jefatura, so the Director decides, and their RUT */
-	private static function staffWithRut(): array {
-		$person = self::person();
-		return [$person, self::completes(self::$officer, $person)];
-	}
-
 	/** @return array<string, mixed> a Request in days as its events carry it to an outside system */
-	private static function payload(int $id, string $rut, string $leaveType, string $title, string $from, string $to, int|float $days, string $state, ?string $cancellation = null): array {
-		return ['id' => $id, 'rut' => $rut, 'kind' => 'leave', 'leaveType' => $leaveType, 'leaveTypeTitle' => $title, 'from' => $from, 'to' => $to,
+	private static function payload(int $id, string $account, string $leaveType, string $title, string $from, string $to, int|float $days, string $state, ?string $cancellation = null): array {
+		return ['id' => $id, 'uid' => $account, 'kind' => 'leave', 'leaveType' => $leaveType, 'leaveTypeTitle' => $title, 'from' => $from, 'to' => $to,
 			'measure' => 'days', 'days' => $days, 'adjustedDays' => null, 'state' => $state, 'cancellation' => $cancellation];
 	}
 
 	/** @return array{movement: array<string, mixed>} an Annual leave Movement of a Request's as MovementWritten carries it to an outside system */
-	private static function movement(int $id, string $rut, int $period, string $date, string $kind, int|float $quantity, int $request): array {
-		return ['movement' => ['id' => $id, 'rut' => $rut, 'leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'period' => $period, 'date' => $date,
+	private static function movement(int $id, string $account, int $period, string $date, string $kind, int|float $quantity, int $request): array {
+		return ['movement' => ['id' => $id, 'uid' => $account, 'leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'period' => $period, 'date' => $date,
 			'kind' => $kind, 'quantity' => $quantity, 'request' => $request]];
 	}
 

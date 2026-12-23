@@ -21,7 +21,6 @@ use OCA\RecursosHumanos\Ledger\LegalLeaveType;
 use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\People\People;
 use OCA\RecursosHumanos\People\Regime;
-use OCA\RecursosHumanos\People\Rut;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
@@ -41,7 +40,7 @@ use OCP\IUserManager;
  *   with its account and name, and an «Instrucciones» sheet that also lists the accounts the
  *   Jefatura dropdown offers; the Régimen and Jefatura dropdowns refuse other values.
  * - **A row is checked as «Completar ficha» checks a record** (People::draft), and also refused
- *   when its account or RUT came in an earlier row, or when a Balance is not between 0 and what
+ *   when its account came in an earlier row, or when a Balance is not between 0 and what
  *   its period's year grants the person by today, in whole or half steps. A row with nothing
  *   typed but its account and name is left out.
  * - **The previous period's Annual leave**, which the person accumulated, has its own column:
@@ -78,14 +77,13 @@ class InitialLoad {
 	/** The «Personas» columns before the Balances. */
 	private const ACCOUNT = 'Cuenta';
 	private const NAME = 'Nombre en la cuenta';
-	private const RUT = 'RUT';
 	private const GIVEN_NAMES = 'Nombres';
 	private const SURNAMES = 'Apellidos';
 	private const START = 'Fecha de ingreso';
 	private const PRIOR = 'Servicio anterior (meses)';
 	private const JEFATURA = 'Jefatura (cuenta)';
 	private const REGIME = 'Régimen';
-	private const COLUMNS = [self::ACCOUNT, self::NAME, self::RUT, self::GIVEN_NAMES, self::SURNAMES, self::START, self::PRIOR, self::JEFATURA, self::REGIME];
+	private const COLUMNS = [self::ACCOUNT, self::NAME, self::GIVEN_NAMES, self::SURNAMES, self::START, self::PRIOR, self::JEFATURA, self::REGIME];
 	/** A Balance column's header, by its Leave type's title; the previous period's, also by its year. */
 	private const BALANCE_COLUMN = 'Saldo %s';
 	private const PREVIOUS_COLUMN = 'Saldo %s %d';
@@ -107,7 +105,6 @@ class InitialLoad {
 	private const TOO_MANY = 'La hoja «%s» trae más de 2000 filas completadas.';
 	private const RECORD_CHANGED = 'Los datos de la ficha se corrigen en «Personal»: en la planilla de respaldo corrige solo los saldos.';
 	private const SAME_ACCOUNT = 'Esta cuenta ya viene en una fila anterior de la planilla.';
-	private const SAME_RUT = 'Este RUT ya viene en una fila anterior de la planilla.';
 	private const REASON = 'Carga inicial: saldo %d de %s el %s.';
 	private const CORRECTION_REASON = 'Planilla de respaldo corregida: saldo %d de %s el %s.';
 
@@ -170,7 +167,6 @@ class InitialLoad {
 		$lines = [
 			['Carga inicial de «Recursos Humanos»', null, null, 'Cuentas', 'Nombre'],
 			['En la hoja «Personas» hay una fila por cada cuenta que aún no tiene ficha. Completa las de las personas que vas a cargar: las filas que dejes en blanco no se cargan.'],
-			['RUT: con su dígito verificador, con o sin puntos, por ejemplo 12.345.678-5.'],
 			['Nombres y Apellidos: los legales, como en su cédula.'],
 			['Fecha de ingreso: el día en que empezó en el establecimiento, por ejemplo 04-03-2019.'],
 			['Servicio anterior (meses): los meses de servicio público anterior que se le reconocen; en blanco es 0.'],
@@ -188,7 +184,7 @@ class InitialLoad {
 
 		$path = $this->temp->getTemporaryFile('.xlsx');
 		XlsxWriter::write($path, [
-			self::SHEET => ['rows' => $people, 'widths' => [18, 28, 14, 22, 22, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
+			self::SHEET => ['rows' => $people, 'widths' => [18, 28, 22, 22, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
 				'dates' => [(int)array_search(self::START, self::COLUMNS, true) + 1], 'validations' => $validations],
 			self::INSTRUCTIONS => ['rows' => $instructions, 'widths' => [110, 2, 2, 18, 28]],
 		]);
@@ -232,7 +228,7 @@ class InitialLoad {
 				} else {
 					$this->atomic(function () use ($actor, $row): void {
 						foreach ($row['corrections'] as [$type, $period, $balance, $reason]) {
-							$this->people->correctBalanceTo($actor, (string)$row['rut'], $type, $period, $balance, $reason);
+							$this->people->correctBalanceTo($actor, $row['uid'], $type, $period, $balance, $reason);
 						}
 					}, $this->db);
 				}
@@ -269,7 +265,7 @@ class InitialLoad {
 			}
 			$rows[] = $row;
 		}
-		return ['rows' => $rows, 'widths' => [18, 28, 14, 22, 22, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
+		return ['rows' => $rows, 'widths' => [18, 28, 22, 22, 16, 14, 18, 24, ...array_fill(0, count($types), 16)],
 			'dates' => [(int)array_search(self::START, self::COLUMNS, true) + 1]];
 	}
 
@@ -294,7 +290,6 @@ class InitialLoad {
 		$rows = [];
 		$filled = 0;
 		$accounts = [];
-		$ruts = [];
 		foreach ($workbook->cells($sheet) as $number => $cells) {
 			if ($headers === null) {
 				$headers = self::headers($cells, $sheet);
@@ -310,7 +305,7 @@ class InitialLoad {
 			if (++$filled > self::MAX_ROWS) {
 				throw new Refused(sprintf(self::TOO_MANY, $sheet));
 			}
-			$row = $this->row($actor, $number, $values, $types, $today, $accounts, $ruts, $sheet === self::BALANCE_SHEET);
+			$row = $this->row($actor, $number, $values, $types, $today, $accounts, $sheet === self::BALANCE_SHEET);
 			if ($row !== null) {
 				$rows[] = $row;
 			}
@@ -329,19 +324,12 @@ class InitialLoad {
 	 * @param array<string, array{string, bool}> $values each column's trimmed value and whether it is a saved number, by header
 	 * @param array<string, array{LeaveType, int}> $types each Balance column's Leave type and period, by its header
 	 * @param array<string, true> $accounts the accounts of the rows before, grown here
-	 * @param array<string, true> $ruts the RUTs of the rows before, grown here
 	 * @return Checked|null
 	 */
-	private function row(string $actor, int $number, array $values, array $types, string $today, array &$accounts, array &$ruts, bool $corrects): ?array {
+	private function row(string $actor, int $number, array $values, array $types, string $today, array &$accounts, bool $corrects): ?array {
 		$uid = $values[self::ACCOUNT][0];
-		$rut = $values[self::RUT][0];
-		$row = ['row' => $number, 'uid' => $uid, 'name' => $uid === '' ? null : $this->users->get($uid)?->getDisplayName(), 'rut' => null,
+		$row = ['row' => $number, 'uid' => $uid, 'name' => $uid === '' ? null : $this->users->get($uid)?->getDisplayName(),
 			'reason' => null, 'balances' => [], 'record' => null, 'corrections' => []];
-		try {
-			$row['rut'] = Rut::canonical($rut);
-		} catch (Refused) {
-			// draft() refuses it below, with its reason.
-		}
 		$recorded = $corrects && $uid !== '' ? $this->records->byUid($uid) : null;
 		try {
 			if ($recorded === null) {
@@ -350,7 +338,7 @@ class InitialLoad {
 					$regime = $case->title() === $values[self::REGIME][0] ? $case->value : $regime;
 				}
 				$start = self::day($values[self::START]);
-				[$person, $line] = $this->people->draft($uid, $rut, $values[self::GIVEN_NAMES][0], $values[self::SURNAMES][0], $start, $regime, $start,
+				[$person, $line] = $this->people->draft($uid, $values[self::GIVEN_NAMES][0], $values[self::SURNAMES][0], $start, $regime, $start,
 					self::months($values[self::PRIOR][0]), false, $values[self::JEFATURA][0] ?: null);
 				$lines = [$line];
 				$held = [];
@@ -360,14 +348,10 @@ class InitialLoad {
 				if (self::typedRecord($values) !== self::recordColumns($person, $lines, $today)) {
 					throw new Refused(self::RECORD_CHANGED);
 				}
-				$row['rut'] = $person->getRut();
 				$held = $this->ledger->of($uid);
 			}
 			if (isset($accounts[$uid])) {
 				throw new Refused(self::SAME_ACCOUNT);
-			}
-			if (isset($ruts[$person->getRut()])) {
-				throw new Refused(self::SAME_RUT);
 			}
 
 			$year = Day::year($today);
@@ -408,21 +392,18 @@ class InitialLoad {
 			$row['corrections'] = [];
 		}
 		$accounts[$uid] = true;
-		if ($row['rut'] !== null) {
-			$ruts[$row['rut']] = true;
-		}
 		return $recorded !== null && $row['reason'] === null && $row['corrections'] === [] ? null : $row;
 	}
 
 	/**
-	 * A record's columns as balanceSheet() writes them and a corrected row must keep them: RUT,
+	 * A record's columns as balanceSheet() writes them and a corrected row must keep them:
 	 * names, start date, prior service, Jefatura and the Regime in force today.
 	 *
 	 * @param list<RegimeLine> $lines the person's, oldest first
 	 * @return array<string, string|int>
 	 */
 	private static function recordColumns(Person $person, array $lines, string $today): array {
-		return [self::RUT => $person->getRut(), self::GIVEN_NAMES => $person->getGivenNames(), self::SURNAMES => $person->getSurnames(),
+		return [self::GIVEN_NAMES => $person->getGivenNames(), self::SURNAMES => $person->getSurnames(),
 			self::START => $person->getStartDate(), self::PRIOR => $person->getPriorMonths(), self::JEFATURA => (string)$person->getJefatura(),
 			self::REGIME => Regime::inForce($lines, $today)?->title() ?? ''];
 	}
@@ -434,12 +415,7 @@ class InitialLoad {
 	 * @return array<string, string|int>
 	 */
 	private static function typedRecord(array $values): array {
-		try {
-			$rut = Rut::canonical($values[self::RUT][0]);
-		} catch (Refused) {
-			$rut = $values[self::RUT][0];
-		}
-		return [self::RUT => $rut, self::GIVEN_NAMES => $values[self::GIVEN_NAMES][0], self::SURNAMES => $values[self::SURNAMES][0],
+		return [self::GIVEN_NAMES => $values[self::GIVEN_NAMES][0], self::SURNAMES => $values[self::SURNAMES][0],
 			self::START => self::day($values[self::START]), self::PRIOR => preg_match('/^\d{1,9}$/', $values[self::PRIOR][0]) === 1 ? (int)$values[self::PRIOR][0] : -1,
 			self::JEFATURA => $values[self::JEFATURA][0], self::REGIME => $values[self::REGIME][0]];
 	}

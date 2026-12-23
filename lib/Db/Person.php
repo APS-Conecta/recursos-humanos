@@ -9,13 +9,11 @@ namespace OCA\RecursosHumanos\Db;
 use OCP\AppFramework\Db\Entity;
 
 /**
- * A Person's record (CONTEXT.md, ADR 0006): the account it belongs to, the RUT that keys it and
+ * A Person's record (CONTEXT.md, ADR 0007): the account that keys it and
  * the facts HR enters once. Its Regime lines and its trail have their own tables.
  *
  * @method string getUid()
  * @method void setUid(string $uid)
- * @method string getRut()
- * @method void setRut(string $rut)
  * @method string getGivenNames()
  * @method void setGivenNames(string $givenNames)
  * @method string getSurnames()
@@ -32,7 +30,6 @@ use OCP\AppFramework\Db\Entity;
 class Person extends Entity {
 	// Null until set: Entity writes only the fields a setter changed.
 	protected ?string $uid = null;
-	protected ?string $rut = null;
 	protected ?string $givenNames = null;
 	protected ?string $surnames = null;
 	/** Y-m-d */

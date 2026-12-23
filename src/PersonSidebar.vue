@@ -17,11 +17,6 @@
 				<form v-else-if="form === 'complete'" class="rh-form" @submit.prevent="complete">
 					<NcTextField v-model="draft.givenNames" label="Nombres" />
 					<NcTextField v-model="draft.surnames" label="Apellidos" />
-					<NcTextField
-						v-model="draft.rut"
-						label="RUT"
-						placeholder="12.345.678-5"
-						helperText="Con o sin puntos, y el dígito verificador después del guion." />
 					<NcDateTimePickerNative
 						id="rh-start"
 						:modelValue="asDate(draft.startDate)"
@@ -58,9 +53,6 @@
 					<NcNoteCard v-if="error" type="error">
 						{{ error }}
 					</NcNoteCard>
-					<p class="rh-hint">
-						Recursos Humanos ingresa o confirma el RUT con el nombre y los apellidos: son la llave de la persona en el registro, el comprobante y la planilla de respaldo.
-					</p>
 					<div class="rh-buttons">
 						<NcButton variant="tertiary" @click="close">
 							Volver
@@ -288,7 +280,7 @@
 
 				<template v-else-if="person === null">
 					<NcNoteCard type="warning" heading="Falta completar">
-						Sin su ficha no puede pedir días: falta el RUT, el nombre y los apellidos, la fecha de ingreso, el servicio anterior, el régimen y la jefatura directa.
+						Sin su ficha no puede pedir días: falta el nombre y los apellidos, la fecha de ingreso, el servicio anterior, el régimen y la jefatura directa.
 					</NcNoteCard>
 					<div v-if="writes" class="rh-buttons">
 						<NcButton variant="primary" @click="open('complete')">
@@ -311,10 +303,6 @@
 					<dl class="rh-record">
 						<dt>Nombre y apellidos</dt>
 						<dd>{{ person.givenNames }} {{ person.surnames }}</dd>
-						<dt>RUT</dt>
-						<dd class="rh-number">
-							{{ dottedRut(person.rut) }}
-						</dd>
 						<dt>Cargo</dt>
 						<dd>{{ cargo }}</dd>
 						<dt>Régimen</dt>
@@ -423,7 +411,7 @@ import RecountPreview from './RecountPreview.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
-import { cargoLine, dottedRut, REGIMES, stamp } from './people.js'
+import { cargoLine, REGIMES, stamp } from './people.js'
 import { rangeText } from './requests.js'
 
 const TITLES = {
@@ -466,7 +454,6 @@ export default {
 		asDate,
 		asDay,
 		daysWord,
-		dottedRut,
 		longDay,
 		mdiCardAccountDetailsOutline,
 		mdiHistory,
@@ -477,7 +464,7 @@ export default {
 
 	data() {
 		return {
-			state: this.entry.rut ? 'loading' : 'ready',
+			state: this.entry.days ? 'loading' : 'ready',
 			person: null,
 			/** The open tab: «Resumen» or «Movimientos». */
 			tab: 'summary',
@@ -498,7 +485,7 @@ export default {
 		},
 
 		subname() {
-			return [cargoLine(this.entry.cargos), this.entry.rut && `RUT ${dottedRut(this.entry.rut)}`].filter(Boolean).join(' · ')
+			return cargoLine(this.entry.cargos)
 		},
 
 		cargo() {
@@ -542,11 +529,11 @@ export default {
 	},
 
 	async mounted() {
-		if (!this.entry.rut) {
+		if (!this.entry.days) {
 			return
 		}
 		try {
-			this.person = (await ocsGet(`people/${this.entry.rut}`)).person
+			this.person = (await ocsGet(`people/${encodeURIComponent(this.entry.uid)}`)).person
 			this.state = 'ready'
 		} catch {
 			this.state = 'failed'
@@ -559,7 +546,7 @@ export default {
 			this.tab = 'summary'
 			this.error = ''
 			this.draft = {
-				complete: () => ({ givenNames: '', surnames: '', rut: '', startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
+				complete: () => ({ givenNames: '', surnames: '', startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
 				startDate: () => ({ startDate: this.person.startDate, reason: '' }),
@@ -588,7 +575,6 @@ export default {
 		async complete() {
 			await this.save(() => ocsPost('people', {
 				uid: this.entry.uid,
-				rut: this.draft.rut,
 				givenNames: this.draft.givenNames,
 				surnames: this.draft.surnames,
 				startDate: this.draft.startDate,
@@ -601,23 +587,23 @@ export default {
 		},
 
 		async setAdministrativeDays() {
-			await this.save(() => ocsPost(`people/${this.person.rut}/administrative-days`, {
+			await this.save(() => ocsPost(`people/${encodeURIComponent(this.person.uid)}/administrative-days`, {
 				days: Number(String(this.draft.days).replace(',', '.')),
 			}))
 		},
 
 		async changeRegime() {
 			const change = { regime: this.draft.regime, from: this.draft.regimeFrom }
-			await this.previewThenSave(`people/${this.person.rut}/regimes`, change, { ...change, reason: this.draft.reason })
+			await this.previewThenSave(`people/${encodeURIComponent(this.person.uid)}/regimes`, change, { ...change, reason: this.draft.reason })
 		},
 
 		async correctStartDate() {
 			const change = { startDate: this.draft.startDate }
-			await this.previewThenSave(`people/${this.person.rut}/start-date`, change, { ...change, reason: this.draft.reason })
+			await this.previewThenSave(`people/${encodeURIComponent(this.person.uid)}/start-date`, change, { ...change, reason: this.draft.reason })
 		},
 
 		async correctBalance() {
-			await this.save(() => ocsPost(`people/${this.person.rut}/corrections`, {
+			await this.save(() => ocsPost(`people/${encodeURIComponent(this.person.uid)}/corrections`, {
 				leaveType: this.draft.leaveType,
 				period: Number.parseInt(this.draft.period, 10) || 0,
 				days: Number(String(this.draft.days).replace(',', '.')),
@@ -649,18 +635,18 @@ export default {
 		},
 
 		async assignJefatura() {
-			await this.save(() => ocsPost(`people/${this.person.rut}/jefatura`, { jefatura: this.draft.jefatura ?? '' }))
+			await this.save(() => ocsPost(`people/${encodeURIComponent(this.person.uid)}/jefatura`, { jefatura: this.draft.jefatura ?? '' }))
 		},
 
 		async nameStandIn() {
-			await this.save(() => ocsPost(`people/${this.person.rut}/stand-ins`, { standIn: this.draft.standIn ?? '', from: this.draft.from, to: this.draft.to }))
+			await this.save(() => ocsPost(`people/${encodeURIComponent(this.person.uid)}/stand-ins`, { standIn: this.draft.standIn ?? '', from: this.draft.from, to: this.draft.to }))
 		},
 
 		async recordSickLeave() {
 			this.saving = true
 			this.error = ''
 			try {
-				this.sickLeave = (await ocsPost('sick-leaves', { rut: this.person.rut, from: this.draft.from, to: this.draft.to })).request
+				this.sickLeave = (await ocsPost('sick-leaves', { uid: this.person.uid, from: this.draft.from, to: this.draft.to })).request
 				this.form = null
 			} catch (error) {
 				this.error = refusal(error) ?? 'No se pudo registrar la licencia médica. Inténtalo de nuevo.'

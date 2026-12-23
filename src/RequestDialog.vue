@@ -6,11 +6,11 @@
 		<div class="rh-choices">
 			<NcSelect
 				v-if="people.length > 0 && leaveType !== ACCUMULATION"
-				v-model="rut"
+				v-model="uid"
 				class="rh-type"
 				inputLabel="En nombre de"
 				placeholder="Tú"
-				:options="people.map((person) => ({ id: person.rut, label: person.name }))"
+				:options="people.map((person) => ({ id: person.uid, label: person.name }))"
 				:reduce="(option) => option.id" />
 			<NcSelect
 				v-model="leaveType"
@@ -190,7 +190,7 @@
 				<p v-else-if="chosen && !chosen.needsApproval" class="rh-hint">
 					Este permiso no requiere aprobación: va directo a Recursos Humanos para registrarlo.
 				</p>
-				<p v-else-if="decider && rut === null" class="rh-hint">
+				<p v-else-if="decider && uid === null" class="rh-hint">
 					{{ deciderText(decider) }}
 				</p>
 				<p v-if="chosen?.balance" class="rh-hint">
@@ -269,8 +269,8 @@ export default {
 			relationship: '',
 			/** The people the viewer may enter a Request for; none hides «En nombre de». */
 			people: [],
-			/** The RUT of the person the Request is entered for; null is the viewer. */
-			rut: null,
+			/** The account of the person the Request is entered for; null is the viewer. */
+			uid: null,
 			from: '',
 			to: '',
 			/** '' for whole days, or the half of the one day asked. */
@@ -296,13 +296,13 @@ export default {
 	computed: {
 		/** The Leave types the picker offers: for someone else, all; for the viewer, the Absence notice alone on honorarios, and every other type otherwise. */
 		offered() {
-			return this.rut === null ? this.types.filter((type) => (type.id === NOTICE) === this.honorarios) : this.types
+			return this.uid === null ? this.types.filter((type) => (type.id === NOTICE) === this.honorarios) : this.types
 		},
 
 		/** The picker's options: the offered Leave types and, for the viewer under the Estatuto APS, «Pedir acumulación del feriado legal». */
 		options() {
 			const types = this.offered.map((type) => ({ id: type.id, label: type.title }))
-			return this.rut === null && !this.honorarios ? [...types, { id: ACCUMULATION, label: 'Pedir acumulación del feriado legal' }] : types
+			return this.uid === null && !this.honorarios ? [...types, { id: ACCUMULATION, label: 'Pedir acumulación del feriado legal' }] : types
 		},
 
 		/** The chosen Leave type as the API lists it; null until the list arrives. */
@@ -366,7 +366,7 @@ export default {
 
 		relationship: 'recount',
 		hours: 'recount',
-		rut: 'recount',
+		uid: 'recount',
 		from() {
 			if (this.half) {
 				this.to = this.from
@@ -454,7 +454,7 @@ export default {
 			}
 		},
 
-		/** What the preview and the send read: a fixed-length or hour-based type's last day is the app's, and the relationship, the hours, the half day and the RUT go only when they apply. */
+		/** What the preview and the send read: a fixed-length or hour-based type's last day is the app's, and the relationship, the hours, the half day and the account go only when they apply. */
 		query() {
 			return {
 				leaveType: this.leaveType,
@@ -463,7 +463,7 @@ export default {
 				hours: this.inHours ? Number(this.hours) : undefined,
 				relationship: this.relationship === '' ? undefined : this.relationship,
 				half: this.half === '' ? undefined : this.half,
-				rut: this.rut ?? undefined,
+				uid: this.uid ?? undefined,
 			}
 		},
 

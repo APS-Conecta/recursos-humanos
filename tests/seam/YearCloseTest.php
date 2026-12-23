@@ -37,7 +37,6 @@ class YearCloseTest extends SeamTestCase {
 	private static string $returning;
 	/** Last year's Annual leave from the Initial load, and a Registered Accumulation of this year. */
 	private static string $loaded;
-	private static string $loadedRut;
 	/** On honorarios: no Balance, so no day lapses. */
 	private static string $honorarios;
 	/** Days of two Local leave types used: one lapses, one does not. */
@@ -63,7 +62,6 @@ class YearCloseTest extends SeamTestCase {
 	private static string $closed;
 	/** Four years of service, completed before the closes: its start date is corrected after them. */
 	private static string $recounted;
-	private static string $recountedRut;
 
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
@@ -83,15 +81,14 @@ class YearCloseTest extends SeamTestCase {
 		self::accumulates(self::$returning);
 
 		self::$loaded = self::person();
-		self::$loadedRut = self::rut();
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
-		self::fill($path, [self::fourYearsRow(self::$loaded, self::$loadedRut, self::$year)]);
+		self::fill($path, [self::fourYearsRow(self::$loaded, self::$year)]);
 		$saved = self::upload(self::$officer, self::LOAD, $path);
 		self::assertSame([201, 1], [$saved['status'], $saved['data']['saved']], json_encode($saved['data']));
 		self::$lastYearClose = self::occ('recursos_humanos:year-close', '--date=' . self::$year . '-01-01');
 		self::occ('background-job:execute', '--force-execute', self::job('OCA\\RecursosHumanos\\BackgroundJob\\YearClose'));
-		self::$loadedAfterLastYearClose = self::periods(self::$officer, 'annualLeave', self::$loadedRut);
+		self::$loadedAfterLastYearClose = self::periods(self::$officer, 'annualLeave', self::$loaded);
 		self::$threePeriodsPreview = self::ocs(self::$loaded, 'GET', self::API . '/requests/accumulation/preview');
 		self::$threePeriodsSent = self::accumulates(self::$loaded);
 
@@ -110,7 +107,7 @@ class YearCloseTest extends SeamTestCase {
 		self::$lateRequest = self::approved(self::$director, self::$late, 'annualLeave', self::march(1, 0), self::march(1, 4));
 
 		self::$recounted = self::person();
-		self::$recountedRut = self::completes(self::$officer, self::$recounted,
+		self::completes(self::$officer, self::$recounted,
 			['startDate' => (self::$year - 4) . '-03-04', 'regimeFrom' => (self::$year - 4) . '-03-04', 'priorMonths' => 0]);
 
 		self::occ('recursos_humanos:lapse-warnings', '--date=' . self::$year . '-11-02');
@@ -225,8 +222,8 @@ class YearCloseTest extends SeamTestCase {
 		$start = self::fifteenYearsEarlier();
 		$reason = 'Certificado de relación de servicios.';
 
-		$preview = self::ocs(self::$officer, 'GET', self::API . '/people/' . self::$recountedRut . "/start-date/recount?startDate=$start");
-		$answer = self::ocs(self::$officer, 'POST', self::API . '/people/' . self::$recountedRut . '/start-date', ['startDate' => $start, 'reason' => $reason]);
+		$preview = self::ocs(self::$officer, 'GET', self::API . '/people/' . self::$recounted . "/start-date/recount?startDate=$start");
+		$answer = self::ocs(self::$officer, 'POST', self::API . '/people/' . self::$recounted . '/start-date', ['startDate' => $start, 'reason' => $reason]);
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame([[self::$year, 'annualLeave', 5, true], [self::$next, 'annualLeave', 5, false]],

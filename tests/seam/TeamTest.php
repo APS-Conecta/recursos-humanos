@@ -29,17 +29,17 @@ class TeamTest extends SeamTestCase {
 		$jefatura = self::person();
 		self::completes(self::$officer, $jefatura);
 		$asking = self::person();
-		$askingRut = self::completes(self::$officer, $asking, ['jefatura' => $jefatura]);
+		self::completes(self::$officer, $asking, ['jefatura' => $jefatura]);
 		$away = self::person();
-		$awayRut = self::completes(self::$officer, $away, ['jefatura' => $jefatura]);
+		self::completes(self::$officer, $away, ['jefatura' => $jefatura]);
 		$other = self::person();
 		self::completes(self::$officer, $other);
 		$theirs = self::person();
-		$theirsRut = self::completes(self::$officer, $theirs, ['jefatura' => $other]);
+		self::completes(self::$officer, $theirs, ['jefatura' => $other]);
 		$pending = self::asks($asking, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
 		$yesterday = date('Y-m-d', strtotime(self::today() . ' -1 day'));
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $awayRut, 'from' => $yesterday, 'to' => $yesterday])['status']);
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $awayRut, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $away, 'from' => $yesterday, 'to' => $yesterday])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $away, 'from' => self::today(), 'to' => self::today()])['status']);
 
 		$team = self::team($jefatura);
 
@@ -59,29 +59,29 @@ class TeamTest extends SeamTestCase {
 
 		self::assertSame([$theirs], array_column(self::team($other), 'uid'));
 		self::assertSame([], self::team($asking), 'someone who is nobody\'s Jefatura has no team');
-		$record = self::ocs($jefatura, 'GET', self::API . "/people/$askingRut");
+		$record = self::ocs($jefatura, 'GET', self::API . "/people/$asking");
 		self::assertSame(200, $record['status'], json_encode($record['data']));
 		self::assertNotSame([], $record['data']['person']['movements'], 'a row opens the person\'s record with its Movements');
-		self::assertSame(404, self::ocs($jefatura, 'GET', self::API . "/people/$theirsRut")['status'], 'another Jefatura\'s person stays closed');
+		self::assertSame(404, self::ocs($jefatura, 'GET', self::API . "/people/$theirs")['status'], 'another Jefatura\'s person stays closed');
 	}
 
 	public function testAnActiveStandInSeesTheJefaturasPeopleAndOneWhoseRangeHasNotStartedDoesNot(): void {
 		$jefatura = self::person();
-		$jefaturaRut = self::completes(self::$officer, $jefatura);
+		self::completes(self::$officer, $jefatura);
 		$person = self::person();
-		$rut = self::completes(self::$officer, $person, ['jefatura' => $jefatura]);
+		self::completes(self::$officer, $person, ['jefatura' => $jefatura]);
 		$standIn = self::person();
 		self::completes(self::$officer, $standIn, ['jefatura' => $jefatura]);
 		$later = self::person();
 		self::completes(self::$officer, $later);
 		$tomorrow = date('Y-m-d', strtotime(self::today() . ' +1 day'));
-		self::assertSame(201, self::names(self::$officer, $jefaturaRut, ['standIn' => $standIn, 'from' => self::today(), 'to' => $tomorrow])['status']);
-		self::assertSame(201, self::names(self::$officer, $jefaturaRut, ['standIn' => $later, 'from' => $tomorrow, 'to' => $tomorrow])['status']);
+		self::assertSame(201, self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => self::today(), 'to' => $tomorrow])['status']);
+		self::assertSame(201, self::names(self::$officer, $jefatura, ['standIn' => $later, 'from' => $tomorrow, 'to' => $tomorrow])['status']);
 
 		self::assertSame([$person], array_column(self::team($standIn), 'uid'), 'the Jefatura\'s people, the Stand-in left out');
-		self::assertSame(200, self::ocs($standIn, 'GET', self::API . "/people/$rut")['status']);
+		self::assertSame(200, self::ocs($standIn, 'GET', self::API . "/people/$person")['status']);
 		self::assertSame([], self::team($later), 'a range that has not started gives no team');
-		self::assertSame(404, self::ocs($later, 'GET', self::API . "/people/$rut")['status']);
+		self::assertSame(404, self::ocs($later, 'GET', self::API . "/people/$person")['status']);
 		$expected = [$person, $standIn];
 		sort($expected);
 		self::assertSame($expected, array_column(self::team($jefatura), 'uid'), 'the Jefatura keeps their team while a Stand-in runs');
@@ -94,7 +94,7 @@ class TeamTest extends SeamTestCase {
 		foreach ([$asking, $approved, $later, $waiting] as $uid) {
 			self::completes(self::$officer, $uid, ['jefatura' => $jefatura]);
 		}
-		$sickRut = self::completes(self::$officer, $sick, ['jefatura' => $jefatura]);
+		self::completes(self::$officer, $sick, ['jefatura' => $jefatura]);
 		[$informing, $acknowledged] = [self::person(), self::person()];
 		foreach ([$informing, $acknowledged] as $uid) {
 			self::completes(self::$officer, $uid, ['jefatura' => $jefatura, 'regime' => 'honorarios']);
@@ -105,7 +105,7 @@ class TeamTest extends SeamTestCase {
 		self::completes(self::$officer, $elsewhere, ['jefatura' => $other]);
 		$day = self::march(1, 0);
 		self::approved($jefatura, $approved, 'administrativeDay', $day, $day);
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $sickRut, 'from' => $day, 'to' => self::march(1, 1)])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $sick, 'from' => $day, 'to' => self::march(1, 1)])['status']);
 		self::assertSame(201, self::asks($informing, 'absenceNotice', $day, $day)['status']);
 		$notice = self::asks($acknowledged, 'absenceNotice', $day, $day)['data']['request']['id'];
 		self::assertSame(201, self::ocs($jefatura, 'POST', self::API . "/requests/$notice/acknowledgement")['status']);

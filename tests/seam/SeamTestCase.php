@@ -127,7 +127,7 @@ abstract class SeamTestCase extends TestCase {
 	 * @return array<string, mixed>
 	 */
 	protected static function record(string $uid, array $change = []): array {
-		return array_replace(['uid' => $uid, 'rut' => self::rut(), 'givenNames' => 'Valentina Paz', 'surnames' => 'Soto Ibarra',
+		return array_replace(['uid' => $uid, 'givenNames' => 'Valentina Paz', 'surnames' => 'Soto Ibarra',
 			'startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => false, 'jefatura' => null,
 			'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $change);
 	}
@@ -136,13 +136,12 @@ abstract class SeamTestCase extends TestCase {
 	 * The HR officer completes the account's record, with these fields changed.
 	 *
 	 * @param array<string, mixed> $change
-	 * @return string its RUT
+	 * @return string the account
 	 */
 	protected static function completes(string $officer, string $uid, array $change = []): string {
-		$record = self::record($uid, $change);
-		$answer = self::ocs($officer, 'POST', '/apps/recursos_humanos/api/v1/people', $record);
+		$answer = self::ocs($officer, 'POST', '/apps/recursos_humanos/api/v1/people', self::record($uid, $change));
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
-		return $record['rut'];
+		return $uid;
 	}
 
 	/** A fresh account under the Estatuto APS since 2019 whose record the HR officer completes, without a Jefatura, so the Director decides its Requests. */
@@ -152,22 +151,9 @@ abstract class SeamTestCase extends TestCase {
 		return $staff;
 	}
 
-	/** The RUT bodies a run can draw, 10,000,000 to 29,999,999. */
-	private const RUT_BODIES = 20_000_000;
-	/** How many RUTs this run has drawn, and where its walk through the bodies began. */
-	private static int $drawn = 0;
-	private static ?int $rutStart = null;
-
-	/** A RUT this run has not drawn before, in its canonical form 12345678-5: a random start, then one body after another. */
-	protected static function rut(): string {
-		self::$rutStart ??= random_int(0, self::RUT_BODIES - 1);
-		$body = (string)(10_000_000 + (self::$rutStart + self::$drawn++) % self::RUT_BODIES);
-		$sum = 0;
-		foreach (array_reverse(str_split($body)) as $i => $digit) {
-			$sum += (int)$digit * (2 + $i % 6);
-		}
-		$verifier = 11 - $sum % 11;
-		return $body . '-' . ($verifier === 11 ? '0' : ($verifier === 10 ? 'K' : (string)$verifier));
+	/** An account id nobody has. */
+	protected static function nobody(): string {
+		return 'nobody-' . bin2hex(random_bytes(4));
 	}
 
 	/** occ as the web server's user; a failing command fails the test with its output. */
@@ -356,13 +342,13 @@ abstract class SeamTestCase extends TestCase {
 	}
 
 	/**
-	 * «Nombrar subrogante» for the Jefatura of $rut, as $viewer.
+	 * «Nombrar subrogante» for the Jefatura $uid, as $viewer.
 	 *
 	 * @param array<string, mixed> $named
 	 * @return array{status: int, data: mixed}
 	 */
-	protected static function names(string $viewer, string $rut, array $named): array {
-		return self::ocs($viewer, 'POST', self::APP . "/people/$rut/stand-ins", $named);
+	protected static function names(string $viewer, string $uid, array $named): array {
+		return self::ocs($viewer, 'POST', self::APP . "/people/$uid/stand-ins", $named);
 	}
 
 	/**
@@ -492,9 +478,9 @@ abstract class SeamTestCase extends TestCase {
 		return json_decode(self::occ('background-job:list', '--class=' . $class, '--output=json'), true, flags: JSON_THROW_ON_ERROR);
 	}
 
-	/** @return list<array{int, float|int}> each open period of a Leave type, oldest first, with its Balance: in the viewer's «Mis días», or with $rut in that person's record */
-	protected static function periods(string $viewer, string $type, ?string $rut = null): array {
-		$person = self::ocs($viewer, 'GET', self::APP . ($rut === null ? '/me' : "/people/$rut"))['data']['person'];
+	/** @return list<array{int, float|int}> each open period of a Leave type, oldest first, with its Balance: in the viewer's «Mis días», or with $uid in that person's record */
+	protected static function periods(string $viewer, string $type, ?string $uid = null): array {
+		$person = self::ocs($viewer, 'GET', self::APP . ($uid === null ? '/me' : "/people/$uid"))['data']['person'];
 		return array_map(static fn (array $balance): array => [$balance['period'], $balance['balance']],
 			array_values(array_filter($person['days']['periods'], static fn (array $balance): bool => $balance['leaveType'] === $type)));
 	}
