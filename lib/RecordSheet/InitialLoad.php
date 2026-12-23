@@ -222,12 +222,14 @@ class InitialLoad {
 	public function balanceSheet(): array {
 		$today = Day::today($this->time);
 		$types = $this->balanceTypes(Day::year($today));
+		// Records first: each is saved with its Regime line, so the lines read after hold every one listed.
+		$records = $this->records->all();
 		$lines = [];
 		foreach ($this->regimes->all() as $line) {
 			$lines[$line->getUid()][] = $line;
 		}
 		$rows = [[...self::COLUMNS, ...array_keys($types)]];
-		foreach ($this->records->all() as $person) {
+		foreach ($records as $person) {
 			$uid = $person->getUid();
 			$movements = $this->ledger->of($uid);
 			$record = self::recordColumns($person, $lines[$uid] ?? [], $today);
