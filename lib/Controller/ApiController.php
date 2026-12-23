@@ -364,6 +364,24 @@ class ApiController extends OCSController {
 	}
 
 	/**
+	 * «Cambiar turno»: an HR officer sets whether the person works shifts
+	 *
+	 * @param string $uid The person's account id
+	 * @param bool $shift Whether the person works shifts
+	 * @return DataResponse<Http::STATUS_CREATED, array{person: RecursosHumanosPerson}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 *
+	 * 201: The record with its shift
+	 * 403: The caller is not an HR officer
+	 * 404: The account has no record
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/people/{uid}/shift')]
+	public function changeShift(string $uid, bool $shift): DataResponse {
+		return $this->answer(fn (): array => ['person' => $this->people->changeShift((string)$this->userId, $uid, $shift)], Http::STATUS_CREATED);
+	}
+
+	/**
 	 * «Nombrar subrogante»: an HR officer names who decides the Requests of a Jefatura's people in
 	 * their place from one day to another; the Stand-in is notified
 	 *
