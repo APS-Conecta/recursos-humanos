@@ -84,11 +84,7 @@
 					<NcNoteCard v-for="warning in request.warnings" :key="warning" type="warning">
 						{{ warning }}
 					</NcNoteCard>
-					<NcNoteCard v-if="awayDuring(request).length > 0" type="info" heading="Del equipo, ausentes en esas fechas">
-						<div v-for="absence in awayDuring(request)" :key="absence.id">
-							{{ absence.person.name }} · {{ absence.leaveTypeTitle }}, {{ rangeText(absence) }}
-						</div>
-					</NcNoteCard>
+					<AlsoAbsent :absences="request.overlap" />
 					<div v-if="rejecting === request.id && request.cancellation === 'asked'" class="rh-form">
 						<NcTextArea
 							v-model="reason"
@@ -164,6 +160,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
+import AlsoAbsent from './AlsoAbsent.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
 import { number, quantityWord, runs } from './days.js'
 import { mdiAccountCheckOutline } from './icons.js'
@@ -176,21 +173,19 @@ import { afterwards, CANCELLATIONS, capacityText, delegationText, LATE, rangeTex
  * written reason the person reads. The asked Cancellations wait here too (recursos-humanos#8):
  * confirming is one click; not confirming needs a written reason. So do the Absence notices of
  * people on honorarios (recursos-humanos#12), which the viewer acknowledges in one click. Each
- * card lists the teammates away on overlapping dates (recursos-humanos#14), a Sick leave as
- * «Ausente», and says «Pide más de lo disponible en <año>.» for a year whose Available it exceeds,
- * which approving refuses (recursos-humanos#18).
+ * card lists «También ausentes esos días» (recursos-humanos#122) and says «Pide más de lo
+ * disponible en <año>.» for a year whose Available it exceeds, which approving refuses
+ * (recursos-humanos#18).
  */
 export default {
 	name: 'DecisionsPage',
-	components: { NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea },
+	components: { AlsoAbsent, NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea },
 	emits: ['decided'],
 	setup: () => ({ CANCELLATIONS, LATE, STATES, afterwards, capacityText, cargoLine, mdiAccountCheckOutline, number, quantityWord, rangeText, runs, stamp, typeName }),
 	data: () => ({
 		state: 'loading',
 		requests: [],
 		delegation: null,
-		/** The teammates away on each card's dates: {request, absence}, as the API answers them. */
-		away: [],
 		/** The Request whose rejection or Cancellation not confirmed is being written, and its reason. */
 		rejecting: null,
 		reason: '',
@@ -235,20 +230,10 @@ export default {
 				const queue = await ocsGet('decisions')
 				this.requests = queue.requests
 				this.delegation = queue.delegation
-				this.away = queue.away
 				this.state = 'ready'
 			} catch {
 				this.state = 'failed'
 			}
-		},
-
-		/**
-		 * The teammates away on the Request's dates, soonest first.
-		 *
-		 * @param request
-		 */
-		awayDuring(request) {
-			return this.away.filter((line) => line.request === request.id).map((line) => line.absence)
 		},
 
 		startRejecting(request) {

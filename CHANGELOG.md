@@ -17,6 +17,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - A start date correction moves the Regime line that began on the old start date, and «Cambiar régimen» dated on the
   start date replaces that line's Regime (#114).
 
+- «También ausentes esos días» (#122): a Request's decider sees, on its «Por decidir» card and its sidebar, the other
+  people under the same Jefatura (without a Jefatura: the others without one) who are away on its days, waiting
+  Requests marked and a Sick leave only as «Ausente». It never blocks deciding. API v1 adds `overlap` to a Request
+  its decider reads.
 - «Descargar cartola» in «Mis días» and the person sidebar (#124): the «Cartola de días» PDF of a year, from the start
   date's year to this year, with each Leave type's Balance and Available days, the year's Movements and the day it is
   printed, for whoever reads the record. API v1 adds `GET /api/v1/people/{uid}/cartola`.

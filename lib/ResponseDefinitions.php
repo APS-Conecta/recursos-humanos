@@ -268,6 +268,7 @@ namespace OCA\RecursosHumanos;
  *     warnings: list<string>,
  *     ruleVersions: list<RecursosHumanosRuleVersion>,
  *     trail: list<RecursosHumanosRequestStep>,
+ *     overlap?: list<RecursosHumanosRequestLine>,
  * }
  *
  * @psalm-type RecursosHumanosRequestLine = array{

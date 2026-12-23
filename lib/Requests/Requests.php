@@ -1746,27 +1746,13 @@ class Requests {
 	 * @return list<array{request: int, absence: RecursosHumanosRequestLine}>
 	 */
 	private function awayDuring(string $viewer, array $queue): array {
-		$teams = [];
-		foreach ($this->people->all() as $person) {
-			if ($person->getJefatura() !== null) {
-				$teams[$person->getJefatura()][] = $person->getUid();
-			}
-		}
-		$theirs = [];
 		$away = [];
 		foreach ($queue as $request) {
-			$uid = $request->getUid();
-			$overlapping = [];
-			foreach ($teams[$this->people->byUid($uid)?->getJefatura() ?? ''] ?? [] as $teammate) {
-				$theirs[$teammate] ??= $this->requests->of($teammate);
-				foreach ($theirs[$teammate] as $other) {
-					if ($teammate !== $uid && self::away($other)
-						&& $other->getStartsOn() <= $request->getEndsOn() && $other->getEndsOn() >= $request->getStartsOn()) {
-						$overlapping[] = $other;
-					}
-				}
+			$person = $this->people->byUid($request->getUid());
+			if ($person?->getJefatura() === null) {
+				continue;
 			}
-			foreach (self::soonestFirst($overlapping) as $other) {
+			foreach (array_filter($this->ofPeers($request, $person), self::away(...)) as $other) {
 				$away[] = ['request' => $request->getId(), 'absence' => $this->line($viewer, $other)];
 			}
 		}
@@ -1787,7 +1773,46 @@ class Requests {
 		return $requests;
 	}
 
-	/** @return RecursosHumanosRequestLine a Request as a line in «Mi equipo» or a card's absences, as $viewer reads it */
+	/**
+	 * «También ausentes esos días»: the absences on the Request's days of the person's peers, the
+	 * waiting ones marked by their state. A Sick leave reads «Ausente» whoever decides.
+	 *
+	 * @return list<RecursosHumanosRequestLine>
+	 */
+	private function overlap(Request $request, Person $person): array {
+		if ($request->getKind() !== RequestKind::Leave->value) {
+			return [];
+		}
+		$overlap = [];
+		foreach ($this->ofPeers($request, $person) as $other) {
+			$state = RequestState::from($other->getState());
+			// An Absence notice counts once its Jefatura acknowledged it.
+			if ($state === RequestState::Pending || ($state->away() && $state !== RequestState::Informed)) {
+				// Read as nobody in particular, so a Sick leave stays «Ausente».
+				$overlap[] = $this->line('', $other);
+			}
+		}
+		return $overlap;
+	}
+
+	/**
+	 * The peers' Requests for days within the Request's: the other people who share the person's
+	 * Jefatura, or, for a person without one, the others without one.
+	 *
+	 * @return list<Request> soonest first
+	 */
+	private function ofPeers(Request $request, Person $person): array {
+		$peers = [];
+		foreach ($this->people->all() as $peer) {
+			if ($peer->getUid() !== $person->getUid() && $peer->getJefatura() === $person->getJefatura()) {
+				$peers[$peer->getUid()] = true;
+			}
+		}
+		return self::soonestFirst(array_filter($this->requests->during($request->getStartsOn(), $request->getEndsOn()),
+			static fn (Request $other): bool => isset($peers[$other->getUid()])));
+	}
+
+	/** @return RecursosHumanosRequestLine a Request as a line in «Mi equipo» or a list of absences, as $viewer reads it */
 	private function line(string $viewer, Request $request): array {
 		$type = $this->typeOf($request);
 		$masked = $this->masked($viewer, $request, $type);
@@ -1863,11 +1888,17 @@ class Requests {
 		}
 		$delegations = $this->deciders->delegations(array_values(array_unique(array_filter($ids, static fn (?int $id): bool => $id !== null))));
 		$theirs = [];
+		$people = [];
+		$deciders = [];
 		$views = [];
 		foreach ($requests as $request) {
 			$uid = $request->getUid();
 			$theirs[$uid] ??= $this->requests->of($uid);
-			$views[] = $this->view($viewer, $request, $trails[$request->getId()], $delegations, $theirs[$uid]);
+			if (!array_key_exists($uid, $people)) {
+				$people[$uid] = $this->people->byUid($uid);
+				$deciders[$uid] = $people[$uid] === null ? null : $this->deciders->of($people[$uid]);
+			}
+			$views[] = $this->view($viewer, $request, $trails[$request->getId()], $delegations, $theirs[$uid], $people[$uid], $deciders[$uid]);
 		}
 		return $views;
 	}
@@ -1876,16 +1907,16 @@ class Requests {
 	 * @param list<RequestStep> $trail
 	 * @param array<int, Delegation> $delegations by id
 	 * @param list<Request> $theirs the person's Requests
+	 * @param Person|null $person their record, and who decides their Requests today
 	 * @return RecursosHumanosRequest as $viewer reads it
 	 */
-	private function view(string $viewer, Request $request, array $trail, array $delegations, array $theirs): array {
+	private function view(string $viewer, Request $request, array $trail, array $delegations, array $theirs, ?Person $person, ?Decider $decider): array {
 		$uid = $request->getUid();
 		$type = $this->typeOf($request);
 		$state = RequestState::from($request->getState());
 		$count = $this->count($request);
 		$accumulation = $request->getKind() === RequestKind::Accumulation->value;
 		$available = $state->inFlight() && !$accumulation && $type->keepsBalance() ? $this->available($uid, $type, $count['years'], $theirs, $request->getId()) : [];
-		$person = $this->people->byUid($uid);
 		$user = $this->users->get($uid);
 		$cited = [];
 		foreach ($request->cited() as $rule) {
@@ -1924,14 +1955,18 @@ class Requests {
 			'late' => $request->getLate() === true,
 			'cancellation' => $request->getCancellation(),
 			'outsideDocument' => $request->getDocumentNumber() === null ? null : ['number' => $request->getDocumentNumber(), 'date' => (string)$request->getDocumentDate()],
-			'decider' => ($state === RequestState::Pending || $state === RequestState::Informed || $request->getCancellation() === CancellationState::Asked->value) && $person !== null
-				? $this->deciders->view($this->deciders->of($person)) : null,
+			'decider' => ($state === RequestState::Pending || $state === RequestState::Informed || $request->getCancellation() === CancellationState::Asked->value) && $decider !== null
+				? $this->deciders->view($decider) : null,
 			'available' => $available,
 			'warnings' => !$state->inFlight() ? [] : ($accumulation ? $this->oldestLapses($this->ledger->of($uid), Day::year($request->getEndsOn()))
 				: $this->blockWarnings($type, $count['years'], $available, $theirs, $request->getId())),
 			'ruleVersions' => $cited,
 			'trail' => array_map(fn (RequestStep $step): array => $this->stepView($step, $delegations), $trail),
 		];
+		// Only the Request's decider reads who else is away; to anyone else the field is absent.
+		if ($decider?->includes($viewer) === true) {
+			$view['overlap'] = $this->overlap($request, $person);
+		}
 		// A Sick leave is «Ausente» and its dates to everyone but its person and HR.
 		return $this->masked($viewer, $request, $type)
 			? array_replace($view, ['leaveType' => self::ABSENT, 'leaveTypeTitle' => Absence::ABSENT_TITLE, 'enteredBy' => null, 'writtenSignature' => null, 'ruleVersions' => [], 'trail' => []])
