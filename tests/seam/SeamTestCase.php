@@ -24,6 +24,7 @@ abstract class SeamTestCase extends TestCase {
 	private const CALDAV = 'http://localhost/remote.php/dav/calendars/';
 	private const OCC = '/var/www/html/occ';
 	protected const APP = '/apps/recursos_humanos/api/v1';
+	protected const HOLIDAYS = self::APP . '/holidays';
 	/** The restricted folder, the team folder the suite's Provisionador makes, as a person's Files reach it. */
 	protected const FOLDER = 'Unidades/Recursos Humanos';
 	protected const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';

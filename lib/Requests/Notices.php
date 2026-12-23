@@ -23,7 +23,8 @@ use OCP\Notification\INotification;
  * a Stand-in of being named; and the person of a holiday Recount, with the HR officers when it
  * wrote a Movement. Each carries what the Notifier writes in Spanish; a decision or a Withdraw
  * clears the ask from every decider's list, a decided Cancellation clears its ask, and an
- * acknowledged Absence notice clears the notice. A lapse warning (#16) tells a person which of
+ * acknowledged Absence notice clears the notice. A Reminder (#121) goes to the deciders or the HR
+ * officers and leaves their lists with what it reminds of. A lapse warning (#16) tells a person which of
  * their days lapse at the Year close.
  */
 class Notices {
@@ -40,6 +41,10 @@ class Notices {
 	public const EXTERNAL = 'external';
 	public const RECOUNTED = 'recounted';
 	public const RECOUNTED_FOR_HR = 'recountedForHr';
+	/** The Reminder of a Request waiting for a decision, to its deciders. */
+	public const REMIND_DECIDE = 'remindDecide';
+	/** The Reminder of a Request waiting to be Registered, to the HR officers. */
+	public const REMIND_REGISTER = 'remindRegister';
 	/** A Stand-in's naming, about the Stand-in rather than a Request. */
 	public const STAND_IN = 'standIn';
 	/** A lapse warning, about the day it went out rather than a Request. */
@@ -68,6 +73,18 @@ class Notices {
 	public function askedOutside(Request $request, Unit $unit, string $name, array $officers): void {
 		foreach ($officers as $uid) {
 			$this->notifications->notify($this->notification($request, $uid, self::EXTERNAL, ['name' => $name, 'unit' => $unit->value]));
+		}
+	}
+
+	/**
+	 * Each of $to is reminded that the Request of $name has waited since $since.
+	 *
+	 * @param string $subject REMIND_DECIDE or REMIND_REGISTER
+	 * @param list<string> $to
+	 */
+	public function remind(Request $request, string $subject, array $to, string $name, string $since): void {
+		foreach ($to as $uid) {
+			$this->notifications->notify($this->notification($request, $uid, $subject, ['name' => $name, 'since' => $since]));
 		}
 	}
 
@@ -127,18 +144,22 @@ class Notices {
 	/** The ask leaves every decider's list, and the person hears the decision. */
 	public function decided(Request $request, string $name, StepKind $kind, Capacity $capacity, ?string $standsInFor, ?string $reason): void {
 		$this->processed($request, self::ASKED);
+		$this->processed($request, self::REMIND_DECIDE);
 		$this->notifications->notify($this->notification($request, $request->getUid(), $kind === StepKind::Approved ? self::APPROVED : self::REJECTED,
 			['name' => $name, 'capacity' => $capacity->value, 'standsInFor' => $standsInFor, 'reason' => $reason]));
 	}
 
 	/** The person hears that HR registered the Request, and its folio. */
 	public function registered(Request $request, string $name): void {
+		$this->processed($request, self::REMIND_REGISTER);
 		$this->notifications->notify($this->notification($request, $request->getUid(), self::REGISTERED, ['name' => $name, 'folio' => (string)$request->getFolio()]));
 	}
 
 	/** The ask leaves every decider's list, and each of them hears that $name withdrew it. */
 	public function withdrawn(Request $request, string $name, Decider $decider): void {
 		$this->processed($request, self::ASKED);
+		$this->processed($request, self::REMIND_DECIDE);
+		$this->processed($request, self::REMIND_REGISTER);
 		foreach ($decider->uids as $uid) {
 			$this->notifications->notify($this->notification($request, $uid, self::WITHDRAWN, ['name' => $name]));
 		}
@@ -161,6 +182,7 @@ class Notices {
 
 	/** The person hears that HR registered the Cancellation. */
 	public function cancelled(Request $request, string $name): void {
+		$this->processed($request, self::REMIND_REGISTER);
 		$this->notifications->notify($this->notification($request, $request->getUid(), self::CANCELLED, ['name' => $name]));
 	}
 
