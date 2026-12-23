@@ -23,6 +23,7 @@ La app mantiene una planilla de respaldo en Excel, un comprobante en PDF por cad
     <background-jobs>
         <job>OCA\RecursosHumanos\BackgroundJob\GrantsDue</job>
         <job>OCA\RecursosHumanos\BackgroundJob\HolidayRefresh</job>
+        <job>OCA\RecursosHumanos\BackgroundJob\OutOfOffice</job>
         <job>OCA\RecursosHumanos\BackgroundJob\Reminders</job>
         <job>OCA\RecursosHumanos\BackgroundJob\YearClose</job>
     </background-jobs>
@@ -41,6 +42,7 @@ La app mantiene una planilla de respaldo en Excel, un comprobante en PDF por cad
         <command>OCA\RecursosHumanos\Command\YearClose</command>
         <command>OCA\RecursosHumanos\Command\LapseWarnings</command>
         <command>OCA\RecursosHumanos\Command\Reminders</command>
+        <command>OCA\RecursosHumanos\Command\OutOfOffice</command>
     </commands>
     <navigations>
         <navigation>

@@ -367,6 +367,18 @@ abstract class SeamTestCase extends TestCase {
 		return $id;
 	}
 
+	/** @return array<string, mixed>|null the person's out-of-office as Nextcloud's API answers it, without its id and account */
+	protected static function outOfOffice(string $person): ?array {
+		$answer = self::ocs($person, 'GET', '/apps/dav/api/v1/outOfOffice/' . rawurlencode($person));
+		if ($answer['status'] === 404) {
+			return null;
+		}
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		$read = array_intersect_key($answer['data'], ['firstDay' => 0, 'lastDay' => 0, 'status' => 0, 'message' => 0, 'replacementUserId' => 0]);
+		// Nextcloud answers no replacement as an empty string.
+		return array_replace($read, ['replacementUserId' => $read['replacementUserId'] ?: null]);
+	}
+
 	/**
 	 * «Registrar licencia médica» with these fields, as $viewer.
 	 *
@@ -456,6 +468,13 @@ abstract class SeamTestCase extends TestCase {
 	/** The establishment's today, as the app reads it: a registered absence that covers it makes a decider absent. */
 	protected static function today(): string {
 		return (new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y-m-d');
+	}
+
+	/** «5 de octubre de 2026» for '2026-10-05', as the app writes a day. */
+	protected static function inSpanish(string $day): string {
+		$months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+		[$year, $month, $date] = array_map('intval', explode('-', $day));
+		return "$date de {$months[$month - 1]} de $year";
 	}
 
 	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */

@@ -192,11 +192,4 @@ class RemindersTest extends SeamTestCase {
 		}
 		return $day;
 	}
-
-	/** «5 de octubre de 2026», as a notification writes a day. */
-	private static function inSpanish(string $day): string {
-		$months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-		[$year, $month, $date] = array_map('intval', explode('-', $day));
-		return "$date de {$months[$month - 1]} de $year";
-	}
 }
