@@ -11,6 +11,7 @@ use OCA\RecursosHumanos\Events\RequestAcknowledged;
 use OCA\RecursosHumanos\Events\RequestCancellationRegistered;
 use OCA\RecursosHumanos\Events\RequestDecided;
 use OCA\RecursosHumanos\Events\RequestRegistered;
+use OCA\RecursosHumanos\Events\RequestSubmitted;
 use OCA\RecursosHumanos\Listener\AbsenceChanged;
 use OCA\RecursosHumanos\Listener\AccountRenamed;
 use OCA\RecursosHumanos\Middleware\RecordSheetMiddleware;
@@ -34,7 +35,7 @@ class Application extends App implements IBootstrap {
 		$context->registerDashboardWidget(MyDaysWidget::class);
 		$context->registerEventListener(UserChangedEvent::class, AccountRenamed::class);
 		// The changes that make or end an absence; a holiday added or removed waits for the hourly job.
-		foreach ([RequestDecided::class, RequestRegistered::class, RequestAcknowledged::class, RequestCancellationRegistered::class] as $event) {
+		foreach ([RequestSubmitted::class, RequestDecided::class, RequestRegistered::class, RequestAcknowledged::class, RequestCancellationRegistered::class] as $event) {
 			$context->registerEventListener($event, AbsenceChanged::class);
 		}
 		// Everything in this app is autowired, plus one autoload rule: aps-common ships as the

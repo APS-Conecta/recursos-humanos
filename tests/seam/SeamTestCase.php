@@ -458,6 +458,13 @@ abstract class SeamTestCase extends TestCase {
 		return (new DateTimeImmutable('now', new DateTimeZone('America/Santiago')))->format('Y-m-d');
 	}
 
+	/** «5 de octubre de 2026» for '2026-10-05', as the app writes a day. */
+	protected static function inSpanish(string $day): string {
+		$months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+		[$year, $month, $date] = array_map('intval', explode('-', $day));
+		return "$date de {$months[$month - 1]} de $year";
+	}
+
 	/** A weekday of March this year, or of $year: $week 1 or 2 from its first Monday, $offset days after that Monday. */
 	protected static function march(int $week, int $offset, ?int $year = null): string {
 		return self::weekdayOf('march', $week, $offset, $year);

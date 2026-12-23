@@ -16,8 +16,6 @@ use OCA\RecursosHumanos\BackgroundJob\OutOfOffice;
  * `occ recursos_humanos:out-of-office` or the hourly job otherwise.
  */
 class OutOfOfficeTest extends SeamTestCase {
-	private const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-
 	private static string $officer;
 	private static string $director;
 
@@ -38,6 +36,20 @@ class OutOfOfficeTest extends SeamTestCase {
 		self::assertSame(201, self::ocs(self::$director, 'POST', self::APP . "/requests/$asked/approval")['status']);
 		self::syncs($day);
 
+		self::assertSame(self::reads($day, $day), self::outOfOffice($person));
+	}
+
+	public function testARequestOfATypeThatNeedsNoApprovalSetsItAtOnce(): void {
+		$person = self::staff(self::$officer);
+		$next = self::thisYear() + 1;
+		$type = self::adds(self::$officer, ['name' => 'Permiso sin aprobación ' . $person, 'needsApproval' => false])['data']['localLeaveType']['id'];
+		self::occ('recursos_humanos:grants', "--date=$next-01-01");
+		$day = self::march(1, 1, $next);
+
+		$asked = self::asks($person, $type, $day, $day);
+
+		self::assertSame(201, $asked['status'], json_encode($asked['data']));
+		self::assertSame('approved', $asked['data']['request']['state']);
 		self::assertSame(self::reads($day, $day), self::outOfOffice($person));
 	}
 
@@ -204,9 +216,8 @@ class OutOfOfficeTest extends SeamTestCase {
 
 	/** @return array<string, mixed> the app's out-of-office from $from to $to */
 	private static function reads(string $from, string $to, ?string $replacement = null): array {
-		$day = new DateTimeImmutable($to);
 		return ['firstDay' => $from, 'lastDay' => $to, 'status' => 'Ausente',
-			'message' => sprintf('Ausente hasta el %d de %s de %s.', $day->format('j'), self::MONTHS[(int)$day->format('n') - 1], $day->format('Y')),
+			'message' => 'Ausente hasta el ' . self::inSpanish($to) . '.',
 			'replacementUserId' => $replacement];
 	}
 }

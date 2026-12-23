@@ -111,7 +111,7 @@ class OutOfOffice {
 			if ($ours && $written === [$first, $last, $replacement]) {
 				return false;
 			}
-			$this->absences->createOrUpdateAbsence($user, $first, $last, self::STATUS, sprintf(self::MESSAGE, Spanish::day($last)),
+			$this->absences->createOrUpdateAbsence($user, $first, $last, self::STATUS, self::message($last),
 				$replacement, $replacement === null ? null : $this->accounts->name($replacement));
 			$this->written->remember($uid, $first, $last, $replacement);
 		}
@@ -119,12 +119,16 @@ class OutOfOffice {
 		return true;
 	}
 
+	private static function message(string $last): string {
+		return sprintf(self::MESSAGE, Spanish::day($last));
+	}
+
 	/** @param array{string, string, ?string} $written */
 	private static function is(Absence $current, array $written): bool {
 		[$first, $last, $replacement] = $written;
 		// The dav app reads back no replacement as an empty string.
 		return [$current->getFirstDay(), $current->getLastDay(), $current->getStatus(), $current->getMessage(), $current->getReplacementUserId() ?: null]
-			=== [$first, $last, self::STATUS, sprintf(self::MESSAGE, Spanish::day($last)), $replacement];
+			=== [$first, $last, self::STATUS, self::message($last), $replacement];
 	}
 
 	/**
