@@ -30,8 +30,7 @@ class EventsTest extends SeamTestCase {
 	private static array $webhooks = [];
 
 	public static function setUpBeforeClass(): void {
-		self::$admin = self::person();
-		self::joins(self::$admin, 'admin');
+		self::$admin = self::administrator();
 		self::$officer = self::person();
 		self::joins(self::$officer, 'role-recursos-humanos');
 		self::$director = self::person();

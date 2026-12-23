@@ -25,6 +25,11 @@ The one person the HR officer sets, for each person, to decide that person's Req
 to the Director.
 _Avoid_: jefe, supervisor, aprobador, superior
 
+**Setup** (puesta en marcha):
+The «Puesta en marcha» list at the top of «Ajustes» of what still stops people from asking: nobody is HR officer,
+nobody is Director or no Delegation is recorded. HR officers and administrators read it.
+_Avoid_: asistente, instalación
+
 **Overview group** (grupo con vista general):
 A group an administrator picks whose members see every person's days, Requests and Balances.
 _Avoid_: admin group, supervisores

@@ -1,6 +1,18 @@
 <template>
 	<div class="rh-page">
 		<h2>Ajustes</h2>
+		<NcNoteCard v-if="setupFailed" type="error">
+			No se pudo cargar la puesta en marcha. Recarga la página.
+		</NcNoteCard>
+		<section v-else-if="setupLines.length">
+			<h3>Puesta en marcha</h3>
+			<p class="rh-hint">
+				Lo que todavía impide pedir días.
+			</p>
+			<NcNoteCard v-for="line in setupLines" :key="line" type="warning">
+				{{ line }}
+			</NcNoteCard>
+		</section>
 		<OverviewGroupsSection v-if="roles.administrator" />
 		<section v-if="roles.hrOfficer">
 			<h3>Normativa</h3>
@@ -278,7 +290,8 @@ const NEW_HOLIDAY = { date: '', name: '', scope: 'local' }
 const THIS_YEAR = new Date().getFullYear()
 
 /**
- * «Ajustes» (recursos-humanos#5, #6, #11, #15, #17, #47): for HR, «Normativa», the Rule versions the
+ * «Ajustes» (recursos-humanos#5, #6, #11, #15, #17, #47, #120): at the top, for HR and administrators,
+ * «Puesta en marcha», what still stops people from asking; for HR, «Normativa», the Rule versions the
  * app applies, read-only, and the Recount offers (RecountOfferSection);
  * «Permisos locales», where HR adds the establishment's own Leave types and
  * changes their days or hours per year by a dated version; «Días feriados», a year's Public
@@ -298,6 +311,9 @@ export default {
 	emits: ['settled'],
 	setup: () => ({ asDate, asDay, delegationText, holidayYears: [THIS_YEAR, THIS_YEAR + 1], longDay, mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance, stamp }),
 	data: () => ({
+		/** The «Puesta en marcha» lines; none once nothing is missing. */
+		setupLines: [],
+		setupFailed: false,
 		state: 'loading',
 		rules: [],
 		delegationState: 'loading',
@@ -331,6 +347,8 @@ export default {
 	}),
 
 	mounted() {
+		// Only HR officers and administrators open this page.
+		this.loadSetup()
 		if (this.roles.hrOfficer) {
 			this.loadRules()
 			this.loadLocalTypes()
@@ -340,6 +358,15 @@ export default {
 	},
 
 	methods: {
+		async loadSetup() {
+			try {
+				this.setupLines = (await ocsGet('settings/setup')).lines
+				this.setupFailed = false
+			} catch {
+				this.setupFailed = true
+			}
+		},
+
 		async loadRules() {
 			try {
 				this.rules = (await ocsGet('rules')).rules
@@ -466,6 +493,7 @@ export default {
 				this.delegation = (await ocsPost('settings/delegation', { number: this.number, date: this.date })).delegation
 				this.number = ''
 				this.date = ''
+				this.loadSetup()
 			} catch (error) {
 				this.error = refusal(error) ?? 'No se pudo guardar la delegación. Inténtalo de nuevo.'
 			} finally {
