@@ -98,17 +98,18 @@ class StatementsTest extends SeamTestCase {
 
 	public function testAPastYearsCartolaCarriesThatYearsBalancesAndMovements(): void {
 		$staff = self::staff(self::$officer);
-		$last = self::$year - 1;
-		// Last year's grants, as `occ recursos_humanos:grants` wrote them then.
-		self::occ('recursos_humanos:grants', "--date=$last-01-01");
-		self::correct($staff, $last, 2.0, 'Saldo que traía en papel');
+		// Two years back, not one: any Movement dated last year makes YearCloseTest's close of last year write.
+		$past = self::$year - 2;
+		// That year's grants, as `occ recursos_humanos:grants` wrote them then.
+		self::occ('recursos_humanos:grants', "--date=$past-01-01");
+		self::correct($staff, $past, 2.0, 'Saldo que traía en papel');
 
-		$text = self::pdfText(self::download($staff, self::path($staff) . "?year=$last")['body']);
+		$text = self::pdfText(self::download($staff, self::path($staff) . "?year=$past")['body']);
 
-		self::assertStringContainsString("Cartola de días $last", $text);
+		self::assertStringContainsString("Cartola de días $past", $text);
 		// Six granted and two corrected.
-		self::assertStringContainsString("Días administrativos $last 8 días hábiles 8 días hábiles", $text);
-		self::assertStringContainsString("Concesión anual Días administrativos $last +6 días hábiles", $text);
+		self::assertStringContainsString("Días administrativos $past 8 días hábiles 8 días hábiles", $text);
+		self::assertStringContainsString("Concesión anual Días administrativos $past +6 días hábiles", $text);
 		self::assertStringNotContainsString('Saldo que traía en papel', $text, 'written this year, so this year lists it');
 		self::assertStringNotContainsString('Días administrativos ' . self::$year, $text, 'this year is not that year');
 		self::assertStringContainsString('Saldo que traía en papel', self::pdfText(self::download($staff, self::path($staff))['body']));
