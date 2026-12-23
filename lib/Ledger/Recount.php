@@ -16,7 +16,7 @@ use OCA\RecursosHumanos\RuleBook\RuleBook;
 
 /**
  * The Recount of a person's grants (recursos-humanos#1, Modules; #18) after HR corrects their
- * start date or changes their Regime.
+ * start date or prior public service, or changes their Regime.
  *
  * - **It previews before it writes**: differences() lists, year by year and Leave type by Leave
  *   type, how many days the grants due change by, from the first period the person's Movements
