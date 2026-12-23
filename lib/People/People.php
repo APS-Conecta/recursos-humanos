@@ -100,8 +100,6 @@ class People {
 
 	private const ONLY_HR = 'Solo Recursos Humanos cambia las fichas del personal.';
 	private const NO_PERSON = 'No encontramos a esa persona.';
-	/** Also the Initial load's. */
-	public const NO_ACCOUNT = 'No encontramos esa cuenta.';
 	/** The reason of every correction the Initial load saves. */
 	private const LOAD_REASON = 'Carga inicial';
 	private const SEVERAL_REGIMES = 'Esta ficha tiene más de un régimen: cámbialo desde su ficha, en «Personal».';

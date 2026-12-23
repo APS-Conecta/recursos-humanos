@@ -92,6 +92,7 @@ class InitialLoad {
 	private const TOO_MANY = 'La hoja «%s» trae más de 2000 filas completadas.';
 	private const SAME_ACCOUNT = 'Esta cuenta ya viene en una fila anterior de la planilla.';
 	private const NOT_READY = 'Su ficha todavía no está lista: vuelve a intentarlo en una hora.';
+	private const NO_ACCOUNT = 'No encontramos esa cuenta.';
 	private const SHIFT_KIND = 'Elige Sí o No en la columna «Turno».';
 	private const REASON = 'Carga inicial: saldo %d de %s el %s.';
 
@@ -311,7 +312,7 @@ class InitialLoad {
 			}
 			$accounts[$uid] = true;
 			if ($person === null) {
-				throw new Refused($uid !== '' && $this->users->userExists($uid) ? self::NOT_READY : People::NO_ACCOUNT);
+				throw new Refused($uid !== '' && $this->users->userExists($uid) ? self::NOT_READY : self::NO_ACCOUNT);
 			}
 			$row['changes'] = self::changes($values, self::recordColumns($person, $this->regimes->of($person->getUid()), $today));
 			$held = $this->ledger->of($person->getUid());
@@ -438,7 +439,7 @@ class InitialLoad {
 
 	/**
 	 * A start date cell as YYYY-MM-DD: a date Excel saved (its day count), or text typed as
-	 * DD-MM-YYYY, DD/MM/YYYY or YYYY-MM-DD; anything else as typed, for draft() to refuse.
+	 * DD-MM-YYYY, DD/MM/YYYY or YYYY-MM-DD; anything else as typed, for People::loadPreview() to refuse.
 	 *
 	 * @param array{string, bool} $cell
 	 */
