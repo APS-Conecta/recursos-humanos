@@ -47,11 +47,11 @@ class MyDaysWidgetTest extends SeamTestCase {
 	public function testOnlyTheViewersOwnRegisteredAbsencesFromTodayOnShowTheNextOneFirst(): void {
 		$jefatura = self::staff(self::$officer);
 		$staff = self::person();
-		$rut = self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
-		$otherRut = self::completes(self::$officer, self::person());
+		self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
+		$otherAccount = self::completes(self::$officer, self::person());
 		$yesterday = date('Y-m-d', strtotime(self::today() . ' -1 day'));
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $rut, 'from' => $yesterday, 'to' => $yesterday])['status']);
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $otherRut, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $staff, 'from' => $yesterday, 'to' => $yesterday])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $otherAccount, 'from' => self::today(), 'to' => self::today()])['status']);
 		$id = self::approved($jefatura, $staff, 'unpaidLeave', self::today(), self::today());
 
 		self::assertSame([], self::absences(self::widget($staff)['items']),
@@ -71,16 +71,16 @@ class MyDaysWidgetTest extends SeamTestCase {
 
 	public function testAJefaturaReadsTheRequestsWaitingForThemAndWhoInTheirTeamIsAbsentTodayAndAStaffMemberNeither(): void {
 		$jefatura = self::person();
-		$jefaturaRut = self::completes(self::$officer, $jefatura);
+		self::completes(self::$officer, $jefatura);
 		$asking = self::person();
 		self::completes(self::$officer, $asking, ['jefatura' => $jefatura]);
-		$awayRut = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
-		$laterRut = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
+		$awayAccount = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
+		$laterAccount = self::completes(self::$officer, self::person(), ['jefatura' => $jefatura]);
 		$waiting = self::asks($asking, 'administrativeDay', self::march(1, 0), self::march(1, 0))['data']['request']['id'];
-		$sick = self::recordsSickLeave(self::$officer, ['rut' => $awayRut, 'from' => self::today(), 'to' => self::today()]);
+		$sick = self::recordsSickLeave(self::$officer, ['uid' => $awayAccount, 'from' => self::today(), 'to' => self::today()]);
 		self::assertSame(201, $sick['status']);
 		$nextYear = self::march(1, 0, self::thisYear() + 1);
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $laterRut, 'from' => $nextYear, 'to' => $nextYear])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $laterAccount, 'from' => $nextYear, 'to' => $nextYear])['status']);
 		$away = 'away-' . $sick['data']['request']['id'];
 
 		$items = self::widget($jefatura)['items'];
@@ -101,7 +101,7 @@ class MyDaysWidgetTest extends SeamTestCase {
 
 		$standIn = self::person();
 		self::completes(self::$officer, $standIn);
-		self::assertSame(201, self::names(self::$officer, $jefaturaRut, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(201, self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::today()])['status']);
 		self::assertSame(["decision-$waiting", $away], array_column(array_slice(self::widget($standIn)['items'], 0, 2), 'sinceId'),
 			'a Stand-in, while their range runs, decides for the Jefatura and sees their team');
 	}

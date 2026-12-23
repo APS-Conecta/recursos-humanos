@@ -43,7 +43,6 @@ use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\Ledger\MovementKind;
 use OCA\RecursosHumanos\Ledger\Relationship;
 use OCA\RecursosHumanos\People\Regime;
-use OCA\RecursosHumanos\People\Rut;
 use OCA\RecursosHumanos\Reason;
 use OCA\RecursosHumanos\Receipts\Receipts;
 use OCA\RecursosHumanos\Refused;
@@ -77,7 +76,7 @@ use OCP\IUserManager;
  *   Rule version gives, a bereavement's by the relationship: the app finds the last day from the
  *   first (story 13), and refuses another.
  * - **On someone's behalf** (story 36): an HR officer, for anyone with a record, or the person's
- *   Jefatura enters the Request by the person's RUT; it is the person's, checked against their
+ *   Jefatura enters the Request by the person's account; it is the person's, checked against their
  *   days and decided as theirs, and it keeps who entered it, who is also the trail's first actor.
  * - **An hour-based Leave type** (#11) takes the hours asked on one day, which must be one its
  *   unit counts; its count, Available and Movements are in hours.
@@ -256,15 +255,15 @@ class Requests {
 	/**
 	 * The count «Nueva solicitud» shows as the dates change, and the unit it counted in. With a
 	 * Leave type, it counts in that type's unit, from its first day to the last a fixed-length
-	 * type reaches, a half day as 0,5, and adds, for the viewer or the person of $rut they enter it
+	 * type reaches, a half day as 0,5, and adds, for the viewer or the person $uid they enter it
 	 * for, what a send would refuse on, its warnings and Available in each year of the range. It
 	 * writes nothing.
 	 *
 	 * @return RecursosHumanosPreview
 	 * @throws Refused malformed input: a date, the unit, the Leave type, the relationship or the half day
-	 * @throws DoesNotExistException $rut is nobody the viewer may enter a Request for
+	 * @throws DoesNotExistException $for is nobody the viewer may enter a Request for
 	 */
-	public function preview(string $viewer, string $from, string $to, ?string $unit, ?string $leaveType, ?string $relationship, ?string $rut, ?float $hours, ?string $half): array {
+	public function preview(string $viewer, string $from, string $to, ?string $unit, ?string $leaveType, ?string $relationship, ?string $for, ?float $hours, ?string $half): array {
 		if ($leaveType === null || $leaveType === '') {
 			if ($half !== null && $half !== '') {
 				throw new Refused(self::LEAVE_TYPE);
@@ -280,7 +279,7 @@ class Requests {
 		$hours = self::hours($type, $hours);
 		$to = $this->lastDay($type, $kin, $from, $to);
 		$count = $this->countOf($from, $to, $typeUnit, $hours, $this->half($type, $from, $to, $half));
-		[$errors, $available, $warnings] = $this->check($this->entrant($viewer, $rut), $type, $typeUnit, $count, $from, $to);
+		[$errors, $available, $warnings] = $this->check($this->entrant($viewer, $for), $type, $typeUnit, $count, $from, $to);
 		return $count + ['to' => $to, 'unit' => $typeUnit->value, 'errors' => $errors, 'warnings' => $warnings, 'available' => $available];
 	}
 
@@ -304,13 +303,13 @@ class Requests {
 	/**
 	 * «En nombre de»: the people the viewer may enter a Request for, by name.
 	 *
-	 * @return list<array{uid: string, name: string, rut: string}>
+	 * @return list<array{uid: string, name: string}>
 	 */
 	public function onBehalf(string $viewer): array {
 		$people = [];
 		foreach ($this->people->all() as $person) {
 			if ($person->getUid() !== $viewer && $this->entersFor($viewer, $person)) {
-				$people[] = ['uid' => $person->getUid(), 'name' => $this->accounts->name($person->getUid()), 'rut' => (string)$person->getRut()];
+				$people[] = ['uid' => $person->getUid(), 'name' => $this->accounts->name($person->getUid())];
 			}
 		}
 		usort($people, static fn (array $a, array $b): int => strcmp(Text::fold($a['name']), Text::fold($b['name'])));
@@ -319,15 +318,15 @@ class Requests {
 
 	/**
 	 * A person asks for days or hours of a Leave type, whole or a half day, or an HR officer or their Jefatura enters
-	 * it for them by their RUT: checked as the preview checks it, then pending before its decider,
+	 * it for them by their account: checked as the preview checks it, then pending before its decider,
 	 * who hears of it; a type that needs no approval goes straight to «Por registrar», approved,
 	 * and an Absence notice waits, informed, for its decider to acknowledge it.
 	 *
 	 * @return RecursosHumanosRequest
 	 * @throws Refused malformed input, or a check refuses it
-	 * @throws DoesNotExistException $rut is nobody the viewer may enter a Request for
+	 * @throws DoesNotExistException $for is nobody the viewer may enter a Request for
 	 */
-	public function ask(string $viewer, string $leaveType, string $from, string $to, string $comment, ?string $relationship, ?string $rut, ?float $hours, ?string $half): array {
+	public function ask(string $viewer, string $leaveType, string $from, string $to, string $comment, ?string $relationship, ?string $for, ?float $hours, ?string $half): array {
 		$type = $this->type($leaveType);
 		$kin = self::relationship($type, $relationship);
 		$unit = $this->ledger->unit($type, $from, $kin);
@@ -336,7 +335,7 @@ class Requests {
 		$taken = $this->half($type, $from, $to, $half);
 		$count = $this->countOf($from, $to, $unit, $hours, $taken);
 		$comment = self::comment($comment);
-		$uid = $this->entrant($viewer, $rut);
+		$uid = $this->entrant($viewer, $for);
 
 		$request = $this->atomic(function () use ($viewer, $uid, $type, $kin, $unit, $count, $from, $to, $comment, $taken): Request {
 			// Two sends at the same moment are checked one after the other.
@@ -595,16 +594,16 @@ class Requests {
 	 *
 	 * @return RecursosHumanosRequest
 	 * @throws Forbidden the viewer is not an HR officer
-	 * @throws DoesNotExistException $rut is nobody with a record
+	 * @throws DoesNotExistException $for is nobody with a record
 	 * @throws Refused a malformed date, or the last day before the first
 	 */
-	public function recordSickLeave(string $viewer, string $rut, string $from, string $to): array {
+	public function recordSickLeave(string $viewer, string $for, string $from, string $to): array {
 		if (!$this->access->writes($viewer)) {
 			throw new Forbidden(self::NOT_HR_SICK_LEAVE);
 		}
 		$type = Absence::SickLeave;
 		$count = $this->countOf($from, $to, $this->ledger->unit($type, $from), null, null);
-		$uid = $this->entrant($viewer, $rut);
+		$uid = $this->entrant($viewer, $for);
 
 		$request = $this->atomic(function () use ($viewer, $uid, $type, $count, $from, $to): Request {
 			// The person's Requests are written one after the other, this Sick leave among them.
@@ -1445,19 +1444,15 @@ class Requests {
 	}
 
 	/**
-	 * The person a Request is for: the viewer, or the person of $rut when the viewer may enter it.
+	 * The person a Request is for: the viewer, or the person $for when the viewer may enter it.
 	 *
-	 * @throws DoesNotExistException $rut is nobody the viewer may enter a Request for
+	 * @throws DoesNotExistException $for is nobody the viewer may enter a Request for
 	 */
-	private function entrant(string $viewer, ?string $rut): string {
-		if ($rut === null || $rut === '') {
+	private function entrant(string $viewer, ?string $for): string {
+		if ($for === null || $for === '') {
 			return $viewer;
 		}
-		try {
-			$person = $this->people->byRut(Rut::canonical($rut));
-		} catch (Refused) {
-			$person = null;
-		}
+		$person = $this->people->byUid($for);
 		if ($person === null || ($person->getUid() !== $viewer && !$this->entersFor($viewer, $person))) {
 			throw new DoesNotExistException(self::NO_ENTRANT);
 		}
@@ -1870,7 +1865,6 @@ class Requests {
 			'person' => [
 				'uid' => $uid,
 				'name' => $this->accounts->name($uid),
-				'rut' => (string)$person?->getRut(),
 				'cargos' => $user === null ? [] : $this->access->cargosOf($user),
 				'shift' => $person?->getShift() === true,
 			],

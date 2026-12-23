@@ -18,11 +18,11 @@ class NoDelegationTest extends SeamTestCase {
 		$officer = $this->inCargo('role-recursos-humanos');
 		self::assertNull(self::ocs($officer, 'GET', self::APP . '/settings/delegation')['data']['delegation'], 'needs a fresh instance');
 		$director = $this->inCargo('role-director-cesfam');
-		$directorRut = self::completes($officer, $director);
+		self::completes($officer, $director);
 		$subdirector = $this->inCargo('role-subdirector-jefe-tecnico');
 		self::completes($officer, $subdirector);
 		$covered = self::person();
-		$coveredRut = self::completes($officer, $covered);
+		self::completes($officer, $covered);
 		$standIn = self::person();
 		self::completes($officer, $standIn);
 		$person = self::person();
@@ -30,7 +30,7 @@ class NoDelegationTest extends SeamTestCase {
 		$jefatura = self::person();
 		$other = self::person();
 		self::completes($officer, $other, ['jefatura' => $jefatura]);
-		self::assertSame(201, self::names($officer, $coveredRut, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::thisYear() . '-12-31'])['status']);
+		self::assertSame(201, self::names($officer, $covered, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::thisYear() . '-12-31'])['status']);
 		$asks = static fn (string $who, int $day): int => self::asks($who, 'administrativeDay', self::march(1, $day), self::march(1, $day))['data']['request']['id'];
 
 		self::assertSame(['director', [$director], null], self::decider($person));
@@ -49,7 +49,7 @@ class NoDelegationTest extends SeamTestCase {
 		$decided = self::ocs($director, 'POST', self::APP . '/requests/' . $asks($person, 1) . '/approval')['data']['request'];
 		self::assertSame(['kind' => 'approved', 'actor' => $director, 'capacity' => 'director', 'delegation' => null, 'note' => null], self::trail($decided)[1]);
 
-		self::assertSame(201, self::recordsSickLeave($officer, ['rut' => $directorRut, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(201, self::recordsSickLeave($officer, ['uid' => $director, 'from' => self::today(), 'to' => self::today()])['status']);
 
 		self::assertSame(['subdirector', [$subdirector], null], self::decider($person));
 		$later = $asks($other, 1);

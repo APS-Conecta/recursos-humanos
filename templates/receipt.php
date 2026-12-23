@@ -40,7 +40,6 @@ li { margin-bottom: 6pt; }
 <p class="hint">Folio <?php p($_['folio']); ?></p>
 <table>
 	<tr><th>Nombre</th><td><?php p($_['name']); ?></td></tr>
-	<tr><th>RUT</th><td><?php p($_['rut']); ?></td></tr>
 	<tr><th>Cargo</th><td><?php p($_['cargo'] === '' ? '—' : $_['cargo']); ?></td></tr>
 	<tr><th>Tipo de permiso</th><td><?php p($_['leaveType']); ?></td></tr>
 	<tr><th>Fechas</th><td><?php p($_['dates']); ?></td></tr>

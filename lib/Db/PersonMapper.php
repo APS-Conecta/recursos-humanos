@@ -20,10 +20,6 @@ class PersonMapper extends QBMapper {
 		return $this->by('uid', $uid);
 	}
 
-	public function byRut(string $rut): ?Person {
-		return $this->by('rut', $rut);
-	}
-
 	/** @return list<Person> every record: one per staff member */
 	public function all(): array {
 		$query = $this->db->getQueryBuilder();

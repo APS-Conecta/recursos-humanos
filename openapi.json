@@ -393,7 +393,6 @@
                     "row",
                     "uid",
                     "name",
-                    "rut",
                     "reason",
                     "balances"
                 ],
@@ -406,10 +405,6 @@
                         "type": "string"
                     },
                     "name": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "rut": {
                         "type": "string",
                         "nullable": true
                     },
@@ -787,7 +782,6 @@
                     "name",
                     "cargos",
                     "complete",
-                    "rut",
                     "givenNames",
                     "surnames",
                     "regime",
@@ -809,10 +803,6 @@
                     },
                     "complete": {
                         "type": "boolean"
-                    },
-                    "rut": {
-                        "type": "string",
-                        "nullable": true
                     },
                     "givenNames": {
                         "type": "string",
@@ -1088,7 +1078,6 @@
                         "required": [
                             "uid",
                             "name",
-                            "rut",
                             "cargos",
                             "shift"
                         ],
@@ -1097,9 +1086,6 @@
                                 "type": "string"
                             },
                             "name": {
-                                "type": "string"
-                            },
-                            "rut": {
                                 "type": "string"
                             },
                             "cargos": {
@@ -1977,7 +1963,6 @@
                                 "type": "object",
                                 "required": [
                                     "uid",
-                                    "rut",
                                     "givenNames",
                                     "surnames",
                                     "startDate",
@@ -1988,10 +1973,6 @@
                                     "uid": {
                                         "type": "string",
                                         "description": "The account's uid"
-                                    },
-                                    "rut": {
-                                        "type": "string",
-                                        "description": "The RUT with its verifier digit, with or without dots; unique in the establishment"
                                     },
                                     "givenNames": {
                                         "type": "string",
@@ -2167,7 +2148,7 @@
                         }
                     },
                     "422": {
-                        "description": "A field is missing or wrong, the Regime starts after the start date, the RUT is someone else's, or the account already has its record",
+                        "description": "A field is missing or wrong, the Regime starts after the start date, or the account already has its record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2335,10 +2316,10 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}": {
             "get": {
                 "operationId": "api-person",
-                "summary": "One person's record, by RUT, with their Regime lines and the record's trail: the caller's own, their team's for a Jefatura or an active Stand-in («Mi equipo»), or anyone's for an HR officer",
+                "summary": "One person's record, by account, with their Regime lines and the record's trail: the caller's own, their team's for a Jefatura or an active Stand-in («Mi equipo»), or anyone's for an HR officer",
                 "tags": [
                     "api"
                 ],
@@ -2352,9 +2333,9 @@
                 ],
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -2411,7 +2392,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT, or it is not the caller's to read",
+                        "description": "The account has no record, or it is not the caller's to read",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2479,7 +2460,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/regimes": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/regimes": {
             "post": {
                 "operationId": "api-change-regime",
                 "summary": "«Cambiar régimen»: a new dated Regime line with its reason; the earlier lines stay, and the Recount writes what it changes in the grants, without notifications",
@@ -2529,9 +2510,9 @@
                 },
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -2626,7 +2607,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2732,7 +2713,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/regimes/recount": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/regimes/recount": {
             "get": {
                 "operationId": "api-regime-recount",
                 "summary": "The Recount a Regime change would write: each year's difference in the person's grants, by Leave type; nothing is written",
@@ -2749,9 +2730,9 @@
                 ],
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -2871,7 +2852,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2977,7 +2958,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/start-date": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/start-date": {
             "post": {
                 "operationId": "api-correct-start-date",
                 "summary": "«Corregir fecha de ingreso»: HR corrects the start date with a reason the record's trail keeps, and the Recount writes what it changes in the grants, without notifications",
@@ -3018,9 +2999,9 @@
                 },
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -3115,7 +3096,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3221,7 +3202,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/start-date/recount": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/start-date/recount": {
             "get": {
                 "operationId": "api-start-date-recount",
                 "summary": "The Recount a start date correction would write: each year's difference in the person's grants, by Leave type; nothing is written",
@@ -3238,9 +3219,9 @@
                 ],
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -3347,7 +3328,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3453,7 +3434,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/corrections": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/corrections": {
             "post": {
                 "operationId": "api-correct-balance",
                 "summary": "«Corregir saldo»: HR adds or takes days or hours of one Leave type in one period with a reason, as a correction Movement, without notifications; one for a Closed year is written in the current year as «Corrección de <año>»",
@@ -3506,9 +3487,9 @@
                 },
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -3603,7 +3584,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3709,7 +3690,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/administrative-days": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/administrative-days": {
             "post": {
                 "operationId": "api-set-administrative-days",
                 "summary": "«Completar ficha» for a mid-year joiner: an HR officer sets this year's Administrative days, which the establishment rule leaves to HR",
@@ -3746,9 +3727,9 @@
                 },
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -3843,7 +3824,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3949,7 +3930,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/jefatura": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/jefatura": {
             "post": {
                 "operationId": "api-assign-jefatura",
                 "summary": "«Asignar jefatura»: an HR officer assigns or changes the person's Jefatura, or leaves them without one; their pending Requests go to the new decider",
@@ -3985,9 +3966,9 @@
                 },
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The person's RUT with its verifier digit, with or without dots",
+                        "description": "The person's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -4082,7 +4063,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4188,7 +4169,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{rut}/stand-ins": {
+        "/ocs/v2.php/apps/recursos_humanos/api/v1/people/{uid}/stand-ins": {
             "post": {
                 "operationId": "api-name-stand-in",
                 "summary": "«Nombrar subrogante»: an HR officer names who decides the Requests of a Jefatura's people in their place from one day to another; the Stand-in is notified",
@@ -4234,9 +4215,9 @@
                 },
                 "parameters": [
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "path",
-                        "description": "The Jefatura's RUT with its verifier digit, with or without dots",
+                        "description": "The Jefatura's account id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -4331,7 +4312,7 @@
                         }
                     },
                     "404": {
-                        "description": "No record has that RUT",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6037,9 +6018,9 @@
                         }
                     },
                     {
-                        "name": "rut",
+                        "name": "uid",
                         "in": "query",
-                        "description": "The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller",
+                        "description": "The account of the person an HR officer or their Jefatura enters the Request for; none is the caller",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -6114,7 +6095,7 @@
                         }
                     },
                     "404": {
-                        "description": "The RUT is nobody the caller may enter a Request for",
+                        "description": "The account is nobody the caller may enter a Request for",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6380,17 +6361,13 @@
                                                                 "type": "object",
                                                                 "required": [
                                                                     "uid",
-                                                                    "name",
-                                                                    "rut"
+                                                                    "name"
                                                                 ],
                                                                 "properties": {
                                                                     "uid": {
                                                                         "type": "string"
                                                                     },
                                                                     "name": {
-                                                                        "type": "string"
-                                                                    },
-                                                                    "rut": {
                                                                         "type": "string"
                                                                     }
                                                                 }
@@ -6833,11 +6810,11 @@
                                         ],
                                         "description": "Who died, required for a bereavement and refused for any other type"
                                     },
-                                    "rut": {
+                                    "uid": {
                                         "type": "string",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "The RUT of the person an HR officer or their Jefatura enters the Request for; none is the caller"
+                                        "description": "The account of the person an HR officer or their Jefatura enters the Request for; none is the caller"
                                     },
                                     "hours": {
                                         "type": "number",
@@ -6913,7 +6890,7 @@
                         }
                     },
                     "404": {
-                        "description": "The RUT is nobody the caller may enter a Request for",
+                        "description": "The account is nobody the caller may enter a Request for",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8115,14 +8092,14 @@
                             "schema": {
                                 "type": "object",
                                 "required": [
-                                    "rut",
+                                    "uid",
                                     "from",
                                     "to"
                                 ],
                                 "properties": {
-                                    "rut": {
+                                    "uid": {
                                         "type": "string",
-                                        "description": "The person's RUT"
+                                        "description": "The person's account id"
                                     },
                                     "from": {
                                         "type": "string",
@@ -8227,7 +8204,7 @@
                         }
                     },
                     "404": {
-                        "description": "The RUT is nobody with a record",
+                        "description": "The account has no record",
                         "content": {
                             "application/json": {
                                 "schema": {

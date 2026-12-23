@@ -9,9 +9,21 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking, once:** API v1 changes in place (#112; ADR 0007). The `{rut}` segment of the `/api/v1/people/{rut}…`
+  routes is the account id, `{uid}`; operation ids stay. The preview, the Request and the Sick leave take `uid` where
+  they took `rut`. The person shapes, «En nombre de», the Initial load rows and the events carry no RUT, and the events
+  name the person by `uid`. The owner made this a one-time exception to «API v1 only grows» and to the rule that a
+  shipped route is never renamed: the app keeps no RUT.
+- The account keys each person's record (#112). «Completar ficha», «Personal», the Receipt, the Record sheet and the
+  Initial load ask and show no RUT; «Personal» searches by name, account or cargo, and the Initial load matches its
+  rows by account.
 - While no Delegation is recorded, the Director decides the Requests of a person with a Jefatura or a Stand-in, or the
   Subdirector when the Director is away; recording the Delegation hands the waiting Requests to the Jefaturas and
   Stand-ins (#119).
+
+### Removed
+
+- The RUT, its verifier-digit check and its uniqueness: the upgrade drops the column and its unique index (#112).
 
 ## [0.2.0] - 2026-12-22
 

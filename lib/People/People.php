@@ -49,8 +49,7 @@ use OCP\IUserManager;
  *   record, and a record outlives its account: nothing is ever deleted.
  * - **Completing a record grants the year** (Grants), and the record shows its Movements,
  *   this year's Balances and Available days, and who decides the person's Requests.
- * - **The RUT keys the record** (ADR 0006): checked by its verifier digit and unique in the
- *   establishment, with the legal nombre y apellidos.
+ * - **The account keys the record** (ADR 0007), which keeps the legal nombre y apellidos.
  * - **A Regime change is a new dated line**; the earlier ones stay.
  * - **A start date correction or a Regime change goes through the Recount** (#18): HR previews
  *   each year's difference in the grants, and confirming writes it with HR's reason, without
@@ -97,7 +96,6 @@ class People {
 	private const ALREADY = 'Esta persona ya tiene su ficha completa.';
 	private const NAMES = 'Escribe los nombres y los apellidos.';
 	private const LONG_NAMES = 'Los nombres y los apellidos van en a lo más 200 caracteres cada uno.';
-	private const TAKEN = 'Ese RUT ya es de otra persona del establecimiento.';
 	private const START = 'Elige la fecha de ingreso.';
 	/** Also the Initial load's, for a cell that is no whole number. */
 	public const PRIOR = 'El servicio público anterior va en meses: un número entero desde 0.';
@@ -197,13 +195,13 @@ class People {
 	}
 
 	/**
-	 * One record, by RUT: the viewer's own, or anyone's for HR.
+	 * One record, by account: the viewer's own, or anyone's for HR.
 	 *
 	 * @return RecursosHumanosPerson
-	 * @throws DoesNotExistException no such RUT, or not the viewer's to read
+	 * @throws DoesNotExistException no record, or not the viewer's to read
 	 */
-	public function one(string $viewer, string $rut): array {
-		return $this->view($this->visible($viewer, $rut));
+	public function one(string $viewer, string $uid): array {
+		return $this->view($this->visible($viewer, $uid));
 	}
 
 	/**
@@ -225,13 +223,13 @@ class People {
 	 * @throws DoesNotExistException no such account
 	 * @throws Refused see draft()
 	 */
-	public function complete(string $actor, string $uid, string $rut, string $givenNames, string $surnames, string $startDate,
+	public function complete(string $actor, string $uid, string $givenNames, string $surnames, string $startDate,
 		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
 		$this->mustWrite($actor);
 		if (!$this->users->userExists($uid)) {
 			throw new DoesNotExistException(self::NO_ACCOUNT);
 		}
-		[$person, $line] = $this->draft($uid, $rut, $givenNames, $surnames, $startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura);
+		[$person, $line] = $this->draft($uid, $givenNames, $surnames, $startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura);
 		$this->save($actor, $person, $line);
 		return $this->view($person);
 	}
@@ -242,9 +240,9 @@ class People {
 	 *
 	 * @return array{Person, RegimeLine}
 	 * @throws Refused no such account, the account has its record, a field is missing or wrong,
-	 *                 the RUT is someone else's, or the Regime starts after the start date
+	 *                 or the Regime starts after the start date
 	 */
-	public function draft(string $uid, string $rut, string $givenNames, string $surnames, string $startDate,
+	public function draft(string $uid, string $givenNames, string $surnames, string $startDate,
 		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
 		if (!$this->users->userExists($uid)) {
 			throw new Refused(self::NO_ACCOUNT);
@@ -257,10 +255,6 @@ class People {
 		$person->setUid($uid);
 		$person->setGivenNames($this->name($givenNames));
 		$person->setSurnames($this->name($surnames));
-		$person->setRut(Rut::canonical($rut));
-		if ($this->people->byRut($person->getRut()) !== null) {
-			throw new Refused(self::TAKEN);
-		}
 		$person->setStartDate(Day::of($startDate, self::START)->format('Y-m-d'));
 		if ($priorMonths < 0) {
 			throw new Refused(self::PRIOR);
@@ -281,7 +275,7 @@ class People {
 	 *
 	 * @param list<Movement> $movements the person's, written after the grants
 	 * @throws Forbidden not an HR officer
-	 * @throws Refused the RUT is someone else's, or another HR officer completed this record first
+	 * @throws Refused another HR officer completed this record first
 	 */
 	public function save(string $actor, Person $person, RegimeLine $line, ?string $note = null, array $movements = []): void {
 		$this->mustWrite($actor);
@@ -297,8 +291,8 @@ class People {
 			if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
 				throw $e;
 			}
-			// The RUT is someone else's, or another HR officer completed this record first.
-			throw new Refused($this->people->byUid($person->getUid()) === null ? self::TAKEN : self::ALREADY);
+			// Another HR officer completed this record first.
+			throw new Refused(self::ALREADY);
 		}
 	}
 
@@ -309,14 +303,14 @@ class People {
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused see newLine(), no reason or a long one
 	 */
-	public function changeRegime(string $actor, string $rut, string $regime, string $from, string $reason): array {
+	public function changeRegime(string $actor, string $uid, string $regime, string $from, string $reason): array {
 		$this->mustWrite($actor);
 		try {
-			$person = $this->atomic(function () use ($actor, $rut, $regime, $from, $reason): Person {
-				$person = $this->locked($actor, $rut);
+			$person = $this->atomic(function () use ($actor, $uid, $regime, $from, $reason): Person {
+				$person = $this->locked($actor, $uid);
 				$lines = $this->regimes->of($person->getUid());
 				$line = $this->newLine($person, $lines, $regime, $from);
 				$reason = Reason::required($reason, self::REASON);
@@ -342,12 +336,12 @@ class People {
 	 *
 	 * @return list<RecursosHumanosRecountLine>
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused see newLine()
 	 */
-	public function regimeRecount(string $actor, string $rut, string $regime, string $from): array {
+	public function regimeRecount(string $actor, string $uid, string $regime, string $from): array {
 		$this->mustWrite($actor);
-		$person = $this->visible($actor, $rut);
+		$person = $this->visible($actor, $uid);
 		$lines = $this->regimes->of($person->getUid());
 		return $this->recount->differences($person, $lines, $person, self::withLine($lines, $this->newLine($person, $lines, $regime, $from)));
 	}
@@ -358,13 +352,13 @@ class People {
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused no day, the start date it already has, no reason or a long one
 	 */
-	public function correctStartDate(string $actor, string $rut, string $startDate, string $reason): array {
+	public function correctStartDate(string $actor, string $uid, string $startDate, string $reason): array {
 		$this->mustWrite($actor);
-		$person = $this->atomic(function () use ($actor, $rut, $startDate, $reason): Person {
-			$person = $this->locked($actor, $rut);
+		$person = $this->atomic(function () use ($actor, $uid, $startDate, $reason): Person {
+			$person = $this->locked($actor, $uid);
 			$corrected = $this->withStartDate($person, $startDate);
 			$reason = Reason::required($reason, self::REASON);
 			$lines = $this->regimes->of($person->getUid());
@@ -386,12 +380,12 @@ class People {
 	 *
 	 * @return list<RecursosHumanosRecountLine>
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused no day, or the start date it already has
 	 */
-	public function startDateRecount(string $actor, string $rut, string $startDate): array {
+	public function startDateRecount(string $actor, string $uid, string $startDate): array {
 		$this->mustWrite($actor);
-		$person = $this->visible($actor, $rut);
+		$person = $this->visible($actor, $uid);
 		$lines = $this->regimes->of($person->getUid());
 		return $this->recount->differences($person, $lines, $this->withStartDate($person, $startDate), $lines);
 	}
@@ -403,14 +397,14 @@ class People {
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused no Leave type with a Balance, a period outside the person's years, days or
 	 *                 hours out of range, no reason or a long one
 	 */
-	public function correctBalance(string $actor, string $rut, string $leaveType, int $period, float $days, string $reason): array {
+	public function correctBalance(string $actor, string $uid, string $leaveType, int $period, float $days, string $reason): array {
 		$this->mustWrite($actor);
-		[$person, $movement] = $this->atomic(function () use ($actor, $rut, $leaveType, $period, $days, $reason): array {
-			$person = $this->locked($actor, $rut);
+		[$person, $movement] = $this->atomic(function () use ($actor, $uid, $leaveType, $period, $days, $reason): array {
+			$person = $this->locked($actor, $uid);
 			return [$person, $this->correct($actor, $person, $leaveType, $period, $days, $reason)];
 		}, $this->db);
 		$this->corrected($movement);
@@ -423,13 +417,13 @@ class People {
 	 * Balance is written as one correction (correctBalance()), nothing when it does not differ.
 	 *
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused see granted() and correctBalance()
 	 */
-	public function correctBalanceTo(string $actor, string $rut, LeaveType $type, int $period, float $balance, string $reason): void {
+	public function correctBalanceTo(string $actor, string $uid, LeaveType $type, int $period, float $balance, string $reason): void {
 		$this->mustWrite($actor);
-		$movement = $this->atomic(function () use ($actor, $rut, $type, $period, $balance, $reason): ?Movement {
-			$person = $this->locked($actor, $rut);
+		$movement = $this->atomic(function () use ($actor, $uid, $type, $period, $balance, $reason): ?Movement {
+			$person = $this->locked($actor, $uid);
 			$uid = $person->getUid();
 			$this->granted($person, $this->regimes->of($uid), $type, $period, $balance);
 			$difference = $balance - $this->ledger->balance($this->ledger->of($uid), $period, $type)['balance'];
@@ -463,12 +457,12 @@ class People {
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused the Jefatura is the person or no account
 	 */
-	public function assignJefatura(string $actor, string $rut, string $jefatura): array {
+	public function assignJefatura(string $actor, string $uid, string $jefatura): array {
 		$this->mustWrite($actor);
-		$person = $this->visible($actor, $rut);
+		$person = $this->visible($actor, $uid);
 		$person->setJefatura($this->jefatura($person->getUid(), $jefatura));
 		$entry = $this->trailEntry($person->getUid(), self::JEFATURA, $actor, ['jefatura' => $person->getJefatura()]);
 		$this->atomic(function () use ($person, $entry): void {
@@ -480,16 +474,16 @@ class People {
 	}
 
 	/**
-	 * «Nombrar subrogante»: HR names who decides in place of the Jefatura of $rut for a date range.
+	 * «Nombrar subrogante»: HR names who decides in place of the Jefatura $uid for a date range.
 	 *
 	 * @return RecursosHumanosPerson the Jefatura's record, with its Stand-ins
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused see Deciders::name
 	 */
-	public function nameStandIn(string $actor, string $rut, string $standIn, string $from, string $to): array {
+	public function nameStandIn(string $actor, string $uid, string $standIn, string $from, string $to): array {
 		$this->mustWrite($actor);
-		$jefatura = $this->visible($actor, $rut);
+		$jefatura = $this->visible($actor, $uid);
 		$this->deciders->name($actor, $jefatura, $standIn, $from, $to);
 		return $this->view($jefatura);
 	}
@@ -499,12 +493,12 @@ class People {
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such RUT
+	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused not a joiner whose days HR sets, already set, or out of range
 	 */
-	public function setAdministrativeDays(string $actor, string $rut, float $days): array {
+	public function setAdministrativeDays(string $actor, string $uid, float $days): array {
 		$this->mustWrite($actor);
-		$person = $this->visible($actor, $rut);
+		$person = $this->visible($actor, $uid);
 		$this->grants->setAdministrativeDays($person, $this->regimes->of($person->getUid()), $actor, $days, $this->today());
 		return $this->view($person);
 	}
@@ -546,26 +540,18 @@ class People {
 		}
 	}
 
-	/** @throws DoesNotExistException no such RUT, or not the viewer's to read */
-	private function visible(string $viewer, string $rut): Person {
-		return $this->seen($viewer, $this->byRut($rut));
+	/** @throws DoesNotExistException no record, or not the viewer's to read */
+	private function visible(string $viewer, string $uid): Person {
+		return $this->seen($viewer, $this->people->byUid($uid));
 	}
 
 	/**
-	 * The record of $rut, its row locked until the transaction ends, when the viewer reads it.
+	 * The account's record, its row locked until the transaction ends, when the viewer reads it.
 	 *
-	 * @throws DoesNotExistException no such RUT, or not the viewer's to read
+	 * @throws DoesNotExistException no record, or not the viewer's to read
 	 */
-	private function locked(string $viewer, string $rut): Person {
-		return $this->seen($viewer, $this->people->lock((string)$this->byRut($rut)?->getUid()));
-	}
-
-	private function byRut(string $rut): ?Person {
-		try {
-			return $this->people->byRut(Rut::canonical($rut));
-		} catch (Refused) {
-			return null;
-		}
+	private function locked(string $viewer, string $uid): Person {
+		return $this->seen($viewer, $this->people->lock($uid));
 	}
 
 	/** @throws DoesNotExistException no record, or not the viewer's to read */
@@ -627,7 +613,6 @@ class People {
 			'name' => $user?->getDisplayName() ?? $person?->getGivenNames() . ' ' . $person?->getSurnames(),
 			'cargos' => $user === null ? [] : $this->access->cargosOf($user),
 			'complete' => $person !== null && $this->grants->missing($person, $lines, $today) === [],
-			'rut' => $person?->getRut(),
 			'givenNames' => $person?->getGivenNames(),
 			'surnames' => $person?->getSurnames(),
 			'regime' => Regime::inForce($lines, $today)?->value,

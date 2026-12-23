@@ -50,7 +50,7 @@ class ReceiptsTest extends SeamTestCase {
 	public function testRegisteringFilesTheReceiptWhichTheRequestOffersWithItsDaysTheTrailTheDelegationAndTheSignatureLines(): void {
 		$jefatura = self::person();
 		$staff = self::person();
-		$rut = self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
+		self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
 		self::joins($staff, self::$cargo);
 		// Next year's days, as `occ recursos_humanos:grants` writes them on 1 January, so the dates are ahead on any day this runs.
 		$next = self::$year + 1;
@@ -70,7 +70,7 @@ class ReceiptsTest extends SeamTestCase {
 		$written = static fn (string $day): string => sprintf('%d de marzo de %s', (int)substr($day, 8), substr($day, 0, 4));
 		foreach ([
 			self::ESTABLISHMENT, 'Comprobante de permiso', "Folio $folio",
-			'Nombre Valentina Paz Soto Ibarra', "RUT $rut", 'Cargo ' . self::CARGO,
+			'Nombre Valentina Paz Soto Ibarra', 'Cargo ' . self::CARGO,
 			'Tipo de permiso Días administrativos',
 			sprintf('Fechas Del %d al %s', (int)substr($friday, 8), $written($monday)),
 			'Días contados 2 días hábiles',
@@ -83,6 +83,7 @@ class ReceiptsTest extends SeamTestCase {
 		] as $line) {
 			self::assertStringContainsString($line, $text);
 		}
+		self::assertStringNotContainsString('RUT', $text);
 		self::assertStringNotContainsString('Ingresada por', $text, 'the person asked it themselves');
 		self::assertStringNotContainsString('Ingresada después', $text, 'the person asked it ahead of time');
 		self::assertSame(200, self::download($jefatura, self::APP . "/requests/$id/receipt")['status'], 'the Jefatura reads it too');
@@ -95,8 +96,8 @@ class ReceiptsTest extends SeamTestCase {
 	public function testTheReceiptOfARequestHrEnteredAfterItsDaysSaysWhoEnteredItAndIngresadaDespues(): void {
 		$jefatura = self::person();
 		$staff = self::person();
-		$rut = self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
-		$entered = self::sends(self::$officer, ['leaveType' => 'bereavement', 'relationship' => 'child', 'from' => (self::$year - 1) . '-03-02', 'rut' => $rut]);
+		self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
+		$entered = self::sends(self::$officer, ['leaveType' => 'bereavement', 'relationship' => 'child', 'from' => (self::$year - 1) . '-03-02', 'uid' => $staff]);
 		self::assertSame(201, $entered['status'], json_encode($entered['data']));
 		$id = $entered['data']['request']['id'];
 		self::assertSame(201, self::ocs($jefatura, 'POST', self::APP . "/requests/$id/approval")['status']);
@@ -110,12 +111,12 @@ class ReceiptsTest extends SeamTestCase {
 
 	public function testAStandInsApprovalReadsComoSubroganteDeTheJefatura(): void {
 		$jefatura = self::person();
-		$jefaturaRut = self::completes(self::$officer, $jefatura);
+		self::completes(self::$officer, $jefatura);
 		$standIn = self::person();
 		self::completes(self::$officer, $standIn, ['jefatura' => $jefatura]);
 		$staff = self::person();
 		self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
-		self::assertSame(201, self::names(self::$officer, $jefaturaRut, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::$year . '-12-31'])['status']);
+		self::assertSame(201, self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::$year . '-12-31'])['status']);
 
 		$id = self::approvedAndRegistered(self::$officer, $standIn, $staff, 'administrativeDay', self::march(1, 0), self::march(1, 0));
 
@@ -124,12 +125,12 @@ class ReceiptsTest extends SeamTestCase {
 
 	public function testTheSubdirectorsApprovalInPlaceOfAnAbsentDirectorReadsS(): void {
 		$director = $this->inCargo(self::DIRECTOR);
-		$directorRut = self::completes(self::$officer, $director);
+		self::completes(self::$officer, $director);
 		$subdirector = $this->inCargo(self::SUBDIRECTOR);
 		self::completes(self::$officer, $subdirector);
 		// Without a Jefatura, the Director decides; a Sick leave over today makes the Director absent.
 		$staff = self::staff(self::$officer);
-		self::assertSame(201, self::recordsSickLeave(self::$officer, ['rut' => $directorRut, 'from' => self::today(), 'to' => self::today()])['status']);
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $director, 'from' => self::today(), 'to' => self::today()])['status']);
 
 		$id = self::approvedAndRegistered(self::$officer, $subdirector, $staff, 'administrativeDay', self::march(1, 1), self::march(1, 1));
 

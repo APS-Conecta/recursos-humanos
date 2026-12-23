@@ -21,29 +21,25 @@ class RecountTest extends SeamTestCase {
 	private static int $year;
 	/** Loaded with last year's Annual leave, four years of service: its start date is previewed only. */
 	private static string $previewed;
-	private static string $previewedRut;
 	/** Loaded like $previewed: its start date is corrected. */
 	private static string $corrected;
-	private static string $correctedRut;
 
 	public static function setUpBeforeClass(): void {
 		self::$officer = self::person();
 		self::joins(self::$officer, self::HR);
 		self::$year = self::thisYear();
 		self::$previewed = self::person();
-		self::$previewedRut = self::rut();
 		self::$corrected = self::person();
-		self::$correctedRut = self::rut();
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
-		self::fill($path, [self::fourYearsRow(self::$previewed, self::$previewedRut, self::$year), self::fourYearsRow(self::$corrected, self::$correctedRut, self::$year)]);
+		self::fill($path, [self::fourYearsRow(self::$previewed, self::$year), self::fourYearsRow(self::$corrected, self::$year)]);
 		$saved = self::upload(self::$officer, self::LOAD, $path);
 		self::assertSame([201, 2], [$saved['status'], $saved['data']['saved']], json_encode($saved['data']));
 	}
 
 	public function testAStartDateFifteenYearsEarlierPreviewsEachYearsDifferenceAndWritesNothing(): void {
-		$before = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewedRut)['data']['person'];
+		$before = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewed)['data']['person'];
 
-		$preview = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewedRut . '/start-date/recount?startDate=' . self::fifteenYearsEarlier());
+		$preview = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewed . '/start-date/recount?startDate=' . self::fifteenYearsEarlier());
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		// Two years of service last year and three this year are 15 días hábiles; seventeen and eighteen are 20 (Ley 19.378 art. 18).
@@ -51,14 +47,14 @@ class RecountTest extends SeamTestCase {
 			['year' => self::$year - 1, 'leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'days' => 5, 'closed' => false],
 			['year' => self::$year, 'leaveType' => 'annualLeave', 'leaveTypeTitle' => 'Feriado legal', 'measure' => 'days', 'days' => 5, 'closed' => false],
 		], $preview['data']['recount']);
-		$after = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewedRut)['data']['person'];
+		$after = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewed)['data']['person'];
 		self::assertSame([$before['startDate'], $before['movements'], $before['trail']], [$after['startDate'], $after['movements'], $after['trail']], 'a preview writes nothing');
 	}
 
 	public function testConfirmingAStartDateWritesEachYearsDifferenceWithTheReasonAndNotifiesNobody(): void {
 		$start = self::fifteenYearsEarlier();
 
-		$answer = self::ocs(self::$officer, 'POST', self::APP . '/people/' . self::$correctedRut . '/start-date', ['startDate' => $start, 'reason' => self::REASON]);
+		$answer = self::ocs(self::$officer, 'POST', self::APP . '/people/' . self::$corrected . '/start-date', ['startDate' => $start, 'reason' => self::REASON]);
 
 		self::assertSame(200, $answer['status'], json_encode($answer['data']));
 		$person = $answer['data']['person'];
@@ -76,12 +72,12 @@ class RecountTest extends SeamTestCase {
 	}
 
 	public function testARegimeChangeBackToJanuaryPreviewsItsRecountAndTheChangeTakesTheGrantsBack(): void {
-		[$staff, $rut] = self::staffAndRut();
+		$staff = self::staff(self::$officer);
 		$change = ['regime' => 'honorarios', 'from' => self::$year . '-01-01'];
 
-		$preview = self::ocs(self::$officer, 'GET', self::APP . "/people/$rut/regimes/recount?" . http_build_query($change));
-		$movementsBefore = self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['movements'];
-		$answer = self::ocs(self::$officer, 'POST', self::APP . "/people/$rut/regimes", $change + ['reason' => 'Contrato a honorarios desde enero, no en planta.']);
+		$preview = self::ocs(self::$officer, 'GET', self::APP . "/people/$staff/regimes/recount?" . http_build_query($change));
+		$movementsBefore = self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['movements'];
+		$answer = self::ocs(self::$officer, 'POST', self::APP . "/people/$staff/regimes", $change + ['reason' => 'Contrato a honorarios desde enero, no en planta.']);
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		self::assertSame([[self::$year, 'annualLeave', -15], [self::$year, 'administrativeDay', -6], [self::$year, 'training', -5]],
@@ -93,7 +89,7 @@ class RecountTest extends SeamTestCase {
 	}
 
 	public function testARegimeChangeDatedLastYearPreviewsLastYearsDifferenceToo(): void {
-		$preview = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewedRut . '/regimes/recount?'
+		$preview = self::ocs(self::$officer, 'GET', self::APP . '/people/' . self::$previewed . '/regimes/recount?'
 			. http_build_query(['regime' => 'honorarios', 'from' => (self::$year - 1) . '-01-01']));
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
@@ -103,9 +99,9 @@ class RecountTest extends SeamTestCase {
 	}
 
 	public function testABalanceCorrectionIsAMovementWithItsReasonInThePersonsTrail(): void {
-		[$staff, $rut] = self::staffAndRut();
+		$staff = self::staff(self::$officer);
 
-		$answer = self::ocs(self::$officer, 'POST', self::APP . "/people/$rut/corrections",
+		$answer = self::ocs(self::$officer, 'POST', self::APP . "/people/$staff/corrections",
 			['leaveType' => 'administrativeDay', 'period' => self::$year, 'days' => -1.5, 'reason' => 'Día y medio tomado antes de la app, folio en papel 112.']);
 
 		self::assertSame(201, $answer['status'], json_encode($answer['data']));
@@ -139,20 +135,20 @@ class RecountTest extends SeamTestCase {
 	 * @dataProvider wrongCorrections
 	 */
 	public function testABalanceCorrectionIsRefusedWithTheReason(array $change, int $status, string $message): void {
-		[$staff, $rut] = self::staffAndRut();
-		$before = self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['movements'];
+		$staff = self::staff(self::$officer);
+		$before = self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['movements'];
 
-		$answer = self::ocs(self::$officer, 'POST', self::APP . "/people/$rut/corrections",
+		$answer = self::ocs(self::$officer, 'POST', self::APP . "/people/$staff/corrections",
 			array_replace(['leaveType' => 'annualLeave', 'period' => self::$year, 'days' => 1, 'reason' => 'Corrección.'], $change));
 
 		self::assertSame([$status, $message], [$answer['status'], $answer['data']['message'] ?? null]);
-		self::assertSame($before, self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['movements']);
+		self::assertSame($before, self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['movements']);
 	}
 
 	public function testAnHourBalanceIsCorrectedInHoursUpToAYearsHours(): void {
-		[$staff, $rut] = self::staffAndRut();
+		$staff = self::staff(self::$officer);
 		$type = self::adds(self::$officer, ['name' => 'Horas de compensación ' . bin2hex(random_bytes(2)), 'measure' => 'hours', 'perYear' => 16])['data']['localLeaveType']['id'];
-		$path = self::APP . "/people/$rut/corrections";
+		$path = self::APP . "/people/$staff/corrections";
 
 		$above = self::ocs(self::$officer, 'POST', $path, ['leaveType' => $type, 'period' => self::$year, 'days' => 8784.5, 'reason' => 'Corrección.']);
 		$corrected = self::ocs(self::$officer, 'POST', $path, ['leaveType' => $type, 'period' => self::$year, 'days' => 2.5, 'reason' => 'Horas trabajadas en campaña de vacunación.']);
@@ -163,8 +159,8 @@ class RecountTest extends SeamTestCase {
 	}
 
 	public function testAStartDateCorrectionIsRefusedWithTheReason(): void {
-		[$staff, $rut] = self::staffAndRut();
-		$path = self::APP . "/people/$rut/start-date";
+		$staff = self::staff(self::$officer);
+		$path = self::APP . "/people/$staff/start-date";
 
 		$answers = [
 			'not a day' => self::ocs(self::$officer, 'POST', $path, ['startDate' => '2019-02-30', 'reason' => 'Corrección.']),
@@ -183,15 +179,15 @@ class RecountTest extends SeamTestCase {
 			'a preview of no day' => [422, 'Elige la fecha de ingreso.'],
 			'a preview of the same day' => [422, 'Esa ya es su fecha de ingreso.'],
 		], array_map(static fn (array $answer): array => [$answer['status'], $answer['data']['message'] ?? null], $answers));
-		self::assertSame('2019-03-04', self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['startDate']);
+		self::assertSame('2019-03-04', self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['startDate']);
 	}
 
 	public function testARegimeChangeAndItsPreviewAreRefusedWithTheReason(): void {
-		[, $rut] = self::staffAndRut();
-		$preview = static fn (string $regime, string $from): array => self::ocs(self::$officer, 'GET', self::APP . "/people/$rut/regimes/recount?" . http_build_query(['regime' => $regime, 'from' => $from]));
+		$staff = self::staff(self::$officer);
+		$preview = static fn (string $regime, string $from): array => self::ocs(self::$officer, 'GET', self::APP . "/people/$staff/regimes/recount?" . http_build_query(['regime' => $regime, 'from' => $from]));
 
 		$answers = [
-			'a reason too long' => self::ocs(self::$officer, 'POST', self::APP . "/people/$rut/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-01-01', 'reason' => str_repeat('a', 1001)]),
+			'a reason too long' => self::ocs(self::$officer, 'POST', self::APP . "/people/$staff/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-01-01', 'reason' => str_repeat('a', 1001)]),
 			'a preview of no Regime' => $preview('contrata', self::$year . '-01-01'),
 			'a preview of no day' => $preview('honorarios', self::$year . '-02-30'),
 			'a preview of the same Regime' => $preview('estatutoAps', self::$year . '-01-01'),
@@ -207,20 +203,20 @@ class RecountTest extends SeamTestCase {
 			'a preview on a line\'s date' => [422, 'Ya hay un régimen desde esa fecha.'],
 			'a preview before the first line' => [422, 'Esa fecha es anterior al primer régimen de la ficha.'],
 		], array_map(static fn (array $answer): array => [$answer['status'], $answer['data']['message'] ?? null], $answers));
-		self::assertCount(1, self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['regimes']);
+		self::assertCount(1, self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['regimes']);
 	}
 
-	public function testOnlyHrCorrectsAndPreviewsAndNobodyReachesAnUnknownRut(): void {
-		[$staff, $rut] = self::staffAndRut();
-		$unknown = self::rut();
-		$calls = static fn (string $rut): array => [
-			['GET', self::APP . "/people/$rut/start-date/recount?startDate=2018-03-04", null],
-			['POST', self::APP . "/people/$rut/start-date", ['startDate' => '2018-03-04', 'reason' => 'Corrección.']],
-			['GET', self::APP . "/people/$rut/regimes/recount?regime=honorarios&from=" . self::$year . '-01-01', null],
-			['POST', self::APP . "/people/$rut/corrections", ['leaveType' => 'annualLeave', 'period' => self::$year, 'days' => 1, 'reason' => 'Corrección.']],
+	public function testOnlyHrCorrectsAndPreviewsAndNobodyReachesAnUnknownAccount(): void {
+		$staff = self::staff(self::$officer);
+		$unknown = self::nobody();
+		$calls = static fn (string $staff): array => [
+			['GET', self::APP . "/people/$staff/start-date/recount?startDate=2018-03-04", null],
+			['POST', self::APP . "/people/$staff/start-date", ['startDate' => '2018-03-04', 'reason' => 'Corrección.']],
+			['GET', self::APP . "/people/$staff/regimes/recount?regime=honorarios&from=" . self::$year . '-01-01', null],
+			['POST', self::APP . "/people/$staff/corrections", ['leaveType' => 'annualLeave', 'period' => self::$year, 'days' => 1, 'reason' => 'Corrección.']],
 		];
 
-		foreach ($calls($rut) as [$method, $path, $body]) {
+		foreach ($calls($staff) as [$method, $path, $body]) {
 			$answer = self::ocs($staff, $method, $path, $body);
 			self::assertSame([403, 'Solo Recursos Humanos completa y cambia las fichas del personal.'], [$answer['status'], $answer['data']['message']], "$method $path");
 		}
@@ -228,13 +224,7 @@ class RecountTest extends SeamTestCase {
 			$answer = self::ocs(self::$officer, $method, $path, $body);
 			self::assertSame([404, 'No encontramos a esa persona.'], [$answer['status'], $answer['data']['message']], "$method $path");
 		}
-		self::assertSame('2019-03-04', self::ocs(self::$officer, 'GET', self::APP . "/people/$rut")['data']['person']['startDate']);
-	}
-
-	/** @return array{string, string} a fresh account under the Estatuto APS since 2019, completed by HR, and its RUT */
-	private static function staffAndRut(): array {
-		$staff = self::staff(self::$officer);
-		return [$staff, self::entry(self::$officer, $staff)['rut']];
+		self::assertSame('2019-03-04', self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['startDate']);
 	}
 
 	/**

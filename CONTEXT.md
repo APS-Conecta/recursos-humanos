@@ -10,6 +10,11 @@ The suite's own app where staff ask for leave and see their days, and where the 
 record of leave, ratings and career scores.
 _Avoid_: RRHH app, portal del funcionario
 
+**Record** (ficha):
+A person's record for all of «Recursos Humanos», one per account, which keys it (ADR 0007): what the establishment
+keeps about them, of which their days are the first part.
+_Avoid_: legajo, expediente
+
 **HR officer** (encargado/a de Recursos Humanos):
 A person whose Cargo is Recursos Humanos; keeps the record and registers what was approved.
 _Avoid_: admin, administrador
