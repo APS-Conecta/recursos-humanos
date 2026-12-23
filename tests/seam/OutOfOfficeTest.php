@@ -209,16 +209,4 @@ class OutOfOfficeTest extends SeamTestCase {
 			'message' => sprintf('Ausente hasta el %d de %s de %s.', $day->format('j'), self::MONTHS[(int)$day->format('n') - 1], $day->format('Y')),
 			'replacementUserId' => $replacement];
 	}
-
-	/** @return array<string, mixed>|null the person's out-of-office as Nextcloud's API answers it, without its id and account */
-	private static function outOfOffice(string $person): ?array {
-		$answer = self::ocs($person, 'GET', '/apps/dav/api/v1/outOfOffice/' . rawurlencode($person));
-		if ($answer['status'] === 404) {
-			return null;
-		}
-		self::assertSame(200, $answer['status'], json_encode($answer['data']));
-		$read = array_intersect_key($answer['data'], ['firstDay' => 0, 'lastDay' => 0, 'status' => 0, 'message' => 0, 'replacementUserId' => 0]);
-		// Nextcloud answers no replacement as an empty string.
-		return array_replace($read, ['replacementUserId' => $read['replacementUserId'] ?: null]);
-	}
 }

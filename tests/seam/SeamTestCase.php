@@ -355,6 +355,18 @@ abstract class SeamTestCase extends TestCase {
 		return $id;
 	}
 
+	/** @return array<string, mixed>|null the person's out-of-office as Nextcloud's API answers it, without its id and account */
+	protected static function outOfOffice(string $person): ?array {
+		$answer = self::ocs($person, 'GET', '/apps/dav/api/v1/outOfOffice/' . rawurlencode($person));
+		if ($answer['status'] === 404) {
+			return null;
+		}
+		self::assertSame(200, $answer['status'], json_encode($answer['data']));
+		$read = array_intersect_key($answer['data'], ['firstDay' => 0, 'lastDay' => 0, 'status' => 0, 'message' => 0, 'replacementUserId' => 0]);
+		// Nextcloud answers no replacement as an empty string.
+		return array_replace($read, ['replacementUserId' => $read['replacementUserId'] ?: null]);
+	}
+
 	/**
 	 * «Registrar licencia médica» with these fields, as $viewer.
 	 *

@@ -80,8 +80,8 @@ class AbsencesCalendarTest extends SeamTestCase {
 		$sick = self::person();
 		$today = self::today();
 		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => self::completes(self::$officer, $sick), 'from' => $today, 'to' => $today])['status']);
-		$away = self::ocs($sick, 'GET', '/apps/dav/api/v1/outOfOffice/' . rawurlencode($sick));
-		self::assertSame([200, 'Ausente', $today], [$away['status'], $away['data']['status'] ?? null, $away['data']['lastDay'] ?? null],
+		$away = self::outOfOffice($sick);
+		self::assertSame(['Ausente', $today], [$away['status'] ?? null, $away['lastDay'] ?? null],
 			'the person on Sick leave reads «Ausente», as on any absence');
 		$calendar = self::absencesCalendar($jefatura);
 		self::assertNotNull($calendar);
