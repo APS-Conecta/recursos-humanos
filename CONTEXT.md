@@ -184,6 +184,12 @@ The read-only calendar, open only to the Jefaturas and the Dirección, that show
 and «Ausente», never its reason.
 _Avoid_: calendario de vacaciones, agenda
 
+**Out-of-office** («Ausente»):
+Nextcloud's out-of-office that the app sets on a person's current or next absence: an approved or Registered Request,
+a Sick leave or an acknowledged Absence notice, absences with only non-working days between them read as one. It
+reads «Ausente hasta el …», never the reason, and names the Jefatura's Stand-in; one the person set is left alone.
+_Avoid_: respuesta automática
+
 ### Ratings and career
 
 **Rating** (calificación):

@@ -20,6 +20,7 @@ use OCA\RecursosHumanos\Db\RuleVersion;
 use OCA\RecursosHumanos\Db\StandIn;
 use OCA\RecursosHumanos\Db\StandInMapper;
 use OCA\RecursosHumanos\Forbidden;
+use OCA\RecursosHumanos\OutOfOffice\OutOfOffice;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
@@ -83,6 +84,7 @@ class Deciders {
 		private IUserManager $users,
 		private ITimeFactory $time,
 		private Audit $audit,
+		private OutOfOffice $outOfOffice,
 	) {
 	}
 
@@ -197,6 +199,7 @@ class Deciders {
 		$this->standIns->insert($named);
 		$this->notices->named($named, $this->accounts->name($uid));
 		$this->audit->log('Stand-in %d named', $named->getId());
+		$this->outOfOffice->sync($uid);
 		return $named;
 	}
 
