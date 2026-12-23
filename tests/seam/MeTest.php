@@ -21,7 +21,7 @@ class MeTest extends SeamTestCase {
 		$answer = self::ocs($staff, 'GET', self::ME);
 
 		self::assertSame(200, $answer['status']);
-		self::assertSame(['uid' => $staff, 'roles' => self::NO_ROLE, 'person' => null], $answer['data'], 'no record yet: «Mis días» stays empty');
+		self::assertSame([$staff, self::NO_ROLE, $staff], [$answer['data']['uid'], $answer['data']['roles'], $answer['data']['person']['uid'] ?? null], '«Mis días» reads their record');
 	}
 
 	public function testRecursosHumanosCargoMakesAnHrOfficer(): void {

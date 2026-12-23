@@ -148,33 +148,83 @@ abstract class SeamTestCase extends TestCase {
 	}
 
 	/**
-	 * A complete record for the account, with these fields changed.
+	 * What completes() gives a record, with these fields changed.
 	 *
 	 * @param array<string, mixed> $change
 	 * @return array<string, mixed>
 	 */
-	protected static function record(string $uid, array $change = []): array {
-		return array_replace(['uid' => $uid, 'startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => false, 'jefatura' => null,
-			'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $change);
+	protected static function record(array $change = []): array {
+		return array_replace(['startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => false, 'jefatura' => null,
+			'regime' => 'estatutoAps'], $change);
 	}
 
 	/**
-	 * The HR officer completes the account's record, with these fields changed.
+	 * The HR officer corrects the account's default record to record()'s values, with these fields
+	 * changed: the Regime on the start date, then prior public service, the start date, which the
+	 * Regime line moves with, the shift and the Jefatura.
 	 *
 	 * @param array<string, mixed> $change
 	 * @return string the account
 	 */
 	protected static function completes(string $officer, string $uid, array $change = []): string {
-		$answer = self::ocs($officer, 'POST', '/apps/recursos_humanos/api/v1/people', self::record($uid, $change));
-		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		$record = self::record($change);
+		$path = self::APP . '/people/' . rawurlencode($uid);
+		$corrects = static function (string $route, array $body) use ($officer, $path): void {
+			$answer = self::ocs($officer, 'POST', "$path/$route", $body);
+			// A correction through the Recount answers 200, any other change 201.
+			self::assertContains($answer['status'], [200, 201], "$route: " . json_encode($answer['data']));
+		};
+		$reason = ['reason' => 'Datos de la ficha de prueba.'];
+		if ($record['regime'] !== 'estatutoAps') {
+			$corrects('regimes', ['regime' => $record['regime'], 'from' => self::today()] + $reason);
+		}
+		if ($record['priorMonths'] !== 0) {
+			$corrects('prior-service', ['priorMonths' => $record['priorMonths']] + $reason);
+		}
+		if ($record['startDate'] !== self::today()) {
+			$corrects('start-date', ['startDate' => $record['startDate']] + $reason);
+		}
+		if ($record['shift']) {
+			$corrects('shift', ['shift' => true]);
+		}
+		if ($record['jefatura'] !== null) {
+			$corrects('jefatura', ['jefatura' => $record['jefatura']]);
+		}
 		return $uid;
 	}
 
-	/** A fresh account under the Estatuto APS since 2019 whose record the HR officer completes, without a Jefatura, so the Director decides its Requests. */
+	/** A fresh account under the Estatuto APS since 2019, as completes() corrects it, without a Jefatura, so the Director decides its Requests. */
 	protected static function staff(string $officer): string {
 		$staff = self::person();
 		self::completes($officer, $staff);
 		return $staff;
+	}
+
+	/**
+	 * Fresh enabled accounts without a record, as ones enabled again: created while the app was off
+	 * and disabled while it comes back, so neither its repair steps nor its listener see them.
+	 *
+	 * @return list<string>
+	 */
+	protected static function withoutRecord(int $count): array {
+		self::occ('app:disable', 'recursos_humanos');
+		try {
+			$accounts = array_map(static fn (): string => self::person(), range(1, $count));
+			foreach ($accounts as $uid) {
+				self::occ('user:disable', $uid);
+			}
+		} finally {
+			self::occ('app:enable', 'recursos_humanos');
+		}
+		foreach ($accounts as $uid) {
+			self::occ('user:enable', $uid);
+		}
+		// A web worker may have read the app as off: wait until it answers for it again.
+		for ($deadline = time() + 30; self::ocs(null, 'GET', self::APP . '/me')['status'] !== 401;) {
+			self::assertLessThan($deadline, time(), 'the app answers again');
+			usleep(200_000);
+		}
+		return $accounts;
 	}
 
 	/** An account id nobody has. */
@@ -564,6 +614,11 @@ abstract class SeamTestCase extends TestCase {
 	 */
 	protected static function legal(array $balances): array {
 		return array_slice($balances, 0, 3);
+	}
+
+	/** @return array<string, mixed> the record as HR reads it */
+	protected static function recordOf(string $officer, string $uid): array {
+		return self::ocs($officer, 'GET', self::APP . "/people/$uid")['data']['person'];
 	}
 
 	/** @return array<string, mixed> the person's entry in «Personal», as $viewer sees it */

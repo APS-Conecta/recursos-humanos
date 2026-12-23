@@ -30,9 +30,7 @@ class RecountTest extends SeamTestCase {
 		self::$officer = self::person();
 		self::joins(self::$officer, self::HR);
 		self::$year = self::thisYear();
-		self::$previewed = self::person();
-		self::$corrected = self::person();
-		self::$priorCorrected = self::person();
+		[self::$previewed, self::$corrected, self::$priorCorrected] = self::withoutRecord(3);
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		self::fill($path, [self::fourYearsRow(self::$previewed, self::$year), self::fourYearsRow(self::$corrected, self::$year), self::fourYearsRow(self::$priorCorrected, self::$year)]);
 		$saved = self::upload(self::$officer, self::LOAD, $path);
@@ -254,6 +252,7 @@ class RecountTest extends SeamTestCase {
 
 	public function testARegimeChangeAndItsPreviewAreRefusedWithTheReason(): void {
 		$staff = self::staff(self::$officer);
+		self::ocs(self::$officer, 'POST', self::APP . "/people/$staff/regimes", ['regime' => 'honorarios', 'from' => self::$year . '-06-01', 'reason' => 'Cambio de contrato.']);
 		$preview = static fn (string $regime, string $from): array => self::ocs(self::$officer, 'GET', self::APP . "/people/$staff/regimes/recount?" . http_build_query(['regime' => $regime, 'from' => $from]));
 
 		$answers = [
@@ -261,7 +260,7 @@ class RecountTest extends SeamTestCase {
 			'a preview of no Regime' => $preview('contrata', self::$year . '-01-01'),
 			'a preview of no day' => $preview('honorarios', self::$year . '-02-30'),
 			'a preview of the same Regime' => $preview('estatutoAps', self::$year . '-01-01'),
-			'a preview on a line\'s date' => $preview('honorarios', '2019-03-04'),
+			'a preview on a line\'s date' => $preview('estatutoAps', self::$year . '-06-01'),
 			'a preview before the first line' => $preview('honorarios', '2019-03-03'),
 		];
 
@@ -273,7 +272,7 @@ class RecountTest extends SeamTestCase {
 			'a preview on a line\'s date' => [422, 'Ya hay un régimen desde esa fecha.'],
 			'a preview before the first line' => [422, 'Esa fecha es anterior al primer régimen de la ficha.'],
 		], array_map(static fn (array $answer): array => [$answer['status'], $answer['data']['message'] ?? null], $answers));
-		self::assertCount(1, self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['regimes']);
+		self::assertCount(2, self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['regimes']);
 	}
 
 	public function testOnlyHrCorrectsAndPreviewsAndNobodyReachesAnUnknownAccount(): void {

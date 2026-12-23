@@ -80,7 +80,7 @@ class YearCloseTest extends SeamTestCase {
 		self::$returning = self::staff(self::$officer);
 		self::accumulates(self::$returning);
 
-		self::$loaded = self::person();
+		[self::$loaded] = self::withoutRecord(1);
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
 		self::fill($path, [self::fourYearsRow(self::$loaded, self::$year)]);
@@ -108,7 +108,7 @@ class YearCloseTest extends SeamTestCase {
 
 		self::$recounted = self::person();
 		self::completes(self::$officer, self::$recounted,
-			['startDate' => (self::$year - 4) . '-03-04', 'regimeFrom' => (self::$year - 4) . '-03-04', 'priorMonths' => 0]);
+			['startDate' => (self::$year - 4) . '-03-04', 'priorMonths' => 0]);
 
 		self::occ('recursos_humanos:lapse-warnings', '--date=' . self::$year . '-11-02');
 		self::$closed = self::occ('recursos_humanos:year-close', '--date=' . self::$next . '-01-01');

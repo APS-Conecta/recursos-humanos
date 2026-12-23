@@ -25,7 +25,7 @@ class OverviewTest extends SeamTestCase {
 	private static string $member;
 	private static string $group;
 	private static int $year;
-	/** @var array<string, string> what the writes fill in: a colleague's account, their pending Request, an account without a record and a Local leave type */
+	/** @var array<string, string> what the writes fill in: a colleague's account, their pending Request, another account and a Local leave type */
 	private static array $writable = [];
 
 	public static function setUpBeforeClass(): void {
@@ -114,8 +114,6 @@ class OverviewTest extends SeamTestCase {
 		$registers = 'Solo Recursos Humanos registra las solicitudes.';
 		$local = 'Solo Recursos Humanos agrega y cambia los permisos locales.';
 		return [
-			'complete a record' => ['POST', '/people', ['uid' => '{uid}', 'startDate' => '2019-03-04',
-				'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $hr],
 			'change a Regime' => ['POST', '/people/{colleague}/regimes', ['regime' => 'honorarios', 'from' => '2020-01-01', 'reason' => 'Cambio'], $hr],
 			'correct a start date' => ['POST', '/people/{colleague}/start-date', ['startDate' => '2018-03-04', 'reason' => 'Corrección'], $hr],
 			'correct a Balance' => ['POST', '/people/{colleague}/corrections', ['leaveType' => 'annualLeave', 'period' => 2020, 'days' => 1, 'reason' => 'Corrección'], $hr],
@@ -146,7 +144,7 @@ class OverviewTest extends SeamTestCase {
 	 * @param array<string, mixed> $body
 	 */
 	public function testAnOverviewGroupMemberWritesNothing(string $method, string $path, array $body, string $refusal): void {
-		// One colleague, their pending Request, an account without a record and a Local leave type serve every write, as each is refused.
+		// One colleague, their pending Request, another account and a Local leave type serve every write, as each is refused.
 		if (self::$writable === []) {
 			$colleague = self::person();
 			self::completes(self::$officer, $colleague, ['jefatura' => self::person()]);
@@ -161,7 +159,6 @@ class OverviewTest extends SeamTestCase {
 
 		self::assertSame([403, ['message' => $refusal]], self::answer($answer));
 		self::assertSame('pending', self::ocs(self::$officer, 'GET', self::APP . '/requests/' . self::$writable['{id}'])['data']['request']['state'], 'the Request is as it was');
-		self::assertNull(self::ocs(self::$writable['{uid}'], 'GET', self::APP . '/me')['data']['person'], 'no record was written');
 	}
 
 	public function testTotalsCountTheDaysOfEachLeaveTypeByTheRequestsDatesPerJefaturaWithoutWithdrawnOnesOrSickLeave(): void {

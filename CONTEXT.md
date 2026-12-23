@@ -12,7 +12,8 @@ _Avoid_: RRHH app, portal del funcionario
 
 **Record** (ficha):
 A person's record for all of «Recursos Humanos», one per account, which keys it (ADR 0007): what the establishment
-keeps about them, of which their days are the first part. Its name is the account's name, kept once the account is deleted.
+keeps about them, of which their days are the first part. Every enabled account has one, which the app makes with
+default values for HR to correct. Its name is the account's name, kept once the account is deleted.
 _Avoid_: legajo, expediente
 
 **HR officer** (encargado/a de Recursos Humanos):

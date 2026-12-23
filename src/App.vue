@@ -120,7 +120,7 @@ export default {
 		view: LINKS[window.location.hash.slice(1)] ?? 'my-days',
 		uid: '',
 		roles: { hrOfficer: false, director: false, subdirector: false, jefatura: false, standIn: false, overview: false, administrator: false },
-		/** The viewer's own record, for who decides their Requests; null until HR completes it. */
+		/** The viewer's own record, for who decides their Requests; null until the app makes it. */
 		person: null,
 		/** How many Requests wait for the viewer's decision, and how many approved ones for HR to register, by page. */
 		counters: { decisions: 0, registrations: 0 },

@@ -39,7 +39,7 @@ use OCP\IUserManager;
  * - **The template** has a «Personas» row for each enabled account without a record, prefilled
  *   with its account and name, and an «Instrucciones» sheet that also lists the accounts the
  *   Jefatura dropdown offers; the Régimen and Jefatura dropdowns refuse other values.
- * - **A row is checked as «Completar ficha» checks a record** (People::draft), and also refused
+ * - **A row is checked as a new record** (People::draft), and also refused
  *   when its account came in an earlier row, or when a Balance is not between 0 and what
  *   its period's year grants the person by today, in whole or half steps. A row with nothing
  *   typed but its account and name is left out.

@@ -139,12 +139,12 @@ class RequestsTest extends SeamTestCase {
 			self::answer($overlap));
 	}
 
-	public function testNobodyAsksBeforeHrCompletesTheirRecordNorAsksAnnualLeaveBeforeTheirFirstYear(): void {
-		self::assertSame([422, ['message' => 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.']],
-			self::answer(self::asks(self::person(), 'administrativeDay', self::march(1, 0), self::march(1, 0))));
+	public function testNobodyAsksBeforeTheirRecordIsMadeNorAsksAnnualLeaveBeforeTheirFirstYear(): void {
+		self::assertSame([422, ['message' => 'Tu ficha todavía no está lista: vuelve a intentarlo en una hora.']],
+			self::answer(self::asks(self::withoutRecord(1)[0], 'administrativeDay', self::march(1, 0), self::march(1, 0))));
 
 		$year = self::$year;
-		$newcomer = self::completed(self::$jefatura, ['startDate' => "$year-01-01", 'regimeFrom' => "$year-01-01", 'priorMonths' => 0]);
+		$newcomer = self::completed(self::$jefatura, ['startDate' => "$year-01-01", 'priorMonths' => 0]);
 
 		self::assertSame([422, ['message' => sprintf('Tendrás feriado legal desde el 2 de enero de %d, al cumplir más de un año de servicio.', $year + 1)]],
 			self::answer(self::asks($newcomer, 'annualLeave', self::march(2, 0), self::march(2, 0))));
@@ -508,13 +508,13 @@ class RequestsTest extends SeamTestCase {
 	public function testOnlyAPersonWithAnnualLeaveLeftAsksForAnAccumulation(): void {
 		$year = self::$year;
 		$asks = static fn (string $person): array => self::answer(self::sendsAccumulation($person));
-		self::assertSame([422, ['message' => 'Recursos Humanos todavía no completa tu ficha: cuando lo haga, podrás pedir días.']], $asks(self::person()));
+		self::assertSame([422, ['message' => 'Tu ficha todavía no está lista: vuelve a intentarlo en una hora.']], $asks(self::withoutRecord(1)[0]));
 		self::assertSame([422, ['message' => 'Estás a honorarios: sin feriado legal ni días administrativos. Para ausentarte, envía un aviso de ausencia a tu jefatura.']],
 			$asks(self::completed(self::$jefatura, ['regime' => 'honorarios'])));
 		self::assertSame([422, ['message' => sprintf('Tendrás feriado legal desde el 2 de enero de %d, al cumplir más de un año de servicio.', $year + 1)]],
-			$asks(self::completed(self::$jefatura, ['startDate' => "$year-01-01", 'regimeFrom' => "$year-01-01", 'priorMonths' => 0])));
+			$asks(self::completed(self::$jefatura, ['startDate' => "$year-01-01", 'priorMonths' => 0])));
 		self::assertSame([422, ['message' => "Recursos Humanos aún no fija tus días administrativos de $year: ingresaste a mitad de año."]],
-			$asks(self::completed(self::$jefatura, ['startDate' => "$year-03-02", 'regimeFrom' => "$year-03-02", 'priorMonths' => 0])));
+			$asks(self::completed(self::$jefatura, ['startDate' => "$year-03-02", 'priorMonths' => 0])));
 		$person = self::completed(self::$jefatura);
 		self::assertSame(201, self::asks($person, 'annualLeave', self::weekdayOf('february', 1, 0), self::weekdayOf('february', 3, 4))['status'], 'all 15 days in flight');
 
@@ -848,6 +848,7 @@ class RequestsTest extends SeamTestCase {
 
 		$types = array_column(self::ocs($person, 'GET', self::API . '/leave-types')['data']['leaveTypes'], 'id');
 		self::assertSame('absenceNotice', end($types), '«Nueva solicitud» lists the Absence notice last');
+		$before = self::movementsOf($person);
 		$informed = self::asks($person, 'absenceNotice', self::march(1, 4), self::march(2, 0));
 
 		self::assertSame(201, $informed['status'], json_encode($informed['data']));
@@ -855,7 +856,7 @@ class RequestsTest extends SeamTestCase {
 		$id = $notice['id'];
 		self::assertSame(['informed', 'Aviso de ausencia', 'corridos', 4, []], [$notice['state'], $notice['leaveTypeTitle'], $notice['unit'], $notice['days'], $notice['available']]);
 		self::assertSame([['kind' => 'informed', 'actor' => $person, 'capacity' => null, 'delegation' => null, 'note' => null]], self::trail($notice));
-		self::assertSame([], self::ocs($person, 'GET', self::API . '/me')['data']['person']['movements'], 'a notice writes no Movement');
+		self::assertSame($before, self::movementsOf($person), 'a notice writes no Movement');
 		self::assertSame($person . ' informa una ausencia', self::notification(self::$jefatura, $id)['subject'] ?? null);
 		self::assertContains($id, self::toDecide(self::$jefatura), '«Por decidir» lists the notice');
 

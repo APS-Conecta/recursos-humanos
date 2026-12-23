@@ -43,19 +43,22 @@ use OCP\IUserManager;
 /**
  * People (recursos-humanos#1, People): the person record and its «Falta completar» state.
  *
- * - **Every enabled account** is in «Personal»; one without a record is «Falta completar» until HR
- *   completes it, and so is a record still missing what HR sets by hand (a mid-year joiner's
+ * - **Every enabled account has a record** (#114), which the app makes with default values when
+ *   the account is created, on upgrade and in the hourly run (giveDefaultRecords()); HR corrects
+ *   it. A record is «Falta completar» while it misses what HR sets by hand (a mid-year joiner's
  *   Administrative days, Grants). A retired (disabled) account stays listed only while it has a
  *   record, and a record outlives its account: nothing is ever deleted.
- * - **Completing a record grants the year** (Grants), and the record shows its Movements,
+ * - **A new record grants the year** (Grants), and the record shows its Movements,
  *   this year's Balances and Available days, and who decides the person's Requests.
  * - **The account keys the record** (ADR 0007), which keeps a copy of the account's name.
- * - **A Regime change is a new dated line**; the earlier ones stay.
+ * - **A Regime change is a new dated line**; the earlier ones stay. The line that began on the
+ *   start date is the record's own: a start date correction moves it (carried()) and a change
+ *   dated on it replaces its Regime (newLine()).
  * - **A start date or prior public service correction, or a Regime change, goes through the Recount** (#18): HR previews
  *   each year's difference in the grants, and confirming writes it with HR's reason, without
  *   notifications (Recount).
  * - **HR corrects a Balance** with a required reason, as a correction Movement (ADR 0001).
- * - **The record keeps its own trail**: who completed it, who changed its Regime, when and why,
+ * - **The record keeps its own trail**: who made it, who changed its Regime, when and why,
  *   who assigned its Jefatura and who changed its shift; a new Jefatura decides the pending
  *   Requests at once (Deciders).
  * - **A Jefatura's record lists their Stand-ins** with the date ranges HR named (Deciders).
@@ -64,7 +67,7 @@ use OCP\IUserManager;
  *   decision and the next absences (Deciders, Requests).
  * - **«Personal»** (#15) lists each record with this year's Balances, Available days and Years
  *   of service.
- * - **The Initial load** (#19) completes records as «Completar ficha» does, through draft() and
+ * - **The Initial load** (#19) writes the record of an account that has none, through draft() and
  *   save() (InitialLoad).
  * - **Only HR writes**; everyone reads their own record, a Jefatura or an active Stand-in their
  *   team's, and HR and the Overview groups everyone's (Access).
@@ -82,6 +85,10 @@ class People {
 
 	/** The trail's kinds of step. */
 	private const COMPLETED = 'completed';
+	/** The first step of a record the app made with default values, whose actor is APP. */
+	private const DEFAULTS = 'default';
+	/** The actor of what the app does on its own: no account has an empty uid. */
+	private const APP = '';
 	private const REGIME = 'regime';
 	private const JEFATURA = 'jefatura';
 	private const START_DATE = 'startDate';
@@ -209,7 +216,7 @@ class People {
 	}
 
 	/**
-	 * The viewer's own record, as «Mis días» shows it; null while HR has not completed it.
+	 * The viewer's own record, as «Mis días» shows it; null until the app has made it.
 	 *
 	 * @return RecursosHumanosPerson|null
 	 */
@@ -219,27 +226,47 @@ class People {
 	}
 
 	/**
-	 * «Completar ficha»: HR writes the record of an account that has none, with its first Regime
-	 * line, and the year's grants due by today.
+	 * Gives every enabled account without a record its default one (giveDefaultRecord()).
 	 *
-	 * @return RecursosHumanosPerson
-	 * @throws Forbidden not an HR officer
-	 * @throws DoesNotExistException no such account
-	 * @throws Refused see draft()
+	 * @return int how many records were made
 	 */
-	public function complete(string $actor, string $uid, string $startDate,
-		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
-		$this->mustWrite($actor);
-		if (!$this->users->userExists($uid)) {
-			throw new DoesNotExistException(self::NO_ACCOUNT);
+	public function giveDefaultRecords(string $day): int {
+		$recorded = [];
+		foreach ($this->people->all() as $person) {
+			$recorded[$person->getUid()] = true;
 		}
-		[$person, $line] = $this->draft($uid, $startDate, $regime, $regimeFrom, $priorMonths, $shift, $jefatura);
-		$this->save($actor, $person, $line);
-		return $this->view($person);
+		$made = 0;
+		$this->users->callForAllUsers(function (IUser $user) use ($day, $recorded, &$made): void {
+			if (!isset($recorded[$user->getUID()]) && $this->giveDefaultRecord($user, $day)) {
+				$made++;
+			}
+		});
+		return $made;
 	}
 
 	/**
-	 * The record «Completar ficha» would write for an account, with its first Regime line, checked
+	 * Gives an enabled account without a record one with the default values: it starts on $day,
+	 * under the Estatuto APS from then, with no prior public service, shift or Jefatura, and holds
+	 * the grants due by $day.
+	 *
+	 * @return bool whether a record was made
+	 */
+	public function giveDefaultRecord(IUser $user, string $day): bool {
+		$uid = $user->getUID();
+		if (!$user->isEnabled() || $this->people->byUid($uid) !== null) {
+			return false;
+		}
+		$person = new Person();
+		$person->setUid($uid);
+		$person->setName($user->getDisplayName());
+		$person->setStartDate($day);
+		$person->setPriorMonths(0);
+		$person->setShift(false);
+		return $this->insert($person, $this->line($uid, Regime::EstatutoAps->value, $day), self::DEFAULTS, self::APP, null, $day);
+	}
+
+	/**
+	 * The Initial load's record of an account that has none, with its first Regime line, checked
 	 * and not saved (save() saves it).
 	 *
 	 * @return array{Person, RegimeLine}
@@ -276,31 +303,45 @@ class People {
 	 *
 	 * @param list<Movement> $movements the person's, written after the grants
 	 * @throws Forbidden not an HR officer
-	 * @throws Refused another HR officer completed this record first
+	 * @throws Refused the account got its record first
 	 */
 	public function save(string $actor, Person $person, RegimeLine $line, ?string $note = null, array $movements = []): void {
 		$this->mustWrite($actor);
+		if (!$this->insert($person, $line, self::COMPLETED, $actor, $note, $this->today(), $movements)) {
+			throw new Refused(self::ALREADY);
+		}
+	}
+
+	/**
+	 * Inserts a new record with its first Regime line, the trail step $kind, the grants due by
+	 * $day and $movements, all or none.
+	 *
+	 * @param list<Movement> $movements
+	 * @return bool false when the account got its record first
+	 */
+	private function insert(Person $person, RegimeLine $line, string $kind, string $actor, ?string $note, string $day, array $movements = []): bool {
 		try {
-			$this->atomic(function () use ($person, $line, $actor, $note, $movements): void {
+			$this->atomic(function () use ($person, $line, $kind, $actor, $note, $day, $movements): void {
 				$this->people->insert($person);
 				$this->regimes->insert($line);
-				$this->log->insert($this->step($line, self::COMPLETED, $actor, $note));
-				$this->grants->due($person, [$line], $this->today());
+				$this->log->insert($this->step($line, $kind, $actor, $note));
+				$this->grants->due($person, [$line], $day);
 				array_map($this->ledger->write(...), $movements);
 			}, $this->db);
 		} catch (Exception $e) {
 			if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
 				throw $e;
 			}
-			// Another HR officer completed this record first.
-			throw new Refused(self::ALREADY);
+			return false;
 		}
+		return true;
 	}
 
 	/**
-	 * «Cambiar régimen»: a new dated Regime line with its reason; the earlier lines stay, and so do
-	 * the Movements written under them. The Recount writes what the new line changes in the grants,
-	 * as regimeRecount() previews it.
+	 * «Cambiar régimen»: a new dated Regime line with its reason, or, dated on the start date, the
+	 * new Regime of the line that began then; the earlier lines stay, and so do the Movements
+	 * written under them. The Recount writes what it changes in the grants, as regimeRecount()
+	 * previews it.
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
@@ -317,7 +358,7 @@ class People {
 				$reason = Reason::required($reason, self::REASON);
 				$this->recount->apply($actor, $person, $lines, $person, self::withLine($lines, $line), sprintf(self::RECOUNT_REGIME, $reason),
 					function () use ($line, $actor, $reason): void {
-						$this->regimes->insert($line);
+						$line->getId() === null ? $this->regimes->insert($line) : $this->regimes->update($line);
 						$this->log->insert($this->step($line, self::REGIME, $actor, $reason));
 					});
 				return $person;
@@ -422,9 +463,12 @@ class People {
 			$corrected = $change($person);
 			$reason = Reason::required($reason, self::REASON);
 			$lines = $this->regimes->of($person->getUid());
-			$this->recount->apply($actor, $person, $lines, $corrected, $lines, sprintf($movementReason, $reason),
-				function () use ($corrected, $actor, $reason, $kind, $detail): void {
+			$correctedLines = self::carried($lines, $person, $corrected);
+			$this->recount->apply($actor, $person, $lines, $corrected, $correctedLines, sprintf($movementReason, $reason),
+				function () use ($corrected, $correctedLines, $actor, $reason, $kind, $detail): void {
 					$this->people->update($corrected);
+					// Writes only the fields carried() changed.
+					array_map($this->regimes->update(...), $correctedLines);
 					$entry = $this->trailEntry($corrected->getUid(), $kind, $actor, $detail($corrected));
 					$entry->setNote($reason);
 					$this->log->insert($entry);
@@ -446,7 +490,8 @@ class People {
 		$this->mustWrite($actor);
 		$person = $this->visible($actor, $uid);
 		$lines = $this->regimes->of($person->getUid());
-		return $this->recount->differences($person, $lines, $change($person), $lines);
+		$corrected = $change($person);
+		return $this->recount->differences($person, $lines, $corrected, self::carried($lines, $person, $corrected));
 	}
 
 	/**
@@ -568,7 +613,7 @@ class People {
 	}
 
 	/**
-	 * «Completar ficha» for a mid-year joiner: HR sets this year's Administrative days.
+	 * «Fijar días administrativos»: HR sets a mid-year joiner's Administrative days for this year.
 	 *
 	 * @return RecursosHumanosPerson
 	 * @throws Forbidden not an HR officer
@@ -692,7 +737,8 @@ class People {
 			// Without an account there is a record.
 			'name' => $user?->getDisplayName() ?? (string)$person?->getName(),
 			'cargos' => $user === null ? [] : $this->access->cargosOf($user),
-			'complete' => $person !== null && $this->grants->missing($person, $lines, $today) === [],
+			// Nothing for HR to set; an account still without its record misses nothing of HR's.
+			'complete' => $person === null || $this->grants->missing($person, $lines, $today) === [],
 			'regime' => Regime::inForce($lines, $today)?->value,
 			'jefatura' => $jefatura === null ? null : $this->accounts->view($jefatura),
 			'director' => $this->access->isDirector($uid),
@@ -713,7 +759,7 @@ class People {
 		$detail = json_decode($entry->getDetail() ?? '', true);
 		return [
 			'kind' => $entry->getKind(),
-			'actor' => $this->accounts->view($entry->getActor()),
+			'actor' => $entry->getActor() === self::APP ? ['uid' => self::APP, 'name' => 'La app'] : $this->accounts->view($entry->getActor()),
 			'at' => $entry->getAt(),
 			'regime' => $detail['regime'] ?? null,
 			'from' => $detail['from'] ?? null,
@@ -725,7 +771,7 @@ class People {
 		];
 	}
 
-	/** The trail step that writes $line: the record's completion with its first line, or a Regime change. */
+	/** The trail step that writes $line: the record's making with its first line, or a Regime change. */
 	private function step(RegimeLine $line, string $kind, string $actor, ?string $reason): PersonLogEntry {
 		$entry = $this->trailEntry($line->getUid(), $kind, $actor, ['regime' => $line->getRegime(), 'from' => $line->getStartsOn()]);
 		$entry->setNote($reason);
@@ -751,8 +797,10 @@ class People {
 	 * A new Regime line for the person, checked against their lines.
 	 *
 	 * @param list<RegimeLine> $lines oldest first
+	 * @return RegimeLine a new line, or, when dated on the start date the first line began on, that
+	 *                    line with the new Regime
 	 * @throws Refused a field is missing or wrong, the date is before the first line, the Regime
-	 *                 is already the one in force then, or a line already starts on that date
+	 *                 is already the one in force then, or another line already starts on that date
 	 */
 	private function newLine(Person $person, array $lines, string $regime, string $from): RegimeLine {
 		$line = $this->line($person->getUid(), $regime, $from);
@@ -760,22 +808,54 @@ class People {
 		if ($current === null) {
 			throw new Refused(self::BEFORE_FIRST);
 		}
+		$first = self::startsOn($lines, $person->getStartDate()) && $line->getStartsOn() === $person->getStartDate() ? $lines[0] : null;
 		foreach ($lines as $known) {
-			if ($known->getStartsOn() === $line->getStartsOn()) {
+			if ($known !== $first && $known->getStartsOn() === $line->getStartsOn()) {
 				throw new Refused(self::SAME_DATE);
 			}
 		}
 		if ($current === $line->getRegime()) {
 			throw new Refused(self::SAME_REGIME);
 		}
-		return $line;
+		if ($first === null) {
+			return $line;
+		}
+		$replaced = clone $first;
+		$replaced->setRegime($line->getRegime());
+		return $replaced;
+	}
+
+	/**
+	 * Whether the record's first Regime line began on its start date.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 */
+	private static function startsOn(array $lines, string $startDate): bool {
+		return ($lines[0] ?? null)?->getStartsOn() === $startDate;
+	}
+
+	/**
+	 * The lines of a record whose start date is corrected: the first one moves with it when it began
+	 * on the old start date and is still the first from the new one.
+	 *
+	 * @param list<RegimeLine> $lines oldest first
+	 * @return list<RegimeLine> $lines, with the first one a moved copy when it moves
+	 */
+	private static function carried(array $lines, Person $before, Person $after): array {
+		if (!self::startsOn($lines, $before->getStartDate()) || (isset($lines[1]) && $lines[1]->getStartsOn() <= $after->getStartDate())) {
+			return $lines;
+		}
+		$lines[0] = clone $lines[0];
+		$lines[0]->setStartsOn($after->getStartDate());
+		return $lines;
 	}
 
 	/**
 	 * @param list<RegimeLine> $lines oldest first
-	 * @return list<RegimeLine> $lines with $line among them, oldest first
+	 * @return list<RegimeLine> $lines with $line among them, in place of the one it replaces, oldest first
 	 */
 	private static function withLine(array $lines, RegimeLine $line): array {
+		$lines = array_filter($lines, static fn (RegimeLine $known): bool => $line->getId() === null || $known->getId() !== $line->getId());
 		$lines[] = $line;
 		usort($lines, static fn (RegimeLine $a, RegimeLine $b): int => strcmp($a->getStartsOn(), $b->getStartsOn()));
 		return $lines;

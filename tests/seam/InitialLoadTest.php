@@ -30,9 +30,8 @@ class InitialLoadTest extends SeamTestCase {
 	}
 
 	public function testTheTemplateListsTheAccountsWithoutARecordWithDropdownsThatRefuseOtherValues(): void {
-		$waiting = self::person();
+		[$waiting] = self::withoutRecord(1);
 		$recorded = self::person();
-		self::completes(self::$officer, $recorded);
 
 		$answer = self::download(self::$officer, self::TEMPLATE);
 		$path = self::saved($answer['body']);
@@ -60,7 +59,7 @@ class InitialLoadTest extends SeamTestCase {
 	public function testARoundTripCompletesEachFilledRowAndSetsItsBalancesByCargaInicialMovementsOnlyOnGuardar(): void {
 		$year = self::thisYear();
 		$jefatura = self::person();
-		[$veteran, $honorarios, $iso, $slashed] = [self::person(), self::person(), self::person(), self::person()];
+		[$veteran, $honorarios, $iso, $slashed] = self::withoutRecord(4);
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		self::fill($path, [
 			// Sixteen years of service: 20 días hábiles of Annual leave this year (Ley 19.378 art. 18).
@@ -85,7 +84,7 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame([['annualLeave', $year, 8.0], ['administrativeDay', $year, 6.0], ['training', $year, 4.5]],
 			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $rows[$veteran]['balances']));
 		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$veteran")['status'], 'nothing is written before «Guardar»');
-		self::assertFalse(self::entry(self::$officer, $veteran)['complete']);
+		self::assertNull(self::entry(self::$officer, $veteran)['days']);
 
 		$saved = self::upload(self::$officer, self::LOAD, $path);
 
@@ -114,7 +113,7 @@ class InitialLoadTest extends SeamTestCase {
 
 	public function testAnnualLeaveAccumulatedLastYearLoadsIntoThatPeriodBesideThisYears(): void {
 		$year = self::thisYear();
-		$person = self::person();
+		[$person] = self::withoutRecord(1);
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
 		self::fill($path, [[$person, ['Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
@@ -138,30 +137,29 @@ class InitialLoadTest extends SeamTestCase {
 		$start = self::serial(($year - 4) . '-03-04');
 		$good = static fn (array $change = []): array => array_filter(array_replace(['Fecha de ingreso' => $start, 'Régimen' => 'Estatuto APS'], $change), static fn ($value): bool => $value !== null);
 		$recorded = self::person();
-		self::completes(self::$officer, $recorded);
-		$twice = self::person();
-		$self = self::person();
+		$fresh = self::withoutRecord(15);
+		[$twice, $self] = [array_pop($fresh), array_pop($fresh)];
 		$cases = [
 			[$twice, $good(), null],
 			[$twice, $good(), 'Esta cuenta ya viene en una fila anterior de la planilla.'],
-			[self::person(), $good(['Fecha de ingreso' => null]), 'Elige la fecha de ingreso.'],
-			[self::person(), $good(['Fecha de ingreso' => '31-02-2020']), 'Elige la fecha de ingreso.'],
-			[self::person(), $good(['Servicio anterior (meses)' => 'tres']), 'El servicio público anterior va en meses: un número entero desde 0.'],
-			[self::person(), $good(['Servicio anterior (meses)' => 1234567890]), 'El servicio público anterior va en meses: un número entero desde 0.'],
-			[self::person(), $good(['Jefatura (cuenta)' => self::nobody()]), 'Esa jefatura no es una cuenta del establecimiento.'],
+			[array_pop($fresh), $good(['Fecha de ingreso' => null]), 'Elige la fecha de ingreso.'],
+			[array_pop($fresh), $good(['Fecha de ingreso' => '31-02-2020']), 'Elige la fecha de ingreso.'],
+			[array_pop($fresh), $good(['Servicio anterior (meses)' => 'tres']), 'El servicio público anterior va en meses: un número entero desde 0.'],
+			[array_pop($fresh), $good(['Servicio anterior (meses)' => 1234567890]), 'El servicio público anterior va en meses: un número entero desde 0.'],
+			[array_pop($fresh), $good(['Jefatura (cuenta)' => self::nobody()]), 'Esa jefatura no es una cuenta del establecimiento.'],
 			[$self, $good(['Jefatura (cuenta)' => $self]), 'Una persona no puede ser su propia jefatura.'],
-			[self::person(), $good(['Régimen' => 'Contrata']), 'Elige el régimen: Estatuto APS u Honorarios / sin derecho.'],
+			[array_pop($fresh), $good(['Régimen' => 'Contrata']), 'Elige el régimen: Estatuto APS u Honorarios / sin derecho.'],
 			[self::nobody(), $good(), 'No encontramos esa cuenta.'],
 			[$recorded, $good(), 'Esta persona ya tiene su ficha completa.'],
 			// Four years of service: 15 días hábiles of Annual leave this year, and last year.
-			[self::person(), $good([self::ANNUAL_LEAVE => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
-			[self::person(), $good([self::ANNUAL_LEAVE => 7.3]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
-			[self::person(), $good([self::ANNUAL_LEAVE => -1]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
-			[self::person(), $good([self::ANNUAL_LEAVE => 'ocho']), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
-			[self::person(), $good(['Régimen' => 'Honorarios / sin derecho', self::ADMINISTRATIVE_DAYS => 1]), sprintf(self::BALANCE, 'Días administrativos', $year, '0')],
-			[self::person(), $good([sprintf(self::ACCUMULATED, $year - 1) => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year - 1, '15')],
+			[array_pop($fresh), $good([self::ANNUAL_LEAVE => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[array_pop($fresh), $good([self::ANNUAL_LEAVE => 7.3]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[array_pop($fresh), $good([self::ANNUAL_LEAVE => -1]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[array_pop($fresh), $good([self::ANNUAL_LEAVE => 'ocho']), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
+			[array_pop($fresh), $good(['Régimen' => 'Honorarios / sin derecho', self::ADMINISTRATIVE_DAYS => 1]), sprintf(self::BALANCE, 'Días administrativos', $year, '0')],
+			[array_pop($fresh), $good([sprintf(self::ACCUMULATED, $year - 1) => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year - 1, '15')],
 			// Joined last July: their first year of service ends this year, so last year granted no Annual leave.
-			[self::person(), $good(['Fecha de ingreso' => self::serial(($year - 1) . '-07-01'), sprintf(self::ACCUMULATED, $year - 1) => 1]),
+			[array_pop($fresh), $good(['Fecha de ingreso' => self::serial(($year - 1) . '-07-01'), sprintf(self::ACCUMULATED, $year - 1) => 1]),
 				sprintf(self::BALANCE, 'Feriado legal', $year - 1, '0')],
 		];
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
