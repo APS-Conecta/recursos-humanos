@@ -30,7 +30,7 @@ class RecountTest extends SeamTestCase {
 		self::$officer = self::person();
 		self::joins(self::$officer, self::HR);
 		self::$year = self::thisYear();
-		[self::$previewed, self::$corrected, self::$priorCorrected] = self::withoutRecord(3);
+		[self::$previewed, self::$corrected, self::$priorCorrected] = [self::person(), self::person(), self::person()];
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		self::fill($path, [self::fourYearsRow(self::$previewed, self::$year), self::fourYearsRow(self::$corrected, self::$year), self::fourYearsRow(self::$priorCorrected, self::$year)]);
 		$saved = self::upload(self::$officer, self::LOAD, $path);
@@ -289,7 +289,7 @@ class RecountTest extends SeamTestCase {
 
 		foreach ($calls($staff) as [$method, $path, $body]) {
 			$answer = self::ocs($staff, $method, $path, $body);
-			self::assertSame([403, 'Solo Recursos Humanos completa y cambia las fichas del personal.'], [$answer['status'], $answer['data']['message']], "$method $path");
+			self::assertSame([403, 'Solo Recursos Humanos cambia las fichas del personal.'], [$answer['status'], $answer['data']['message']], "$method $path");
 		}
 		foreach ($calls($unknown) as [$method, $path, $body]) {
 			$answer = self::ocs(self::$officer, $method, $path, $body);

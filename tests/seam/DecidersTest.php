@@ -178,7 +178,7 @@ class DecidersTest extends SeamTestCase {
 		$id = self::asks($person, 'administrativeDay', self::march(2, 0), self::march(2, 0))['data']['request']['id'];
 		self::assertContains($id, self::toDecide($old));
 		$assigns = static fn (string $viewer, string $person, string $jefatura): array => self::answer(self::ocs($viewer, 'POST', self::API . "/people/$person/jefatura", ['jefatura' => $jefatura]));
-		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], $assigns($old, $person, $new));
+		self::assertSame([403, ['message' => 'Solo Recursos Humanos cambia las fichas del personal.']], $assigns($old, $person, $new));
 		self::assertSame(404, $assigns(self::$officer, self::nobody(), $new)[0]);
 		self::assertSame([422, ['message' => 'Una persona no puede ser su propia jefatura.']], $assigns(self::$officer, $person, $person));
 		self::assertSame([422, ['message' => 'Esa jefatura no es una cuenta del establecimiento.']], $assigns(self::$officer, $person, self::nobody()));
@@ -207,7 +207,7 @@ class DecidersTest extends SeamTestCase {
 		$today = self::today();
 		$range = ['standIn' => $standIn, 'from' => $today, 'to' => self::$year . '-12-31'];
 
-		self::assertSame([403, ['message' => 'Solo Recursos Humanos completa y cambia las fichas del personal.']], self::answer(self::names($jefatura, $jefatura, $range)));
+		self::assertSame([403, ['message' => 'Solo Recursos Humanos cambia las fichas del personal.']], self::answer(self::names($jefatura, $jefatura, $range)));
 		self::assertSame(404, self::names(self::$officer, self::nobody(), $range)['status']);
 		foreach ([
 			[$jefatura, ['standIn' => ''], 'Elige quién subroga a la jefatura.'],

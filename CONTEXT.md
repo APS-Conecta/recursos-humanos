@@ -104,8 +104,9 @@ fallback when the app is down.
 _Avoid_: planilla (alone: in the suite it means the people spreadsheet), base de datos, export
 
 **Initial load** (carga inicial):
-The Excel template HR fills once with the records of the accounts that have none and each person's Balances that day;
-every row is checked and previewed before anything is saved, and each Balance it sets is one «Carga inicial» Movement.
+The bulk correction of records: an Excel template with one row per record and its current values, which HR changes and
+uploads. Every changed row is previewed with its Recount before anything is saved; each correction's reason is «Carga
+inicial», and each Balance HR types that differs from the result is one «Carga inicial» Movement.
 _Avoid_: importación, migración
 
 **Request** (solicitud):

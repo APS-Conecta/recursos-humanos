@@ -251,13 +251,13 @@
 		<InitialLoadSection
 			v-if="roles.hrOfficer"
 			title="Carga inicial"
-			hint="Carga de una vez, desde Excel, las fichas y los saldos de hoy. Descarga la planilla, que trae una fila por cada cuenta que aún no tiene ficha, complétala y súbela: la app revisa cada fila y te muestra las aceptadas y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
+			hint="Corrige de una vez, desde Excel, las fichas y los saldos de hoy. Descarga la planilla, que trae una fila por ficha con sus datos de hoy, cambia lo que haya que corregir y súbela: la app te muestra cada fila que cambia, con su recálculo, y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
 			route="initial-load"
 			template />
 		<InitialLoadSection
 			v-if="roles.hrOfficer"
 			title="Planilla de respaldo"
-			hint="La app reescribe la planilla de respaldo en la carpeta «Unidades/Recursos Humanos» después de cada cambio. La app le da la carpeta a Recursos Humanos y a los grupos con vista general, y cualquier otro grupo al que el Provisionador se la dio, como los cargos de la dirección, conserva su acceso. Si corriges saldos en una copia, súbela aquí: la app revisa cada fila y te muestra los saldos que cambian y las filas rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
+			hint="La app reescribe la planilla de respaldo en la carpeta «Unidades/Recursos Humanos» después de cada cambio. La app le da la carpeta a Recursos Humanos y a los grupos con vista general, y cualquier otro grupo al que el Provisionador se la dio, como los cargos de la dirección, conserva su acceso. Si corriges datos o saldos en una copia, súbela aquí: la app te muestra cada fila que cambia, con su recálculo, y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
 			route="record-sheet" />
 	</div>
 </template>

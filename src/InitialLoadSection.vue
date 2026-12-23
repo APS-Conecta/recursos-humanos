@@ -31,7 +31,7 @@
 				{{ saved === 1 ? 'Se guardó 1 ficha.' : `Se guardaron ${saved} fichas.` }}
 			</p>
 			<p v-else>
-				{{ rows.length === 0 ? 'La planilla no trae filas completadas.' : `${accepted} de ${rows.length} filas aceptadas.` }}
+				{{ rows.length === 0 ? 'La planilla no trae cambios.' : `${accepted} de ${rows.length} filas aceptadas.` }}
 			</p>
 			<ul class="rh-load">
 				<li v-for="row in rows" :key="row.row">
@@ -42,6 +42,7 @@
 					<div v-else class="rh-hint">
 						{{ saved === null ? 'Aceptada' : 'Guardada' }}{{ balancesText(row) }}
 					</div>
+					<RecountPreview v-if="saved === null && row.reason === null && row.recount.length > 0" :lines="row.recount" />
 				</li>
 			</ul>
 			<div v-if="saved === null">
@@ -56,18 +57,19 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import RecountPreview from './RecountPreview.vue'
 import { ocsDownload, ocsPost, refusal } from './api.js'
 import { number } from './days.js'
 
 /**
  * «Ajustes › Carga inicial» (recursos-humanos#19) and «Ajustes › Planilla de respaldo» (#20): HR
- * downloads the Excel template (the Initial load's alone), uploads it filled or the Record sheet
- * corrected, reads every row accepted or refused with its reason, and only «Guardar» saves the
- * accepted ones (InitialLoad).
+ * downloads the Excel template (the Initial load's alone), uploads it or the Record sheet
+ * corrected, reads every changed row, accepted with its Recount or refused with its reason, and
+ * only «Guardar» saves the accepted ones (InitialLoad).
  */
 export default {
 	name: 'InitialLoadSection',
-	components: { NcButton, NcLoadingIcon },
+	components: { NcButton, NcLoadingIcon, RecountPreview },
 	props: {
 		title: { type: String, required: true },
 		hint: { type: String, required: true },
@@ -82,7 +84,7 @@ export default {
 		file: null,
 		/** The checked rows, null before an upload. */
 		rows: null,
-		/** How many records «Guardar» saved, null before it. */
+		/** How many rows «Guardar» saved, null before it. */
 		saved: null,
 		error: '',
 		downloading: false,
