@@ -280,7 +280,7 @@ class ApiController extends OCSController {
 	 * 200: The record with its prior public service and the Recount's Movements
 	 * 403: The caller is not an HR officer
 	 * 404: The account has no record
-	 * 422: The months are not a whole number from 0 or are those the record has, or the reason is missing or above 1000 characters
+	 * 422: The months are not a whole number from 0 to 1200 or are those the record has, or the reason is missing or above 1000 characters
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
@@ -300,7 +300,7 @@ class ApiController extends OCSController {
 	 * 200: Each year's differences, oldest year first; none when the correction moves no grant
 	 * 403: The caller is not an HR officer
 	 * 404: The account has no record
-	 * 422: The months are not a whole number from 0 or are those the record has
+	 * 422: The months are not a whole number from 0 to 1200 or are those the record has
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]

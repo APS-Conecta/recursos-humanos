@@ -3604,7 +3604,7 @@
                         }
                     },
                     "422": {
-                        "description": "The months are not a whole number from 0 or are those the record has, or the reason is missing or above 1000 characters",
+                        "description": "The months are not a whole number from 0 to 1200 or are those the record has, or the reason is missing or above 1000 characters",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3837,7 +3837,7 @@
                         }
                     },
                     "422": {
-                        "description": "The months are not a whole number from 0 or are those the record has",
+                        "description": "The months are not a whole number from 0 to 1200 or are those the record has",
                         "content": {
                             "application/json": {
                                 "schema": {

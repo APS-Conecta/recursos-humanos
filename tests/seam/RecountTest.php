@@ -128,7 +128,7 @@ class RecountTest extends SeamTestCase {
 		self::assertSame([
 			'negative' => [422, $whole],
 			'not whole' => [422, $whole],
-			'more than a hundred years' => [422, $whole],
+			'more than a hundred years' => [422, 'El servicio público anterior va en a lo más 1200 meses.'],
 			'the same' => [422, $same],
 			'no reason' => [422, 'Escribe el motivo: queda en el recorrido de la ficha.'],
 			'a reason too long' => [422, 'El motivo va en a lo más 1000 caracteres.'],

@@ -111,6 +111,7 @@ class People {
 	private const RECOUNT_PRIOR = 'Recálculo por el servicio público anterior corregido: %s';
 	/** A hundred years: far past any career, and the service dates stay real days. */
 	private const MOST_MONTHS = 1200;
+	private const OVER_MOST_MONTHS = 'El servicio público anterior va en a lo más %d meses.';
 	private const RECOUNT_REGIME = 'Recálculo por el cambio de régimen: %s';
 	private const CORRECTION_REASON = 'Escribe el motivo de la corrección: queda en sus movimientos.';
 	private const CORRECTION_TYPE = 'Elige un tipo de permiso con saldo.';
@@ -812,8 +813,11 @@ class People {
 
 	/** @throws Refused not a whole number of months from 0 to MOST_MONTHS */
 	private static function months(float $priorMonths): int {
-		if ($priorMonths < 0 || $priorMonths > self::MOST_MONTHS || floor($priorMonths) !== $priorMonths) {
+		if ($priorMonths < 0 || floor($priorMonths) !== $priorMonths) {
 			throw new Refused(self::PRIOR);
+		}
+		if ($priorMonths > self::MOST_MONTHS) {
+			throw new Refused(sprintf(self::OVER_MOST_MONTHS, self::MOST_MONTHS));
 		}
 		return (int)$priorMonths;
 	}
