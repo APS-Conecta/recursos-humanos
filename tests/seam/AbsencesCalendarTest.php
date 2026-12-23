@@ -36,9 +36,7 @@ class AbsencesCalendarTest extends SeamTestCase {
 		$subdirector = self::person();
 		self::joins($subdirector, 'role-subdirector-jefe-tecnico');
 		[$away, $sick, $approved, $asking] = [self::staff(self::$officer), self::person(), self::staff(self::$officer), self::staff(self::$officer)];
-		[$awayName, $sickName] = ['Ana Fuentes ' . bin2hex(random_bytes(2)), 'Rosa Medina ' . bin2hex(random_bytes(2))];
-		self::occ('user:setting', $away, 'settings', 'display_name', $awayName);
-		self::occ('user:setting', $sick, 'settings', 'display_name', $sickName);
+		[$awayName, $sickName] = [self::renames($away, 'Ana Fuentes'), self::renames($sick, 'Rosa Medina')];
 		self::completes(self::$officer, $sick);
 		self::approvedAndRegistered(self::$officer, self::$director, $away, 'administrativeDay', self::march(1, 0), self::march(1, 0));
 		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $sick, 'from' => self::march(1, 1), 'to' => self::march(1, 2)])['status']);

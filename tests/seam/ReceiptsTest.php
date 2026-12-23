@@ -50,6 +50,7 @@ class ReceiptsTest extends SeamTestCase {
 	public function testRegisteringFilesTheReceiptWhichTheRequestOffersWithItsDaysTheTrailTheDelegationAndTheSignatureLines(): void {
 		$jefatura = self::person();
 		$staff = self::person();
+		$name = self::renames($staff, 'Rosa Elena Fuentes');
 		self::completes(self::$officer, $staff, ['jefatura' => $jefatura]);
 		self::joins($staff, self::$cargo);
 		// Next year's days, as `occ recursos_humanos:grants` writes them on 1 January, so the dates are ahead on any day this runs.
@@ -70,16 +71,16 @@ class ReceiptsTest extends SeamTestCase {
 		$written = static fn (string $day): string => sprintf('%d de marzo de %s', (int)substr($day, 8), substr($day, 0, 4));
 		foreach ([
 			self::ESTABLISHMENT, 'Comprobante de permiso', "Folio $folio",
-			'Nombre Valentina Paz Soto Ibarra', 'Cargo ' . self::CARGO,
+			'Nombre ' . $name, 'Cargo ' . self::CARGO,
 			'Tipo de permiso Días administrativos',
 			sprintf('Fechas Del %d al %s', (int)substr($friday, 8), $written($monday)),
 			'Días contados 2 días hábiles',
 			sprintf('No se cuentan %s (fin de semana), %s (fin de semana)', $written(self::march(1, 5, $next)), $written(self::march(1, 6, $next))),
 			// Ley 19.378 art. 59 grants six Administrative days a year: the two registered leave four.
 			"Saldo después del registro $next: 4 días hábiles",
-			"Pidió · $staff", "Aprobó por delegación del Director/a · $jefatura",
+			"Pidió · $name", "Aprobó por delegación del Director/a · $jefatura",
 			sprintf('Resolución exenta N° 4321 del 1 de enero de %d', self::$year), 'Registró · ' . self::$officer,
-			'Funcionario/a Valentina Paz Soto Ibarra', 'Jefatura directa', 'Director/a',
+			'Funcionario/a ' . $name, 'Jefatura directa', 'Director/a',
 		] as $line) {
 			self::assertStringContainsString($line, $text);
 		}

@@ -15,8 +15,6 @@
 				</NcNoteCard>
 
 				<form v-else-if="form === 'complete'" class="rh-form" @submit.prevent="complete">
-					<NcTextField v-model="draft.givenNames" label="Nombres" />
-					<NcTextField v-model="draft.surnames" label="Apellidos" />
 					<NcDateTimePickerNative
 						id="rh-start"
 						:modelValue="asDate(draft.startDate)"
@@ -280,7 +278,7 @@
 
 				<template v-else-if="person === null">
 					<NcNoteCard type="warning" heading="Falta completar">
-						Sin su ficha no puede pedir días: falta el nombre y los apellidos, la fecha de ingreso, el servicio anterior, el régimen y la jefatura directa.
+						Sin su ficha no puede pedir días: falta la fecha de ingreso, el servicio anterior, el régimen y la jefatura directa.
 					</NcNoteCard>
 					<div v-if="writes" class="rh-buttons">
 						<NcButton variant="primary" @click="open('complete')">
@@ -301,8 +299,8 @@
 						</div>
 					</template>
 					<dl class="rh-record">
-						<dt>Nombre y apellidos</dt>
-						<dd>{{ person.givenNames }} {{ person.surnames }}</dd>
+						<dt>Nombre</dt>
+						<dd>{{ person.name }}</dd>
 						<dt>Cargo</dt>
 						<dd>{{ cargo }}</dd>
 						<dt>Régimen</dt>
@@ -546,7 +544,7 @@ export default {
 			this.tab = 'summary'
 			this.error = ''
 			this.draft = {
-				complete: () => ({ givenNames: '', surnames: '', startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
+				complete: () => ({ startDate: '', priorMonths: '0', regime: 'estatutoAps', regimeFrom: '', shift: false, jefatura: null }),
 				administrativeDays: () => ({ days: '' }),
 				regime: () => ({ regime: this.person.regime === 'honorarios' ? 'estatutoAps' : 'honorarios', regimeFrom: '', reason: '' }),
 				startDate: () => ({ startDate: this.person.startDate, reason: '' }),
@@ -575,8 +573,6 @@ export default {
 		async complete() {
 			await this.save(() => ocsPost('people', {
 				uid: this.entry.uid,
-				givenNames: this.draft.givenNames,
-				surnames: this.draft.surnames,
 				startDate: this.draft.startDate,
 				priorMonths: Number.parseInt(this.draft.priorMonths, 10) || 0,
 				shift: this.draft.shift,

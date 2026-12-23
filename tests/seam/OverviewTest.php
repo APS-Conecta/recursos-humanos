@@ -114,7 +114,7 @@ class OverviewTest extends SeamTestCase {
 		$registers = 'Solo Recursos Humanos registra las solicitudes.';
 		$local = 'Solo Recursos Humanos agrega y cambia los permisos locales.';
 		return [
-			'complete a record' => ['POST', '/people', ['uid' => '{uid}', 'givenNames' => 'Ana', 'surnames' => 'Rojas', 'startDate' => '2019-03-04',
+			'complete a record' => ['POST', '/people', ['uid' => '{uid}', 'startDate' => '2019-03-04',
 				'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $hr],
 			'change a Regime' => ['POST', '/people/{colleague}/regimes', ['regime' => 'honorarios', 'from' => '2020-01-01', 'reason' => 'Cambio'], $hr],
 			'correct a start date' => ['POST', '/people/{colleague}/start-date', ['startDate' => '2018-03-04', 'reason' => 'Corrección'], $hr],

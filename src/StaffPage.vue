@@ -110,7 +110,7 @@ export default {
 	data: () => ({ state: 'loading', people: [], query: '' }),
 	computed: {
 		shown() {
-			return this.people.filter((person) => textMatches(this.query, [person.name, person.givenNames, person.surnames, person.uid, ...person.cargos]))
+			return this.people.filter((person) => textMatches(this.query, [person.name, person.uid, ...person.cargos]))
 		},
 
 		/** The year the Balances are of: this one, as the API counts them. */

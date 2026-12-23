@@ -77,6 +77,23 @@ abstract class SeamTestCase extends TestCase {
 		return $name;
 	}
 
+	/**
+	 * Gives the account a display name through occ, fictional and unique to this run.
+	 *
+	 * @return string the name
+	 */
+	protected static function renames(string $uid, string $name): string {
+		$name .= ' ' . bin2hex(random_bytes(3));
+		self::occ('user:setting', $uid, 'settings', 'display_name', $name);
+		return $name;
+	}
+
+	/** Deletes an account person() made. */
+	protected static function deletes(string $uid): void {
+		self::occ('user:delete', $uid);
+		unset(self::$people[$uid]);
+	}
+
 	/** A fresh account that is one of Nextcloud's administrators. */
 	protected static function administrator(): string {
 		$admin = self::person();
@@ -134,8 +151,7 @@ abstract class SeamTestCase extends TestCase {
 	 * @return array<string, mixed>
 	 */
 	protected static function record(string $uid, array $change = []): array {
-		return array_replace(['uid' => $uid, 'givenNames' => 'Valentina Paz', 'surnames' => 'Soto Ibarra',
-			'startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => false, 'jefatura' => null,
+		return array_replace(['uid' => $uid, 'startDate' => '2019-03-04', 'priorMonths' => 26, 'shift' => false, 'jefatura' => null,
 			'regime' => 'estatutoAps', 'regimeFrom' => '2019-03-04'], $change);
 	}
 

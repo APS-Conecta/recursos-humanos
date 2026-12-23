@@ -10,7 +10,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use OCA\RecursosHumanos\AppInfo\Application;
 use OCA\RecursosHumanos\Day;
-use OCA\RecursosHumanos\Db\PersonMapper;
 use OCA\RecursosHumanos\Ledger\Measure;
 use OCA\RecursosHumanos\RecordSheet\TeamFolder;
 use OCA\RecursosHumanos\Requests\Capacity;
@@ -65,7 +64,6 @@ class Receipts {
 		private ITemplateManager $templates,
 		private ITempManager $temp,
 		private IAppConfig $config,
-		private PersonMapper $people,
 	) {
 	}
 
@@ -107,7 +105,6 @@ class Receipts {
 	 * @param list<RecursosHumanosAvailable> $after
 	 */
 	private function render(array $request, array $after): string {
-		$person = $this->people->byUid($request['person']['uid']);
 		$unit = Unit::from($request['unit']);
 		$measure = Measure::from($request['measure']);
 		$quantity = static fn (float $quantity): string => Spanish::quantity($quantity, $measure, $unit);
@@ -115,7 +112,7 @@ class Receipts {
 			'fonts' => realpath(self::FONTS),
 			'establishment' => $this->config->getValueString(Application::APP_ID, self::ESTABLISHMENT),
 			'folio' => (int)$request['folio'],
-			'name' => $person === null ? $request['person']['name'] : $person->getGivenNames() . ' ' . $person->getSurnames(),
+			'name' => $request['person']['name'],
 			'cargo' => implode(', ', $request['person']['cargos']),
 			'leaveType' => $request['kind'] === RequestKind::Accumulation->value
 				? sprintf('Acumulación del feriado legal %d', Day::year($request['to'])) : $request['leaveTypeTitle'],
