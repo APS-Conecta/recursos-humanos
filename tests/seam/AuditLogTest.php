@@ -91,6 +91,7 @@ class AuditLogTest extends SeamTestCase {
 		$standIn = self::person();
 
 		self::assertOneLine('Jefatura assigned', self::after(self::$officer, 'POST', "/people/$account/jefatura", ['jefatura' => $jefatura]));
+		self::assertOneLine('Shift changed', self::after(self::$officer, 'POST', "/people/$account/shift", ['shift' => true]));
 		$end = self::auditLogEnd();
 		$named = self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => self::march(1, 0), 'to' => self::march(1, 4)]);
 		self::assertSame(201, $named['status'], json_encode($named['data']));

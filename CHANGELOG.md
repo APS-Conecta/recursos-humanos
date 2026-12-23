@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- «Cambiar turno» in a person's sidebar in «Personal» (#117): HR officers set whether the person works shifts, and the
+  record's trail names who changed it and when. API v1 adds `POST /api/v1/people/{uid}/shift`, and each trail step
+  carries `shift`.
 - Reminders of waiting Requests (#121): a Request undecided for 2 working days reminds its decider once, and a Request
   waiting 2 working days to be Registered, approved or the Director's own, reminds the HR officers once. Weekends and
   Public holidays do not count. An hourly job sends them, and `occ recursos_humanos:reminders [--date=]` sends a day's.
