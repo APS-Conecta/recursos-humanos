@@ -114,7 +114,7 @@ class RecountTest extends SeamTestCase {
 		$answers = [
 			'negative' => $post(-1),
 			'not whole' => $post(1.5),
-			'more than the record holds' => $post(2147483648),
+			'more than a hundred years' => $post(1201),
 			'the same' => $post(26),
 			'no reason' => $post(27, ' '),
 			'a reason too long' => $post(27, str_repeat('a', 1001)),
@@ -128,7 +128,7 @@ class RecountTest extends SeamTestCase {
 		self::assertSame([
 			'negative' => [422, $whole],
 			'not whole' => [422, $whole],
-			'more than the record holds' => [422, $whole],
+			'more than a hundred years' => [422, $whole],
 			'the same' => [422, $same],
 			'no reason' => [422, 'Escribe el motivo: queda en el recorrido de la ficha.'],
 			'a reason too long' => [422, 'El motivo va en a lo más 1000 caracteres.'],
@@ -136,7 +136,7 @@ class RecountTest extends SeamTestCase {
 			'a preview of part of a month' => [422, $whole],
 			'a preview of the same' => [422, $same],
 		], array_map(static fn (array $answer): array => [$answer['status'], $answer['data']['message'] ?? null], $answers));
-		self::assertSame(200, self::ocs(self::$officer, 'GET', "$path/recount?priorMonths=2147483647")['status'], 'the most the record holds');
+		self::assertSame(200, self::ocs(self::$officer, 'GET', "$path/recount?priorMonths=1200")['status'], 'a hundred years is counted');
 		self::assertSame(26, self::ocs(self::$officer, 'GET', self::APP . "/people/$staff")['data']['person']['priorMonths']);
 		self::assertSame(0, self::ocs(self::$officer, 'POST', $path, ['priorMonths' => 0, 'reason' => 'Corrección.'])['data']['person']['priorMonths'], 'none is a number of months');
 	}
