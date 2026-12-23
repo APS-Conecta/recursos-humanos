@@ -62,6 +62,8 @@ class DefaultRecordsTest extends SeamTestCase {
 		[$enabled, $disabled] = self::withoutRecord(2);
 		self::occ('user:disable', $disabled);
 		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$enabled")['status'], 'enabled again, without a record');
+		$entry = self::entry(self::$officer, $enabled);
+		self::assertSame([true, null], [$entry['complete'], $entry['days']], 'no «Falta completar» while it has none');
 
 		self::occ('recursos_humanos:default-records', "--date=$year-01-01");
 
