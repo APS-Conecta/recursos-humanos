@@ -7,6 +7,12 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\AppInfo;
 
 use OCA\RecursosHumanos\Dashboard\MyDaysWidget;
+use OCA\RecursosHumanos\Events\RequestAcknowledged;
+use OCA\RecursosHumanos\Events\RequestCancellationRegistered;
+use OCA\RecursosHumanos\Events\RequestDecided;
+use OCA\RecursosHumanos\Events\RequestRegistered;
+use OCA\RecursosHumanos\Events\RequestSubmitted;
+use OCA\RecursosHumanos\Listener\AbsenceChanged;
 use OCA\RecursosHumanos\Listener\AccountRenamed;
 use OCA\RecursosHumanos\Middleware\RecordSheetMiddleware;
 use OCA\RecursosHumanos\Notification\Notifier;
@@ -28,6 +34,10 @@ class Application extends App implements IBootstrap {
 		$context->registerMiddleware(RecordSheetMiddleware::class);
 		$context->registerDashboardWidget(MyDaysWidget::class);
 		$context->registerEventListener(UserChangedEvent::class, AccountRenamed::class);
+		// The changes that make or end an absence; a holiday added or removed waits for the hourly job.
+		foreach ([RequestSubmitted::class, RequestDecided::class, RequestRegistered::class, RequestAcknowledged::class, RequestCancellationRegistered::class] as $event) {
+			$context->registerEventListener($event, AbsenceChanged::class);
+		}
 		// Everything in this app is autowired, plus one autoload rule: aps-common ships as the
 		// committed vendor/aps/common/src subtree (aps-common ADR 0001), and vendor/autoload.php is
 		// not committed, so its namespace is mapped here. In dev and tests the composer autoloader

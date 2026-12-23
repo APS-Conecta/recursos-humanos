@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Out-of-office during absences (#123): Nextcloud shows a person «Ausente hasta el …» on their current or next absence,
+  never its reason, with a Jefatura's Stand-in as replacement; absences with only non-working days between them read as
+  one, and an out-of-office the person set is left alone. It moves at once when an absence changes, an hourly job
+  catches the rest, and `occ recursos_humanos:out-of-office [--date=]` brings every one up to a day.
 - «Corregir servicio anterior» (#116): HR corrects a person's prior public service with a reason, after the Recount
   previews each year's difference; confirming writes the Recount's Movements and a trail step. API v1 adds
   `POST /api/v1/people/{uid}/prior-service`, `GET …/prior-service/recount` and the trail step `priorService` with its
