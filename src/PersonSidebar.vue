@@ -39,7 +39,7 @@
 						label="Régimen desde"
 						@update:modelValue="draft.regimeFrom = asDay($event)" />
 					<NcCheckboxRadioSwitch v-model="draft.shift" type="switch">
-						Trabaja en turnos: el feriado legal se cuenta de lunes a viernes
+						{{ SHIFT_LABEL }}
 					</NcCheckboxRadioSwitch>
 					<NcSelect
 						v-model="draft.jefatura"
@@ -215,6 +215,23 @@
 					</div>
 				</form>
 
+				<form v-else-if="form === 'shift'" class="rh-form" @submit.prevent="changeShift">
+					<NcCheckboxRadioSwitch v-model="draft.shift" type="switch">
+						{{ SHIFT_LABEL }}
+					</NcCheckboxRadioSwitch>
+					<NcNoteCard v-if="error" type="error">
+						{{ error }}
+					</NcNoteCard>
+					<div class="rh-buttons">
+						<NcButton variant="tertiary" @click="close">
+							Volver
+						</NcButton>
+						<NcButton variant="primary" type="submit" :disabled="saving">
+							Guardar
+						</NcButton>
+					</div>
+				</form>
+
 				<form v-else-if="form === 'standIn'" class="rh-form" @submit.prevent="nameStandIn">
 					<NcSelect
 						v-model="draft.standIn"
@@ -370,6 +387,9 @@
 						<NcButton v-if="!entry.director" variant="secondary" @click="open('jefatura')">
 							Asignar jefatura
 						</NcButton>
+						<NcButton variant="secondary" @click="open('shift')">
+							Cambiar turno
+						</NcButton>
 						<NcButton v-if="!entry.director" variant="secondary" @click="open('standIn')">
 							Nombrar subrogante
 						</NcButton>
@@ -455,15 +475,21 @@ const TITLES = {
 	jefatura: 'Asignar jefatura',
 	standIn: 'Nombrar subrogante',
 	sickLeave: 'Registrar licencia médica',
+	shift: 'Cambiar turno',
 }
+
+/** The shift switch, in «Completar ficha» and «Cambiar turno». */
+const SHIFT_LABEL = 'Trabaja en turnos: el feriado legal se cuenta de lunes a viernes'
 
 /**
  * A person's sidebar in «Personal» (recursos-humanos#3, #5) and «Mi equipo» (#14): «Resumen»,
  * their record with its Regime lines, Stand-ins and trail and, in «Personal», HR's «Completar
- * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), «Registrar
- * licencia médica» (#12), by its dates alone, «Corregir fecha de ingreso» and «Corregir saldo»
- * (#18) and «Corregir servicio anterior» (#116), where «Cambiar régimen» and the two «Corregir»
- * of the record's dates and service show the Recount before HR confirms; «Movimientos», their Ledger with each Balance as the sum of its Movements. A member of the Director's cargo group has no Jefatura: «Decisión
+ * ficha», «Cambiar régimen», «Asignar jefatura» and «Nombrar subrogante» (#13), «Cambiar turno» (#117),
+ * «Registrar licencia médica» (#12), by its dates alone, «Corregir fecha de ingreso» and «Corregir
+ * saldo» (#18) and «Corregir servicio anterior» (#116), where «Cambiar régimen» and the two
+ * «Corregir» of the record's dates and service show the Recount before HR confirms; «Movimientos»,
+ * their Ledger with each Balance as the sum of its Movements. A member of the Director's cargo group
+ * has no Jefatura: «Decisión
  * externa».
  */
 export default {
@@ -482,6 +508,7 @@ export default {
 	emits: ['close', 'saved'],
 	setup: () => ({
 		REGIMES,
+		SHIFT_LABEL,
 		regimes: Object.entries(REGIMES).map(([id, label]) => ({ id, label })),
 		asDate,
 		asDay,
@@ -588,6 +615,7 @@ export default {
 				jefatura: () => ({ jefatura: this.person.jefatura?.uid ?? null }),
 				standIn: () => ({ standIn: null, from: '', to: '' }),
 				sickLeave: () => ({ from: '', to: '' }),
+				shift: () => ({ shift: this.person.shift }),
 			}[form]()
 		},
 
@@ -604,6 +632,9 @@ export default {
 			}
 			if (step.kind === 'jefatura') {
 				return `Asignó la jefatura: ${step.jefatura?.name ?? 'sin jefatura directa'}`
+			}
+			if (step.kind === 'shift') {
+				return `Cambió el turno: ${step.shift ? 'trabaja en turnos' : 'no trabaja en turnos'}`
 			}
 			const regime = `${REGIMES[step.regime]} desde el ${longDay(step.from)}`
 			return step.kind === 'completed' ? `Completó la ficha: ${regime}` : `Cambió el régimen: ${regime}`
@@ -676,6 +707,10 @@ export default {
 
 		async assignJefatura() {
 			await this.save(() => ocsPost(`people/${encodeURIComponent(this.person.uid)}/jefatura`, { jefatura: this.draft.jefatura ?? '' }))
+		},
+
+		async changeShift() {
+			await this.save(() => ocsPost(`people/${encodeURIComponent(this.person.uid)}/shift`, { shift: this.draft.shift }))
 		},
 
 		async nameStandIn() {

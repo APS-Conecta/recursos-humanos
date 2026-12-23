@@ -56,7 +56,8 @@ use OCP\IUserManager;
  *   notifications (Recount).
  * - **HR corrects a Balance** with a required reason, as a correction Movement (ADR 0001).
  * - **The record keeps its own trail**: who completed it, who changed its Regime, when and why,
- *   and who assigned its Jefatura; a new Jefatura decides the pending Requests at once (Deciders).
+ *   who assigned its Jefatura and who changed its shift; a new Jefatura decides the pending
+ *   Requests at once (Deciders).
  * - **A Jefatura's record lists their Stand-ins** with the date ranges HR named (Deciders).
  * - **«Mi equipo»** (#14): a Jefatura, or a Stand-in while their range runs, reads their team's
  *   records, each with this year's Balances and Available days, the Requests waiting for a
@@ -85,6 +86,7 @@ class People {
 	private const JEFATURA = 'jefatura';
 	private const START_DATE = 'startDate';
 	private const PRIOR_SERVICE = 'priorService';
+	private const SHIFT = 'shift';
 	/** The most days, and hours, one correction adds or takes: a year's. */
 	private const MOST_DAYS = 366;
 	private const MOST_HOURS = 366 * 24;
@@ -530,6 +532,26 @@ class People {
 	}
 
 	/**
+	 * «Cambiar turno»: HR sets whether the person works shifts.
+	 *
+	 * @return RecursosHumanosPerson
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no record of that account
+	 */
+	public function changeShift(string $actor, string $uid, bool $shift): array {
+		$this->mustWrite($actor);
+		$person = $this->visible($actor, $uid);
+		$person->setShift($shift);
+		$entry = $this->trailEntry($person->getUid(), self::SHIFT, $actor, ['shift' => $shift]);
+		$this->atomic(function () use ($person, $entry): void {
+			$this->people->update($person);
+			$this->log->insert($entry);
+		}, $this->db);
+		$this->audit->log('Shift changed in record %d', $person->getId());
+		return $this->view($person);
+	}
+
+	/**
 	 * «Nombrar subrogante»: HR names who decides in place of the Jefatura $uid for a date range.
 	 *
 	 * @return RecursosHumanosPerson the Jefatura's record, with its Stand-ins
@@ -698,6 +720,7 @@ class People {
 			'priorMonths' => $detail['priorMonths'] ?? null,
 			'reason' => $entry->getNote(),
 			'jefatura' => isset($detail['jefatura']) ? $this->accounts->view($detail['jefatura']) : null,
+			'shift' => $detail['shift'] ?? null,
 		];
 	}
 
@@ -711,7 +734,7 @@ class People {
 	/**
 	 * A step of the record's trail, made now by $actor.
 	 *
-	 * @param array<string, string|int|null> $detail what the step changed
+	 * @param array<string, bool|string|int|null> $detail what the step changed
 	 */
 	private function trailEntry(string $uid, string $kind, string $actor, array $detail): PersonLogEntry {
 		$entry = new PersonLogEntry();

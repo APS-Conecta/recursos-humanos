@@ -33,7 +33,7 @@ namespace OCA\RecursosHumanos;
  * }
  *
  * @psalm-type RecursosHumanosTrailStep = array{
- *     kind: 'completed'|'regime'|'jefatura'|'startDate'|'priorService',
+ *     kind: 'completed'|'regime'|'jefatura'|'startDate'|'priorService'|'shift',
  *     actor: RecursosHumanosAccount,
  *     at: int,
  *     regime: 'estatutoAps'|'honorarios'|null,
@@ -42,6 +42,7 @@ namespace OCA\RecursosHumanos;
  *     priorMonths: ?int,
  *     reason: ?string,
  *     jefatura: ?RecursosHumanosAccount,
+ *     shift: ?bool,
  * }
  *
  * @psalm-type RecursosHumanosRuleVersion = array{
