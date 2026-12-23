@@ -18,7 +18,7 @@ enum MovementKind: string {
 	case Cancellation = 'cancellation';
 	/** A Registered Request's days the Public holiday list changed: given back when a new holiday covers one, taken again when one is removed. */
 	case HolidayReturn = 'holidayReturn';
-	/** The Initial load's line that brings a Balance to the one HR typed for the day the record was loaded. */
+	/** The Initial load's line that brings a Balance to the one HR typed. */
 	case InitialLoad = 'initialLoad';
 	/** A Year close's line: the lapse of a period's unused days, or their carry-over into the new year. */
 	case YearClose = 'yearClose';

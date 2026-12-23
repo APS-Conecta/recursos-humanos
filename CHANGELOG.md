@@ -7,6 +7,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- «Carga inicial» corrects records in bulk (#118): its template has one row per record with its current values, and the
+  new column «Turno». A changed start date, prior public service or Regime shows its Recount in the preview and is saved
+  as that correction, with the reason «Carga inicial»; a Regime is changed only on a record with one Regime line. A
+  Balance HR changes stays as typed; one left as downloaded takes the Recount. A corrected Record sheet, whose «Saldos»
+  gain «Turno», is read the same way, so its changed Balances are «Carga inicial» Movements. An account without a record
+  is refused. API v1 adds `recount` to a row.
+
 ### Added
 
 - Every enabled account has its record (#114): the app makes it with default values (start date = that day, Estatuto

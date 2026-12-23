@@ -67,8 +67,8 @@ use OCP\IUserManager;
  *   decision and the next absences (Deciders, Requests).
  * - **«Personal»** (#15) lists each record with this year's Balances, Available days and Years
  *   of service.
- * - **The Initial load** (#19) writes the record of an account that has none, through draft() and
- *   save() (InitialLoad).
+ * - **The Initial load** (#118) corrects records in bulk: a row's changes are previewed by
+ *   loadPreview() and saved by load(), through the sidebar's corrections.
  * - **Only HR writes**; everyone reads their own record, a Jefatura or an active Stand-in their
  *   team's, and HR and the Overview groups everyone's (Access).
  *
@@ -79,12 +79,12 @@ use OCP\IUserManager;
  * @psalm-import-type RecursosHumanosTeamMember from ResponseDefinitions
  * @psalm-import-type RecursosHumanosTrailStep from ResponseDefinitions
  * @psalm-import-type RecursosHumanosRecountLine from ResponseDefinitions
+ * @psalm-type LoadChanges = array{startDate?: string, priorMonths?: int, regime?: string, shift?: bool, jefatura?: string}
  */
 class People {
 	use TTransactional;
 
 	/** The trail's kinds of step. */
-	private const COMPLETED = 'completed';
 	/** The first step of a record the app made with default values, whose actor is APP. */
 	private const DEFAULTS = 'default';
 	/** The actor of what the app does on its own: no account has an empty uid. */
@@ -98,10 +98,11 @@ class People {
 	private const MOST_DAYS = 366;
 	private const MOST_HOURS = 366 * 24;
 
-	private const ONLY_HR = 'Solo Recursos Humanos completa y cambia las fichas del personal.';
+	private const ONLY_HR = 'Solo Recursos Humanos cambia las fichas del personal.';
 	private const NO_PERSON = 'No encontramos a esa persona.';
-	private const NO_ACCOUNT = 'No encontramos esa cuenta.';
-	private const ALREADY = 'Esta persona ya tiene su ficha completa.';
+	/** The reason of every correction the Initial load saves. */
+	private const LOAD_REASON = 'Carga inicial';
+	private const SEVERAL_REGIMES = 'Esta ficha tiene más de un régimen: cámbialo desde su ficha, en «Personal».';
 	private const START = 'Elige la fecha de ingreso.';
 	/** Also the Initial load's, for a cell that is no whole number. */
 	public const PRIOR = 'El servicio público anterior va en meses: un número entero desde 0.';
@@ -262,71 +263,22 @@ class People {
 		$person->setStartDate($day);
 		$person->setPriorMonths(0);
 		$person->setShift(false);
-		return $this->insert($person, $this->line($uid, Regime::EstatutoAps->value, $day), self::DEFAULTS, self::APP, null, $day);
+		return $this->insert($person, $this->line($uid, Regime::EstatutoAps->value, $day), $day);
 	}
 
 	/**
-	 * The Initial load's record of an account that has none, with its first Regime line, checked
-	 * and not saved (save() saves it).
+	 * Inserts a default record with its first Regime line, its trail step and the grants due by
+	 * $day, all or none.
 	 *
-	 * @return array{Person, RegimeLine}
-	 * @throws Refused no such account, the account has its record, a field is missing or wrong,
-	 *                 or the Regime starts after the start date
-	 */
-	public function draft(string $uid, string $startDate,
-		string $regime, string $regimeFrom, int $priorMonths, bool $shift, ?string $jefatura): array {
-		$user = $this->users->get($uid);
-		if ($user === null) {
-			throw new Refused(self::NO_ACCOUNT);
-		}
-		if ($this->people->byUid($uid) !== null) {
-			throw new Refused(self::ALREADY);
-		}
-
-		$person = new Person();
-		$person->setUid($uid);
-		$person->setName($user->getDisplayName());
-		$person->setStartDate(Day::of($startDate, self::START)->format('Y-m-d'));
-		$person->setPriorMonths(self::months($priorMonths));
-		$person->setShift($shift);
-		$person->setJefatura($this->jefatura($uid, $jefatura));
-		$line = $this->line($uid, $regime, $regimeFrom);
-		if ($line->getStartsOn() > $person->getStartDate()) {
-			throw new Refused(self::AFTER_START);
-		}
-		return [$person, $line];
-	}
-
-	/**
-	 * Saves a draft() record with its first Regime line, the trail step that completes it (with
-	 * $note when one is given), the year's grants due by today and $movements, all or none.
-	 *
-	 * @param list<Movement> $movements the person's, written after the grants
-	 * @throws Forbidden not an HR officer
-	 * @throws Refused the account got its record first
-	 */
-	public function save(string $actor, Person $person, RegimeLine $line, ?string $note = null, array $movements = []): void {
-		$this->mustWrite($actor);
-		if (!$this->insert($person, $line, self::COMPLETED, $actor, $note, $this->today(), $movements)) {
-			throw new Refused(self::ALREADY);
-		}
-	}
-
-	/**
-	 * Inserts a new record with its first Regime line, the trail step $kind, the grants due by
-	 * $day and $movements, all or none.
-	 *
-	 * @param list<Movement> $movements
 	 * @return bool false when the account got its record first
 	 */
-	private function insert(Person $person, RegimeLine $line, string $kind, string $actor, ?string $note, string $day, array $movements = []): bool {
+	private function insert(Person $person, RegimeLine $line, string $day): bool {
 		try {
-			$this->atomic(function () use ($person, $line, $kind, $actor, $note, $day, $movements): void {
+			$this->atomic(function () use ($person, $line, $day): void {
 				$this->people->insert($person);
 				$this->regimes->insert($line);
-				$this->log->insert($this->step($line, $kind, $actor, $note));
+				$this->log->insert($this->step($line, self::DEFAULTS, self::APP, null));
 				$this->grants->due($person, [$line], $day);
-				array_map($this->ledger->write(...), $movements);
 			}, $this->db);
 		} catch (Exception $e) {
 			if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
@@ -495,6 +447,77 @@ class People {
 	}
 
 	/**
+	 * The record as an Initial load row's $changes correct it, checked as load() would and not
+	 * saved, with the one Recount they make.
+	 *
+	 * @param LoadChanges $changes
+	 * @return array{Person, list<RegimeLine>, list<RecursosHumanosRecountLine>}
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no record of that account
+	 * @throws Refused a change the sidebar would refuse, or a Regime change on a record with more than one Regime line
+	 */
+	public function loadPreview(string $actor, string $uid, array $changes): array {
+		$this->mustWrite($actor);
+		$person = $this->visible($actor, $uid);
+		$lines = $this->regimes->of($person->getUid());
+		$corrected = $person;
+		if (isset($changes['startDate'])) {
+			$corrected = $this->withStartDate($corrected, $changes['startDate']);
+		}
+		if (isset($changes['priorMonths'])) {
+			$corrected = $this->withPriorMonths($corrected, $changes['priorMonths']);
+		}
+		$correctedLines = self::carried($lines, $person, $corrected);
+		if (isset($changes['regime'])) {
+			self::oneLine($lines);
+			$correctedLines = self::withLine($correctedLines, $this->newLine($corrected, $correctedLines, $changes['regime'], $corrected->getStartDate()));
+		}
+		if (isset($changes['jefatura'])) {
+			$this->jefatura($person->getUid(), $changes['jefatura']);
+		}
+		return [$corrected, $correctedLines, $this->recount->differences($person, $lines, $corrected, $correctedLines)];
+	}
+
+	/**
+	 * Saves an Initial load row, all or none: under the record's lock, each change as the sidebar's
+	 * correction with the reason «Carga inicial» (a Regime from the start date), then each typed
+	 * Balance that differs from the result as a «Carga inicial» Movement.
+	 *
+	 * @param LoadChanges $changes
+	 * @param list<array{LeaveType, int, float, string}> $balances each typed Balance: its Leave type, period, Balance and reason
+	 * @throws Forbidden not an HR officer
+	 * @throws DoesNotExistException no record of that account
+	 * @throws Refused see loadPreview() and correctBalanceTo()
+	 */
+	public function load(string $actor, string $uid, array $changes, array $balances): void {
+		$this->mustWrite($actor);
+		$this->atomic(function () use ($actor, $uid, $changes, $balances): void {
+			$uid = $this->locked($actor, $uid)->getUid();
+			if (isset($changes['regime'])) {
+				self::oneLine($this->regimes->of($uid));
+			}
+			if (isset($changes['startDate'])) {
+				$this->correctStartDate($actor, $uid, $changes['startDate'], self::LOAD_REASON);
+			}
+			if (isset($changes['priorMonths'])) {
+				$this->correctPriorService($actor, $uid, $changes['priorMonths'], self::LOAD_REASON);
+			}
+			if (isset($changes['regime'])) {
+				$this->changeRegime($actor, $uid, $changes['regime'], $this->locked($actor, $uid)->getStartDate(), self::LOAD_REASON);
+			}
+			if (isset($changes['shift'])) {
+				$this->changeShift($actor, $uid, $changes['shift']);
+			}
+			if (isset($changes['jefatura'])) {
+				$this->assignJefatura($actor, $uid, $changes['jefatura']);
+			}
+			foreach ($balances as [$type, $period, $balance, $reason]) {
+				$this->correctBalanceTo($actor, $uid, $type, $period, $balance, $reason);
+			}
+		}, $this->db);
+	}
+
+	/**
 	 * «Corregir saldo»: HR adds or takes days or hours of one Leave type in one period, with a
 	 * reason, as a correction Movement dated today; one for a Closed year is written in the
 	 * current year (Ledger::correct).
@@ -516,25 +539,20 @@ class People {
 	}
 
 	/**
-	 * A corrected Record sheet's Balance (InitialLoad::apply): under the record's lock, the typed
-	 * $balance is checked against what its period grants (granted()), and what it differs from the
-	 * Balance is written as one correction (correctBalance()), nothing when it does not differ.
+	 * An Initial load's typed Balance (load()): under the record's lock, the typed $balance is
+	 * checked against what its period grants (granted()), and what it differs from the Balance is
+	 * written as one «Carga inicial» Movement, nothing when it does not differ.
 	 *
 	 * @throws Forbidden not an HR officer
 	 * @throws DoesNotExistException no record of that account
 	 * @throws Refused see granted() and correctBalance()
 	 */
-	public function correctBalanceTo(string $actor, string $uid, LeaveType $type, int $period, float $balance, string $reason): void {
-		$this->mustWrite($actor);
-		$movement = $this->atomic(function () use ($actor, $uid, $type, $period, $balance, $reason): ?Movement {
-			$person = $this->locked($actor, $uid);
-			$uid = $person->getUid();
-			$this->granted($person, $this->regimes->of($uid), $type, $period, $balance);
-			$difference = $balance - $this->ledger->balance($this->ledger->of($uid), $period, $type)['balance'];
-			return $difference === 0.0 ? null : $this->correct($actor, $person, $type->id(), $period, $difference, $reason);
-		}, $this->db);
-		if ($movement !== null) {
-			$this->corrected($movement);
+	private function correctBalanceTo(string $actor, string $uid, LeaveType $type, int $period, float $balance, string $reason): void {
+		$person = $this->locked($actor, $uid);
+		$this->granted($person, $this->regimes->of($uid), $type, $period, $balance);
+		$difference = $balance - $this->ledger->balance($this->ledger->of($uid), $period, $type)['balance'];
+		if ($difference !== 0.0) {
+			$this->corrected($this->correct($actor, $person, $type->id(), $period, $difference, $reason, MovementKind::InitialLoad));
 		}
 	}
 
@@ -628,12 +646,12 @@ class People {
 	}
 
 	/**
-	 * correctBalance()'s checks and correction Movement, on the record its caller locked.
+	 * correctBalance()'s checks and Movement of $kind, on the record its caller locked.
 	 *
 	 * @return Movement the correction written
 	 * @throws Refused see correctBalance()
 	 */
-	private function correct(string $actor, Person $person, string $leaveType, int $period, float $days, string $reason): Movement {
+	private function correct(string $actor, Person $person, string $leaveType, int $period, float $days, string $reason, MovementKind $kind = MovementKind::Correction): Movement {
 		$type = $this->rules->leaveType($leaveType);
 		if ($type === null || !$type->keepsBalance()) {
 			throw new Refused(self::CORRECTION_TYPE);
@@ -646,7 +664,7 @@ class People {
 		if ($days === 0.0 || abs($days) > $most || !Measure::inHalfSteps(abs($days))) {
 			throw new Refused($range);
 		}
-		$movement = $this->ledger->movement($person->getUid(), $type, MovementKind::Correction, $openDay, $days, null,
+		$movement = $this->ledger->movement($person->getUid(), $type, $kind, $openDay, $days, null,
 			Reason::required($reason, self::CORRECTION_REASON));
 		$movement->setActor($actor);
 		$this->ledger->correct($movement, $period);
@@ -823,6 +841,18 @@ class People {
 		$replaced = clone $first;
 		$replaced->setRegime($line->getRegime());
 		return $replaced;
+	}
+
+	/**
+	 * The Initial load changes a Regime only on a record with one Regime line.
+	 *
+	 * @param list<RegimeLine> $lines
+	 * @throws Refused
+	 */
+	private static function oneLine(array $lines): void {
+		if (count($lines) > 1) {
+			throw new Refused(self::SEVERAL_REGIMES);
+		}
 	}
 
 	/**

@@ -310,6 +310,7 @@ namespace OCA\RecursosHumanos;
  *     name: ?string,
  *     reason: ?string,
  *     balances: list<array{leaveType: string, leaveTypeTitle: string, period: int, balance: float}>,
+ *     recount: list<RecursosHumanosRecountLine>,
  * }
  *
  * @psalm-type RecursosHumanosGroup = array{

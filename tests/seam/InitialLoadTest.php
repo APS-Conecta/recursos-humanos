@@ -7,10 +7,10 @@ declare(strict_types=1);
 namespace OCA\RecursosHumanos\Tests\Seam;
 
 /**
- * «Carga inicial» (recursos-humanos#19): HR downloads the Excel template of the accounts without
- * a record, fills it, and uploads it; the app checks every row and previews the accepted and the
- * refused ones with their reason, and only «Guardar» completes the accepted records and sets
- * each typed Balance with one «Carga inicial» Movement.
+ * «Carga inicial» (recursos-humanos#19, #118), the bulk correction of records: HR downloads the
+ * Excel template with every record and its current values, changes what is wrong and uploads it;
+ * the app previews each changed row with its Recount, and only «Guardar» saves the corrections and
+ * sets each typed Balance with a «Carga inicial» Movement.
  *
  * The workbooks are read and filled as a spreadsheet program would (Workbooks).
  */
@@ -21,6 +21,9 @@ class InitialLoadTest extends SeamTestCase {
 	private const HR = 'role-recursos-humanos';
 	private const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 	private const TRAINING = 'Saldo Capacitación';
+	private const NOT_READY = 'Su ficha todavía no está lista: vuelve a intentarlo en una hora.';
+	private const SEVERAL_REGIMES = 'Esta ficha tiene más de un régimen: cámbialo desde su ficha, en «Personal».';
+	private const SHIFT_KIND = 'Elige Sí o No en la columna «Turno».';
 
 	private static string $officer;
 
@@ -29,9 +32,11 @@ class InitialLoadTest extends SeamTestCase {
 		self::joins(self::$officer, self::HR);
 	}
 
-	public function testTheTemplateListsTheAccountsWithoutARecordWithDropdownsThatRefuseOtherValues(): void {
+	public function testTheTemplateListsEveryRecordWithItsCurrentValuesAndDropdownsThatRefuseOtherValues(): void {
+		$jefatura = self::person();
+		$set = self::person();
+		self::completes(self::$officer, $set, ['shift' => true, 'jefatura' => $jefatura]);
 		[$waiting] = self::withoutRecord(1);
-		$recorded = self::person();
 
 		$answer = self::download(self::$officer, self::TEMPLATE);
 		$path = self::saved($answer['body']);
@@ -39,118 +44,157 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame([200, self::XLSX], [$answer['status'], $answer['type']]);
 		self::assertSame([self::SHEET, 'Instrucciones'], self::sheets($path));
 		self::assertSame([self::ACCOUNT, 'Nombre en la cuenta', 'Fecha de ingreso', 'Servicio anterior (meses)',
-			'Jefatura (cuenta)', 'Régimen', self::ANNUAL_LEAVE, sprintf(self::ACCUMULATED, self::thisYear() - 1), self::ADMINISTRATIVE_DAYS, self::TRAINING],
-			array_slice(self::headers($path), 0, 10));
+			'Régimen', 'Turno', 'Jefatura (cuenta)', self::ANNUAL_LEAVE, sprintf(self::ACCUMULATED, self::thisYear() - 1), self::ADMINISTRATIVE_DAYS, self::TRAINING],
+			array_slice(self::headers($path), 0, 11));
 		$rows = self::byColumn($path, self::SHEET, self::ACCOUNT);
-		self::assertSame([self::ACCOUNT => $waiting, 'Nombre en la cuenta' => $waiting], $rows[$waiting], 'prefilled with what the app knows');
-		self::assertArrayNotHasKey($recorded, $rows, 'an account with a record is not loaded again');
+		$person = self::ocs(self::$officer, 'GET', self::APP . "/people/$set")['data']['person'];
+		$balances = array_column($person['days']['balances'], 'balance', 'leaveType');
+		self::assertSame([$set, $set, (string)self::serial('2019-03-04'), '26', 'Estatuto APS', 'Sí', $jefatura, (string)$balances['annualLeave'], '0', (string)$balances['administrativeDay']],
+			array_map(static fn (string $header): ?string => $rows[$set][$header] ?? null, array_slice(self::headers($path), 0, 10)));
+		self::assertSame([(string)self::serial(self::today()), '0', 'No'], [$rows[$jefatura]['Fecha de ingreso'], $rows[$jefatura]['Servicio anterior (meses)'], $rows[$jefatura]['Turno']]);
+		self::assertArrayNotHasKey($waiting, $rows, 'an account without a record has no row');
 
 		$validations = self::validations($path);
 		self::assertSame(['list', '"Estatuto APS,Honorarios / sin derecho"', true], $validations['Régimen']);
+		self::assertSame(['list', '"Sí,No"', true], $validations['Turno']);
 		[$type, $range, $stops] = $validations['Jefatura (cuenta)'];
 		self::assertSame(['list', true], [$type, $stops]);
 		self::assertMatchesRegularExpression('/^Instrucciones!\$D\$2:\$D\$(\d+)$/', $range);
 		preg_match('/(\d+)$/', $range, $last);
 		$choices = array_column(array_slice(self::cells($path, 'Instrucciones'), 1, (int)$last[1] - 1, true), 'D');
 		self::assertContains($waiting, $choices, 'any account may be a Jefatura');
-		self::assertContains($recorded, $choices);
+		self::assertContains($set, $choices);
 	}
 
-	public function testARoundTripCompletesEachFilledRowAndSetsItsBalancesByCargaInicialMovementsOnlyOnGuardar(): void {
+	public function testARoundTripPreviewsEachRecountAndSavesTheCorrectionsAndTypedBalancesOnlyOnGuardar(): void {
 		$year = self::thisYear();
-		$jefatura = self::person();
-		[$veteran, $honorarios, $iso, $slashed] = self::withoutRecord(4);
+		[$jefatura, $veteran, $honorarios, $slashed, $leaving] = [self::person(), self::person(), self::person(), self::person(), self::person()];
+		self::completes(self::$officer, $leaving, ['shift' => true, 'jefatura' => $jefatura]);
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		self::fill($path, [
 			// Sixteen years of service: 20 días hábiles of Annual leave this year (Ley 19.378 art. 18).
-			[$veteran, ['Fecha de ingreso' => self::serial(($year - 16) . '-03-04'),
-				'Jefatura (cuenta)' => $jefatura, 'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 8, self::ADMINISTRATIVE_DAYS => 6, self::TRAINING => 4.5]],
+			[$veteran, ['Fecha de ingreso' => self::serial(($year - 16) . '-03-04'), 'Turno' => 'Sí',
+				'Jefatura (cuenta)' => $jefatura, self::ANNUAL_LEAVE => 8, self::ADMINISTRATIVE_DAYS => 6, self::TRAINING => 4.5]],
 			[$honorarios, ['Fecha de ingreso' => sprintf('10-06-%d', $year - 3),
 				'Servicio anterior (meses)' => 26, 'Régimen' => 'Honorarios / sin derecho']],
-			[$iso, ['Fecha de ingreso' => sprintf('%d-01-15', $year - 2),
-				'Régimen' => 'Estatuto APS', self::TRAINING => '2,5']],
-			[$slashed, ['Fecha de ingreso' => sprintf('04/03/%d', $year - 5),
-				'Régimen' => 'Estatuto APS']],
+			[$slashed, ['Fecha de ingreso' => sprintf('04/03/%d', $year - 5)]],
+			[$leaving, ['Turno' => 'No', 'Jefatura (cuenta)' => '']],
 		]);
+		$before = self::ocs(self::$officer, 'GET', self::APP . "/people/$veteran")['data']['person'];
 
 		$preview = self::upload(self::$officer, self::PREVIEW, $path);
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
 		$rows = array_column($preview['data']['rows'], null, 'uid');
-		$filled = [$veteran, $honorarios, $iso, $slashed];
-		self::assertEqualsCanonicalizing($filled, array_keys($rows), 'a row with nothing typed is left out');
+		self::assertEqualsCanonicalizing([$veteran, $honorarios, $slashed, $leaving], array_keys($rows), 'an unchanged row is left out');
 		self::assertSame([null, null, null, null], array_column(array_values($rows), 'reason'));
-		self::assertArrayNotHasKey('rut', $rows[$veteran]);
 		self::assertSame([['annualLeave', $year, 8.0], ['administrativeDay', $year, 6.0], ['training', $year, 4.5]],
 			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $rows[$veteran]['balances']));
-		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$veteran")['status'], 'nothing is written before «Guardar»');
-		self::assertNull(self::entry(self::$officer, $veteran)['days']);
+		self::assertSame([[$year, 'annualLeave', 20.0], [$year, 'administrativeDay', 6.0]],
+			array_map(static fn (array $line): array => [$line['year'], $line['leaveType'], (float)$line['days']], $rows[$veteran]['recount']));
+		$after = self::ocs(self::$officer, 'GET', self::APP . "/people/$veteran")['data']['person'];
+		self::assertSame([$before['startDate'], $before['shift'], $before['jefatura'], $before['movements'], $before['trail']],
+			[$after['startDate'], $after['shift'], $after['jefatura'], $after['movements'], $after['trail']], 'nothing is written before «Guardar»');
 
 		$saved = self::upload(self::$officer, self::LOAD, $path);
 
 		self::assertSame(201, $saved['status'], json_encode($saved['data']));
 		self::assertSame(4, $saved['data']['saved']);
-		$person = self::ocs(self::$officer, 'GET', self::APP . "/people/$veteran")['data']['person'];
-		self::assertSame([true, ($year - 16) . '-03-04', 0, $jefatura, 'estatutoAps'],
-			[$person['complete'], $person['startDate'], $person['priorMonths'], $person['jefatura']['uid'], $person['regime']]);
-		self::assertSame('Carga inicial', $person['trail'][0]['reason']);
+		$byUid = static fn (string $uid): array => self::ocs(self::$officer, 'GET', self::APP . '/people/' . $uid)['data']['person'];
+		$person = $byUid($veteran);
+		self::assertSame([true, ($year - 16) . '-03-04', 0, true, $jefatura, 'estatutoAps'],
+			[$person['complete'], $person['startDate'], $person['priorMonths'], $person['shift'], $person['jefatura']['uid'], $person['regime']]);
+		$steps = array_column($person['trail'], 'reason', 'kind');
+		self::assertSame(['startDate' => 'Carga inicial', 'shift' => null, 'jefatura' => null, 'default' => null],
+			array_replace(['startDate' => null, 'shift' => null, 'jefatura' => null, 'default' => null], $steps));
 		$balances = array_column($person['days']['balances'], 'balance', 'leaveType');
 		self::assertSame([8.0, 6.0, 4.5], [(float)$balances['annualLeave'], (float)$balances['administrativeDay'], (float)$balances['training']]);
-		$loaded = array_values(array_filter($person['movements'], static fn (array $movement): bool => $movement['kind'] === 'initialLoad'));
+		$loaded = self::movements($veteran, 'kind', 'initialLoad');
 		self::assertEqualsCanonicalizing([['annualLeave', -12.0], ['training', -0.5]],
 			array_map(static fn (array $movement): array => [$movement['leaveType'], (float)$movement['quantity']], $loaded),
-			'a typed Balance equal to what the year granted writes no Movement');
+			'a typed Balance equal to the corrected record\'s writes no Movement');
 		self::assertSame([self::today(), self::$officer, null], [$loaded[0]['date'], $loaded[0]['actor']['uid'], $loaded[0]['ruleVersion']]);
 		self::assertStringStartsWith('Carga inicial', $loaded[0]['reason']);
 
-		$byUid = static fn (string $uid): array => self::ocs(self::$officer, 'GET', self::APP . '/people/' . $uid)['data']['person'];
-		self::assertSame([sprintf('%d-06-10', $year - 3), 26, 'honorarios'],
-			[$byUid($honorarios)['startDate'], $byUid($honorarios)['priorMonths'], $byUid($honorarios)['regime']]);
-		self::assertSame(sprintf('%d-01-15', $year - 2), $byUid($iso)['startDate']);
-		self::assertSame(2.5, (float)array_column($byUid($iso)['days']['balances'], 'balance', 'leaveType')['training']);
+		$other = $byUid($honorarios);
+		self::assertSame([sprintf('%d-06-10', $year - 3), 26, 'honorarios', [['regime' => 'honorarios', 'from' => sprintf('%d-06-10', $year - 3)]]],
+			[$other['startDate'], $other['priorMonths'], $other['regime'], $other['regimes']]);
+		self::assertSame(['Carga inicial', 'Carga inicial', 'Carga inicial'], array_column(array_filter($other['trail'],
+			static fn (array $step): bool => in_array($step['kind'], ['startDate', 'priorService', 'regime'], true)), 'reason'));
 		self::assertSame(sprintf('%d-03-04', $year - 5), $byUid($slashed)['startDate']);
+		self::assertSame([], self::movements($jefatura, 'kind', 'initialLoad'), 'its row is unchanged');
+
+		self::assertSame([false, null], [$byUid($leaving)['shift'], $byUid($leaving)['jefatura']], 'No and an empty Jefatura are changes too');
+
+		$again = self::upload(self::$officer, self::LOAD, self::saved(self::download(self::$officer, self::TEMPLATE)['body']));
+		self::assertSame([201, ['rows' => [], 'saved' => 0]], self::answer($again), 'a template uploaded as downloaded changes nothing');
+	}
+
+	public function testABalanceLeftAsTheSheetWroteItTakesTheRecount(): void {
+		$year = self::thisYear();
+		$staff = self::person();
+		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
+		// Four years of service: 15 días hábiles of Annual leave this year (Ley 19.378 art. 18).
+		self::fill($path, [[$staff, ['Fecha de ingreso' => self::serial(($year - 4) . '-03-04')]]]);
+
+		$saved = self::upload(self::$officer, self::LOAD, $path);
+
+		self::assertSame([201, 1, []], [$saved['status'], $saved['data']['saved'], $saved['data']['rows'][0]['balances']], json_encode($saved['data']));
+		self::assertSame(15.0, (float)self::balance($staff, 'annualLeave')['balance']);
+		self::assertSame([], self::movements($staff, 'kind', 'initialLoad'));
 	}
 
 	public function testAnnualLeaveAccumulatedLastYearLoadsIntoThatPeriodBesideThisYears(): void {
 		$year = self::thisYear();
-		[$person] = self::withoutRecord(1);
+		$person = self::person();
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
-		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
-		self::fill($path, [[$person, ['Fecha de ingreso' => self::serial(($year - 4) . '-03-04'),
-			'Régimen' => 'Estatuto APS', self::ANNUAL_LEAVE => 15, sprintf(self::ACCUMULATED, $year - 1) => 6.5]]]);
+		self::fill($path, [self::fourYearsRow($person, $year)]);
 
 		$saved = self::upload(self::$officer, self::LOAD, $path);
 
 		self::assertSame([201, 1, null], [$saved['status'], $saved['data']['saved'], $saved['data']['rows'][0]['reason']], json_encode($saved['data']));
 		self::assertSame([['annualLeave', $year, 15.0], ['annualLeave', $year - 1, 6.5]],
 			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $saved['data']['rows'][0]['balances']));
-		$loaded = self::ocs(self::$officer, 'GET', self::APP . "/people/$person")['data']['person'];
 		self::assertSame([[$year - 1, 6.5], [$year, 15]], self::periods(self::$officer, 'annualLeave', $person), 'the accumulated Annual leave keeps its own period, oldest first');
-		$accumulated = array_values(array_filter($loaded['movements'], static fn (array $movement): bool => $movement['kind'] === 'initialLoad'));
 		self::assertSame([['annualLeave', $year - 1, self::today(), 6.5]],
-			array_map(static fn (array $movement): array => [$movement['leaveType'], $movement['period'], $movement['date'], (float)$movement['quantity']], $accumulated),
-			'one «Carga inicial» Movement, dated today, sets the previous period; this year\'s typed Balance is what the year grants');
+			array_map(static fn (array $movement): array => [$movement['leaveType'], $movement['period'], $movement['date'], (float)$movement['quantity']], self::movements($person, 'kind', 'initialLoad')),
+			'one «Carga inicial» Movement, dated today, sets the previous period; this year\'s typed Balance is what the corrected record grants');
 	}
 
 	public function testEachRefusedRowCarriesItsReasonAndIsNotSaved(): void {
 		$year = self::thisYear();
 		$start = self::serial(($year - 4) . '-03-04');
-		$good = static fn (array $change = []): array => array_filter(array_replace(['Fecha de ingreso' => $start, 'Régimen' => 'Estatuto APS'], $change), static fn ($value): bool => $value !== null);
-		$recorded = self::person();
-		$fresh = self::withoutRecord(15);
-		[$twice, $self] = [array_pop($fresh), array_pop($fresh)];
+		$good = static fn (array $change = []): array => array_replace(['Fecha de ingreso' => $start], $change);
+		$fresh = array_map(static fn (): string => self::person(), range(1, 18));
+		[$twice, $self, $century] = [array_pop($fresh), array_pop($fresh), array_pop($fresh)];
+		// A record with two Regime lines: its Regime is changed in its sidebar, its other columns here.
+		$lined = self::person();
+		self::completes(self::$officer, $lined);
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::APP . "/people/$lined/regimes",
+			['regime' => 'honorarios', 'from' => self::today(), 'reason' => 'Cambio de contrato.'])['status']);
+		$shifted = self::person();
+		self::completes(self::$officer, $shifted);
+		self::assertSame(201, self::ocs(self::$officer, 'POST', self::APP . "/people/$shifted/regimes",
+			['regime' => 'honorarios', 'from' => self::today(), 'reason' => 'Cambio de contrato.'])['status']);
+		[$waiting] = self::withoutRecord(1);
 		$cases = [
 			[$twice, $good(), null],
 			[$twice, $good(), 'Esta cuenta ya viene en una fila anterior de la planilla.'],
-			[array_pop($fresh), $good(['Fecha de ingreso' => null]), 'Elige la fecha de ingreso.'],
+			[$lined, ['Régimen' => 'Estatuto APS'], self::SEVERAL_REGIMES],
+			[$shifted, ['Turno' => 'Sí'], null],
+			[$century, ['Servicio anterior (meses)' => 1200], null],
+			[$waiting, ['Turno' => 'Sí'], self::NOT_READY],
+			[self::nobody(), ['Turno' => 'Sí'], 'No encontramos esa cuenta.'],
+			['', ['Turno' => 'Sí'], 'No encontramos esa cuenta.'],
+			[array_pop($fresh), $good(['Fecha de ingreso' => '']), 'Elige la fecha de ingreso.'],
 			[array_pop($fresh), $good(['Fecha de ingreso' => '31-02-2020']), 'Elige la fecha de ingreso.'],
 			[array_pop($fresh), $good(['Servicio anterior (meses)' => 'tres']), 'El servicio público anterior va en meses: un número entero desde 0.'],
 			[array_pop($fresh), $good(['Servicio anterior (meses)' => 1234567890]), 'El servicio público anterior va en meses: un número entero desde 0.'],
+			[array_pop($fresh), $good(['Servicio anterior (meses)' => 1201]), 'El servicio público anterior va en a lo más 1200 meses.'],
 			[array_pop($fresh), $good(['Jefatura (cuenta)' => self::nobody()]), 'Esa jefatura no es una cuenta del establecimiento.'],
 			[$self, $good(['Jefatura (cuenta)' => $self]), 'Una persona no puede ser su propia jefatura.'],
 			[array_pop($fresh), $good(['Régimen' => 'Contrata']), 'Elige el régimen: Estatuto APS u Honorarios / sin derecho.'],
-			[self::nobody(), $good(), 'No encontramos esa cuenta.'],
-			[$recorded, $good(), 'Esta persona ya tiene su ficha completa.'],
+			[array_pop($fresh), $good(['Turno' => 'Quizás']), self::SHIFT_KIND],
 			// Four years of service: 15 días hábiles of Annual leave this year, and last year.
 			[array_pop($fresh), $good([self::ANNUAL_LEAVE => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
 			[array_pop($fresh), $good([self::ANNUAL_LEAVE => 7.3]), sprintf(self::BALANCE, 'Feriado legal', $year, '15')],
@@ -159,9 +203,10 @@ class InitialLoadTest extends SeamTestCase {
 			[array_pop($fresh), $good(['Régimen' => 'Honorarios / sin derecho', self::ADMINISTRATIVE_DAYS => 1]), sprintf(self::BALANCE, 'Días administrativos', $year, '0')],
 			[array_pop($fresh), $good([sprintf(self::ACCUMULATED, $year - 1) => 15.5]), sprintf(self::BALANCE, 'Feriado legal', $year - 1, '15')],
 			// Joined last July: their first year of service ends this year, so last year granted no Annual leave.
-			[array_pop($fresh), $good(['Fecha de ingreso' => self::serial(($year - 1) . '-07-01'), sprintf(self::ACCUMULATED, $year - 1) => 1]),
+			[array_pop($fresh), ['Fecha de ingreso' => self::serial(($year - 1) . '-07-01'), sprintf(self::ACCUMULATED, $year - 1) => 1],
 				sprintf(self::BALANCE, 'Feriado legal', $year - 1, '0')],
 		];
+		self::assertSame([], $fresh, 'every account made has its case');
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		self::fill($path, array_map(static fn (array $case): array => [$case[0], $case[1]], $cases));
 		$expected = array_map(static fn (array $case): array => [$case[0], $case[2]], $cases);
@@ -173,12 +218,16 @@ class InitialLoadTest extends SeamTestCase {
 		foreach ([$preview['data']['rows'], $saved['data']['rows']] as $rows) {
 			self::assertEqualsCanonicalizing($expected, array_map(static fn (array $row): array => [$row['uid'], $row['reason']], $rows));
 		}
-		self::assertSame(1, $saved['data']['saved']);
+		self::assertSame(3, $saved['data']['saved']);
 		foreach ($cases as [$uid, , $reason]) {
-			if ($reason !== null && !in_array($uid, [$twice, $recorded], true) && !str_starts_with($uid, 'nobody-')) {
-				self::assertNull(self::entry(self::$officer, $uid)['days'], "$uid's row was refused, so its record stays unwritten");
+			if ($reason !== null && !in_array($uid, ['', $twice, $lined, $waiting], true) && !str_starts_with($uid, 'nobody-')) {
+				self::assertSame(self::today(), self::ocs(self::$officer, 'GET', self::APP . "/people/$uid")['data']['person']['startDate'], "$uid's row was refused, so its record stays as it was");
 			}
 		}
+		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$waiting")['status'], 'the load makes no record');
+		$person = self::ocs(self::$officer, 'GET', self::APP . "/people/$shifted")['data']['person'];
+		self::assertSame([true, 2], [$person['shift'], count($person['regimes'])]);
+		self::assertSame(1200, self::ocs(self::$officer, 'GET', self::APP . "/people/$century")['data']['person']['priorMonths']);
 	}
 
 	/** @return array<string, array{string, string}> each workbook the load cannot read, through each route that reads one */

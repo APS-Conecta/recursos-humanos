@@ -1204,8 +1204,8 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Descargar planilla» of «Carga inicial»: the Excel template, a «Personas» row for each enabled
-	 * account without a record and its «Instrucciones», with dropdowns that refuse other values
+	 * «Descargar planilla» of «Carga inicial»: the Excel template, a «Personas» row for each record
+	 * with its current values and its «Instrucciones», with dropdowns that refuse other values
 	 *
 	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
 	 *
@@ -1225,12 +1225,13 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * «Revisar» of «Carga inicial»: every filled row of the uploaded template (multipart field
-	 * `file`), checked, each accepted or refused with its reason; nothing is written
+	 * «Revisar» of «Carga inicial»: every changed row of the uploaded template (multipart
+	 * field `file`), checked, each accepted with its Recount or refused with its reason; nothing is
+	 * written
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{rows: list<RecursosHumanosInitialLoadRow>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 200: The filled rows, in the sheet's order; a refused one carries its reason
+	 * 200: The rows that change something, in the sheet's order; a refused one carries its reason
 	 * 403: The caller is not an HR officer
 	 * 422: No file, one over 5 MB or not an Excel workbook, or one whose «Personas» sheet is missing, lacks a column or has more than 2000 filled rows
 	 */
@@ -1243,12 +1244,12 @@ class ApiController extends OCSController {
 
 	/**
 	 * «Guardar» of «Carga inicial»: the uploaded template (multipart field `file`) checked again,
-	 * and each accepted row saved: the record, its Regime from the start date, the year's grants
-	 * and a «Carga inicial» Movement for each typed Balance they do not already give
+	 * and each accepted row saved: its corrections of the record, each with the reason «Carga
+	 * inicial», and a «Carga inicial» Movement for each typed Balance they do not already give
 	 *
 	 * @return DataResponse<Http::STATUS_CREATED, array{rows: list<RecursosHumanosInitialLoadRow>, saved: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 201: The filled rows, a refused one with its reason, and how many records were saved
+	 * 201: The rows that change something, a refused one with its reason, and how many rows were saved
 	 * 403: The caller is not an HR officer
 	 * 422: No file, one over 5 MB or not an Excel workbook, or one whose «Personas» sheet is missing, lacks a column or has more than 2000 filled rows
 	 */
@@ -1261,9 +1262,7 @@ class ApiController extends OCSController {
 
 	/**
 	 * «Revisar» of «Planilla de respaldo»: every filled row of the uploaded Record sheet (multipart
-	 * field `file`) checked as the Initial load checks its rows, nothing written. A row of a record
-	 * must keep its record's columns and lists each Balance it changes; a row that changes none is
-	 * left out
+	 * field `file`) checked as the Initial load checks its rows, nothing written
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{rows: list<RecursosHumanosInitialLoadRow>}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
@@ -1280,8 +1279,7 @@ class ApiController extends OCSController {
 
 	/**
 	 * «Guardar» of «Planilla de respaldo»: the uploaded Record sheet (multipart field `file`) checked
-	 * again; each accepted row of a record saves a correction for each Balance it changes, and each
-	 * accepted row of an account without one completes its record as the Initial load does
+	 * again, and each accepted row saved as the Initial load saves it
 	 *
 	 * @return DataResponse<Http::STATUS_CREATED, array{rows: list<RecursosHumanosInitialLoadRow>, saved: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *

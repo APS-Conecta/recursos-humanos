@@ -80,7 +80,7 @@ class YearCloseTest extends SeamTestCase {
 		self::$returning = self::staff(self::$officer);
 		self::accumulates(self::$returning);
 
-		[self::$loaded] = self::withoutRecord(1);
+		self::$loaded = self::person();
 		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
 		// Four years of service: 15 días hábiles of Annual leave last year and this year (Ley 19.378 art. 18).
 		self::fill($path, [self::fourYearsRow(self::$loaded, self::$year)]);

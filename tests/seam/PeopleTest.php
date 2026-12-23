@@ -181,7 +181,7 @@ class PeopleTest extends SeamTestCase {
 			$regime = self::ocs($caller, 'POST', self::PEOPLE . "/$staff/regimes", ['regime' => 'honorarios', 'from' => self::today(), 'reason' => 'Cambio.']);
 			$shift = self::ocs($caller, 'POST', self::PEOPLE . "/$staff/shift", ['shift' => true]);
 
-			self::assertSame([403, 'Solo Recursos Humanos completa y cambia las fichas del personal.'], [$start['status'], $start['data']['message']], $caller);
+			self::assertSame([403, 'Solo Recursos Humanos cambia las fichas del personal.'], [$start['status'], $start['data']['message']], $caller);
 			self::assertSame(403, $regime['status'], $caller);
 			self::assertSame(403, $shift['status'], $caller);
 		}

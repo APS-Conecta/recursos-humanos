@@ -29,7 +29,6 @@ class RecordSheetTest extends SeamTestCase {
 	private const CORRECTION = self::APP . '/record-sheet';
 	private const BALANCES = 'Saldos';
 	private const REWRITE = 'OCA\\RecursosHumanos\\BackgroundJob\\RecordSheetRewrite';
-	private const RECORD_CHANGED = 'Los datos de la ficha se corrigen en «Personal»: en la planilla de respaldo corrige solo los saldos.';
 	/** What a group may do in a team folder: everything (31), all but share (15), or read alone (1). */
 	private const EVERYTHING = 31;
 	private const MANAGE = 15;
@@ -72,7 +71,7 @@ class RecordSheetTest extends SeamTestCase {
 		// Ley 19.378 art. 59 grants six Administrative days a year: the registered one leaves five.
 		self::assertSame([$name, (string)self::serial('2019-03-04'), '26', 'Estatuto APS', '5'],
 			[$balances['Nombre en la cuenta'], $balances['Fecha de ingreso'], $balances['Servicio anterior (meses)'], $balances['Régimen'], $balances[self::ADMINISTRATIVE_DAYS]]);
-		self::assertArrayNotHasKey('Jefatura (cuenta)', $balances, 'no Jefatura, no account');
+		self::assertSame(['No', false], [$balances['Turno'], isset($balances['Jefatura (cuenta)'])], 'no Jefatura, no account');
 		foreach (['Solicitudes', 'Movimientos'] as $sheet) {
 			self::assertNotContains('RUT', self::cells($path, $sheet)[1], "$sheet names people by account");
 		}
@@ -175,28 +174,28 @@ class RecordSheetTest extends SeamTestCase {
 		self::ungroup($group);
 	}
 
-	public function testACorrectedRecordSheetPreviewsEachChangedBalanceAndSavesItAsACorrectionOnlyOnGuardar(): void {
+	public function testACorrectedRecordSheetPreviewsEachChangedRowAndSavesItOnlyOnGuardar(): void {
 		$year = self::thisYear();
-		[$corrected, $unchanged, $renamed, $overdrawn] = [self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer)];
-		[$newcomer] = self::withoutRecord(1);
-		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$overdrawn]));
+		[$corrected, $unchanged, $served, $overdrawn] = [self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer), self::staff(self::$officer)];
+		[$waiting] = self::withoutRecord(1);
+		$path = self::sheetOnce(self::showsStaff($overdrawn));
 		self::fill($path, [
 			[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]],
-			[$renamed, ['Servicio anterior (meses)' => 27, self::ADMINISTRATIVE_DAYS => 4]],
+			[$served, ['Servicio anterior (meses)' => 27, self::ADMINISTRATIVE_DAYS => 4]],
 			[$overdrawn, [self::ADMINISTRATIVE_DAYS => 6.5]],
-			self::fourYearsRow($newcomer, $year),
+			[$waiting, [self::ADMINISTRATIVE_DAYS => 4]],
 		], self::BALANCES);
-		$expected = [$corrected => null, $renamed => self::RECORD_CHANGED, $overdrawn => sprintf(self::BALANCE, 'Días administrativos', $year, '6'), $newcomer => null];
+		$expected = [$corrected => null, $served => null, $overdrawn => sprintf(self::BALANCE, 'Días administrativos', $year, '6'),
+			$waiting => 'Su ficha todavía no está lista: vuelve a intentarlo en una hora.'];
 
 		$preview = self::upload(self::$officer, self::PREVIEW, $path);
 
 		self::assertSame(200, $preview['status'], json_encode($preview['data']));
-		self::assertEqualsCanonicalizing($expected, array_column($preview['data']['rows'], 'reason', 'uid'), 'a row that changes no Balance is left out');
+		self::assertEqualsCanonicalizing($expected, array_column($preview['data']['rows'], 'reason', 'uid'), 'an unchanged row is left out');
 		$rows = array_column($preview['data']['rows'], null, 'uid');
 		self::assertSame([['administrativeDay', $year, 4.5]],
 			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $rows[$corrected]['balances']));
 		self::assertSame(6.0, (float)self::balance($corrected, 'administrativeDay')['balance'], 'nothing is written before «Guardar»');
-		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomer")['status']);
 
 		$saved = self::upload(self::$officer, self::CORRECTION, $path);
 
@@ -204,15 +203,16 @@ class RecordSheetTest extends SeamTestCase {
 		self::assertEqualsCanonicalizing($expected, array_column($saved['data']['rows'], 'reason', 'uid'));
 		self::assertSame(2, $saved['data']['saved']);
 		self::assertSame(4.5, (float)self::balance($corrected, 'administrativeDay')['balance']);
-		$correction = self::movements($corrected, 'kind', 'correction');
+		$correction = self::movements($corrected, 'kind', 'initialLoad');
 		self::assertSame([['administrativeDay', $year, -1.5, self::$officer]],
 			array_map(static fn (array $movement): array => [$movement['leaveType'], $movement['period'], (float)$movement['quantity'], $movement['actor']['uid']], $correction));
-		self::assertStringStartsWith('Planilla de respaldo corregida', $correction[0]['reason']);
-		foreach ([$unchanged, $renamed, $overdrawn] as $untouched) {
-			self::assertSame([6.0, []], [(float)self::balance($untouched, 'administrativeDay')['balance'], self::movements($untouched, 'kind', 'correction')]);
+		self::assertStringStartsWith('Carga inicial', $correction[0]['reason']);
+		foreach ([$unchanged, $overdrawn] as $untouched) {
+			self::assertSame([6.0, []], [(float)self::balance($untouched, 'administrativeDay')['balance'], self::movements($untouched, 'kind', 'initialLoad')]);
 		}
-		self::assertSame(26, self::ocs(self::$officer, 'GET', self::APP . '/people/' . $renamed)['data']['person']['priorMonths']);
-		self::assertSame(200, self::ocs(self::$officer, 'GET', self::APP . "/people/$newcomer")['status'], 'an account without a record loads as the Initial load loads it');
+		$person = self::ocs(self::$officer, 'GET', self::APP . '/people/' . $served)['data']['person'];
+		self::assertSame([27, 4.0], [$person['priorMonths'], (float)self::balance($served, 'administrativeDay')['balance']]);
+		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$waiting")['status'], 'the upload makes no record');
 	}
 
 	public function testTheRecordOfADeletedAccountKeepsItsLastNameInTheRecordSheet(): void {
@@ -221,7 +221,7 @@ class RecordSheetTest extends SeamTestCase {
 		self::deletes($gone);
 		// A change of another record rewrites the sheet after the deletion.
 		$other = self::staff(self::$officer);
-		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$other]));
+		$path = self::sheetOnce(self::showsStaff($other));
 
 		self::assertSame($name, self::byColumn($path, self::BALANCES, self::ACCOUNT)[$gone]['Nombre en la cuenta']);
 		self::assertContains($name, array_column(self::cells($path, 'Movimientos'), 'B'), 'its Movements name it too');
@@ -235,7 +235,7 @@ class RecordSheetTest extends SeamTestCase {
 
 	public function testSavingTheSameCorrectedRecordSheetTwiceWritesOneCorrection(): void {
 		$corrected = self::staff(self::$officer);
-		$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$corrected]));
+		$path = self::sheetOnce(self::showsStaff($corrected));
 		self::fill($path, [[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]]], self::BALANCES);
 		$end = self::auditLogEnd();
 
@@ -244,7 +244,7 @@ class RecordSheetTest extends SeamTestCase {
 
 		self::assertSame([201, 201], [$first['status'], $second['status']], json_encode($second['data']));
 		self::assertSame(4.5, (float)self::balance($corrected, 'administrativeDay')['balance']);
-		$correction = self::movements($corrected, 'kind', 'correction');
+		$correction = self::movements($corrected, 'kind', 'initialLoad');
 		self::assertSame([-1.5], array_map(static fn (array $movement): float => (float)$movement['quantity'], $correction));
 		self::assertSame([[self::$officer, self::AUDIT_LINE . 'Balance corrected by Movement ' . $correction[0]['id']]], self::audited($end), 'one audit-log line, as the one correction');
 	}
@@ -348,6 +348,16 @@ class RecordSheetTest extends SeamTestCase {
 			usleep(500_000);
 		} while (microtime(true) < $deadline);
 		self::fail('the Record sheet did not show the change within a minute');
+	}
+
+	/**
+	 * Whether the Record sheet shows staff()'s record with its corrections. The account is listed
+	 * with its default record before them, and uploading that stale row would correct it back.
+	 *
+	 * @return callable(string): bool for sheetOnce()
+	 */
+	private static function showsStaff(string $uid): callable {
+		return static fn (string $path): bool => (self::byColumn($path, self::BALANCES, self::ACCOUNT)[$uid]['Fecha de ingreso'] ?? null) === (string)self::serial('2019-03-04');
 	}
 
 	/** Once the worker has taken the queued rewrite of the Record sheet, as occ lists the queue. */
