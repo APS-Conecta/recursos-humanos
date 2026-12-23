@@ -16,16 +16,12 @@ use OCA\RecursosHumanos\Requests\Capacity;
 use OCA\RecursosHumanos\Requests\RequestKind;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\Spanish;
-use OCA\RecursosHumanos\Vendor\Dompdf\Dompdf;
-use OCA\RecursosHumanos\Vendor\Dompdf\Options;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Files\IAppData;
 use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFolder;
 use OCP\IAppConfig;
-use OCP\ITempManager;
-use OCP\Template\ITemplateManager;
 
 /**
  * Receipts (recursos-humanos#1, Receipts; #21): the Receipt of a Registered Request, the PDF the
@@ -49,7 +45,6 @@ class Receipts {
 	 */
 	public const ESTABLISHMENT = 'establishment';
 	private const FOLDER = 'receipts';
-	private const FONTS = __DIR__ . '/../Vendor/Fonts';
 	private const NONE = 'Esta solicitud no tiene comprobante.';
 	/** How a trail step reads, as the screens write it (src/requests.js). */
 	private const STEPS = ['asked' => 'Pidió', 'approved' => 'Aprobó', 'rejected' => 'Rechazó', 'adjusted' => 'Ajustó los días', 'registered' => 'Registró',
@@ -61,8 +56,7 @@ class Receipts {
 	public function __construct(
 		private IAppData $appData,
 		private TeamFolder $folder,
-		private ITemplateManager $templates,
-		private ITempManager $temp,
+		private Pdf $pdf,
 		private IAppConfig $config,
 	) {
 	}
@@ -108,8 +102,7 @@ class Receipts {
 		$unit = Unit::from($request['unit']);
 		$measure = Measure::from($request['measure']);
 		$quantity = static fn (float $quantity): string => Spanish::quantity($quantity, $measure, $unit);
-		$html = $this->templates->getTemplate(Application::APP_ID, 'receipt')->fetchPage([
-			'fonts' => realpath(self::FONTS),
+		return $this->pdf->render('receipt', [
 			'establishment' => $this->config->getValueString(Application::APP_ID, self::ESTABLISHMENT),
 			'folio' => (int)$request['folio'],
 			'name' => $request['person']['name'],
@@ -126,23 +119,6 @@ class Receipts {
 				: sprintf('N° %s del %s', $request['outsideDocument']['number'], Spanish::day($request['outsideDocument']['date'])),
 			'trail' => array_map(fn (array $step): array => $this->step($request, $step), $request['trail']),
 		]);
-		$dompdf = new Dompdf($this->options());
-		$dompdf->loadHtml($html, 'UTF-8');
-		$dompdf->setPaper('letter');
-		$dompdf->render();
-		return (string)$dompdf->output();
-	}
-
-	/**
-	 * Dompdf reads no remote address and runs no script; it reads the HTML's stylesheet and the
-	 * suite's fonts, and writes the fonts' metrics in a temporary folder.
-	 */
-	private function options(): Options {
-		$work = (string)$this->temp->getTemporaryFolder();
-		$options = new Options(['fontDir' => $work, 'fontCache' => $work, 'tempDir' => $work, 'isRemoteEnabled' => false,
-			'isPhpEnabled' => false, 'isJavascriptEnabled' => false]);
-		$options->setChroot([$options->getRootDir(), (string)realpath(self::FONTS)]);
-		return $options;
 	}
 
 	/** @param RecursosHumanosRequest $request «del 2 al 6 de marzo de 2026», «el 2 de marzo de 2026, medio día en la mañana» or an Accumulation's «al cierre de 2026». */

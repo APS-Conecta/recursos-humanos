@@ -19,6 +19,7 @@ use OCA\RecursosHumanos\ResponseDefinitions;
 use OCA\RecursosHumanos\RuleBook\LocalLeaveTypes;
 use OCA\RecursosHumanos\RuleBook\RuleBook;
 use OCA\RecursosHumanos\Setup\Setup;
+use OCA\RecursosHumanos\Statements\Statements;
 use OCA\RecursosHumanos\WorkingDays\PublicHolidays;
 use OCA\RecursosHumanos\WorkingDays\WorkingDays;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -83,6 +84,7 @@ class ApiController extends OCSController {
 		private Deciders $deciders,
 		private InitialLoad $initialLoad,
 		private Setup $setup,
+		private Statements $statements,
 		private ?string $userId,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -155,6 +157,33 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/people/{uid}')]
 	public function person(string $uid): DataResponse {
 		return $this->answer(fn (): array => ['person' => $this->people->one((string)$this->userId, $uid)]);
+	}
+
+	/**
+	 * «Descargar cartola»: the Cartola de días of a person's year as a PDF, with each Leave type's
+	 * Balance and Available days, the year's Movements and the day it is printed, for whoever reads
+	 * their record
+	 *
+	 * @param string $uid The person's account id
+	 * @param int|null $year From the start date's year to this year; this year when none is given
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/pdf', array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The Cartola de días
+	 * 404: The account has no record, or it is not the caller's to read
+	 * 422: The year is before the start date's year or after this year
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/people/{uid}/cartola')]
+	public function cartola(string $uid, ?int $year = null): DataDownloadResponse|DataResponse {
+		try {
+			[$bytes, $name] = $this->statements->cartola((string)$this->userId, $uid, $year);
+			return new DataDownloadResponse($bytes, $name, 'application/pdf');
+		} catch (DoesNotExistException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
+		} catch (Refused $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_UNPROCESSABLE_ENTITY);
+		}
 	}
 
 	/**

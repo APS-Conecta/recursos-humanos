@@ -174,6 +174,11 @@ The printable PDF of a Registered Request, with its trail and lines for hand sig
 file.
 _Avoid_: certificado, resolución
 
+**Cartola de días**:
+The printable PDF of a person's days in one year: each Leave type's Balance and Available, the year's Movements and
+the day it is printed, without signature lines and filed nowhere. Whoever reads the record downloads it.
+_Avoid_: certificado
+
 **Absences calendar** («Ausencias del personal»):
 The read-only calendar, open only to the Jefaturas and the Dirección, that shows each Registered absence as a name
 and «Ausente», never its reason.
