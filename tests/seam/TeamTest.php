@@ -140,6 +140,11 @@ class TeamTest extends SeamTestCase {
 		self::assertNull(self::overlap($asking, $id), 'the person reads no list');
 		self::assertNull(self::overlap(self::$officer, $id), 'nor does HR, who does not decide it');
 
+		$lastDay = self::thisYear() . '-12-31';
+		self::assertSame(201, self::recordsSickLeave(self::$officer, ['uid' => $later, 'from' => $lastDay, 'to' => $lastDay])['status']);
+		$accumulation = self::sendsAccumulation($asking)['data']['request']['id'];
+		self::assertSame([], self::overlap($jefatura, $accumulation), 'an Accumulation has no day anyone could be away on');
+
 		self::joins($jefatura, 'role-recursos-humanos');
 		$asHr = self::overlap($jefatura, $id);
 		self::assertSame($expected, self::peers($asHr), 'a decider who is also an HR officer reads the Sick leave as «Ausente» too');
@@ -160,6 +165,9 @@ class TeamTest extends SeamTestCase {
 		self::completes(self::$officer, $led, ['jefatura' => $jefatura]);
 		$day = self::march(1, 3);
 		self::assertSame(201, self::asks($peer, 'administrativeDay', $day, $day)['status']);
+		$withdrew = self::staff(self::$officer);
+		$withdrawn = self::asks($withdrew, 'administrativeDay', $day, $day)['data']['request']['id'];
+		self::assertSame(201, self::ocs($withdrew, 'POST', self::API . "/requests/$withdrawn/withdrawal")['status']);
 		self::assertSame(201, self::asks($led, 'administrativeDay', $day, $day)['status']);
 		$id = self::asks($asking, 'administrativeDay', $day, $day)['data']['request']['id'];
 
@@ -169,6 +177,9 @@ class TeamTest extends SeamTestCase {
 		self::assertContains($peer, $absent);
 		self::assertNotContains($led, $absent);
 		self::assertNotContains($asking, $absent);
+		self::assertNotContains($withdrew, $absent);
+		self::assertNotContains($id, array_column(self::ocs($director, 'GET', self::API . '/decisions')['data']['away'], 'request'),
+			'without a Jefatura there is no team to list in `away`');
 	}
 
 	/** @return list<array<string, mixed>>|null «También ausentes esos días» as $viewer reads it on the Request; null when it carries none */
