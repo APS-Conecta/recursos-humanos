@@ -12,6 +12,7 @@ namespace OCA\RecursosHumanos\Tests\Seam;
  * own Leave types, in «Mis días»'s order, then their later Registered absences; without a record,
  * the widget's empty text; nothing of anyone else's. A Jefatura reads first the Requests waiting
  * for their decision and who in their team is absent today, by dates only (recursos-humanos#91).
+ * Its «Pedir días» button links to the request form (recursos-humanos#125).
  */
 class MyDaysWidgetTest extends SeamTestCase {
 	private const WIDGET = 'recursos_humanos-mis-dias';
@@ -104,6 +105,15 @@ class MyDaysWidgetTest extends SeamTestCase {
 		self::assertSame(201, self::names(self::$officer, $jefatura, ['standIn' => $standIn, 'from' => self::today(), 'to' => self::today()])['status']);
 		self::assertSame(["decision-$waiting", $away], array_column(array_slice(self::widget($standIn)['items'], 0, 2), 'sinceId'),
 			'a Stand-in, while their range runs, decides for the Jefatura and sees their team');
+	}
+
+	public function testTheWidgetOffersPedirDiasWhoseLinkOpensTheRequestForm(): void {
+		$answer = self::ocs(self::staff(self::$officer), 'GET', '/apps/dashboard/api/v1/widgets');
+
+		$buttons = $answer['data'][self::WIDGET]['buttons'];
+
+		self::assertSame([['new', 'Pedir días']], array_map(static fn (array $button): array => [$button['type'], $button['text']], $buttons));
+		self::assertStringEndsWith('/apps/recursos_humanos/#pedir-dias', $buttons[0]['link']);
 	}
 
 	public function testWithoutARecordTheWidgetShowsItsEmptyText(): void {

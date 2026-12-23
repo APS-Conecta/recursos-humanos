@@ -187,6 +187,8 @@ export default {
 		} catch {
 			// Without the roles the menu keeps everyone's pages, which need none.
 		}
+		// The «Mis días» widget's «Pedir días»: the form opens once the record it reads is in.
+		this.requesting ||= window.location.hash === '#pedir-dias'
 		this.countToDecide()
 		this.countToRegister()
 		this.checkRecountOffer()

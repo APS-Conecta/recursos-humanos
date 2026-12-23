@@ -18,7 +18,9 @@ use OCA\RecursosHumanos\Spanish;
 use OCA\RecursosHumanos\WorkingDays\Unit;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Dashboard\IAPIWidgetV2;
+use OCP\Dashboard\IButtonWidget;
 use OCP\Dashboard\IIconWidget;
+use OCP\Dashboard\Model\WidgetButton;
 use OCP\Dashboard\Model\WidgetItem;
 use OCP\Dashboard\Model\WidgetItems;
 use OCP\IURLGenerator;
@@ -27,9 +29,9 @@ use OCP\IURLGenerator;
  * The «Mis días» Dashboard widget (IntraVox#34): for a Jefatura or a Stand-in, first the Requests
  * waiting for their decision and who in their team is absent today; then, of the viewer's own, their
  * next Registered absence, this year's Available days of each of their Leave types and their later
- * Registered absences, soonest first.
+ * Registered absences, soonest first. Its «Pedir días» button opens the request form.
  */
-class MyDaysWidget implements IAPIWidgetV2, IIconWidget {
+class MyDaysWidget implements IAPIWidgetV2, IIconWidget, IButtonWidget {
 	public function __construct(
 		private People $people,
 		private Requests $requests,
@@ -64,6 +66,10 @@ class MyDaysWidget implements IAPIWidgetV2, IIconWidget {
 	}
 
 	public function load(): void {
+	}
+
+	public function getWidgetButtons(string $userId): array {
+		return [new WidgetButton(WidgetButton::TYPE_NEW, $this->link('pedir-dias'), 'Pedir días')];
 	}
 
 	public function getItemsV2(string $userId, ?string $since = null, int $limit = 7): WidgetItems {
