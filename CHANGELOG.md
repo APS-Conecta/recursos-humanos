@@ -16,7 +16,6 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - A person whose Administrative days HR has yet to set can ask for the Leave types that keep no Balance (#114).
 - A start date correction moves the Regime line that began on the old start date, and «Cambiar régimen» dated on the
   start date replaces that line's Regime (#114).
-
 - «También ausentes esos días» (#122): a Request's decider sees, on its «Por decidir» card and its sidebar, the other
   people under the same Jefatura (without a Jefatura: the others without one) who are away on its days, waiting
   Requests marked and a Sick leave only as «Ausente». It never blocks deciding. API v1 adds `overlap` to a Request
