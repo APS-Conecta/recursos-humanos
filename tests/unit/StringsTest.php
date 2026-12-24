@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Unit;
 
+use OCA\RecursosHumanos\Ledger\MovementKind;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -44,6 +45,18 @@ class StringsTest extends TestCase {
 			self::assertDoesNotMatchRegularExpression(self::TRANSLATION, (string)file_get_contents($file),
 				"$path calls a translation API: write the Spanish text as a literal");
 		}
+	}
+
+	/** MOVEMENT_KINDS is the screens' copy of MovementKind::label(), which the Cartola and the Record sheet read. */
+	public function testTheScreensNameEveryMovementKind(): void {
+		$source = (string)file_get_contents(self::APP_DIR . '/src/ledger.js');
+		self::assertSame(1, preg_match('/^export const MOVEMENT_KINDS = \{$(.*?)^\}$/ms', $source, $block), 'src/ledger.js has no MOVEMENT_KINDS block');
+		preg_match_all('/^\t(\w+): \'([^\']*)\',$/m', $block[1], $entries);
+		$labels = [];
+		foreach (MovementKind::cases() as $kind) {
+			$labels[$kind->value] = $kind->label();
+		}
+		self::assertEquals($labels, array_combine($entries[1], $entries[2]));
 	}
 
 	public function testNoVendorNameReachesWhatAPersonReads(): void {

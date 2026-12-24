@@ -34,6 +34,7 @@ export const MOVEMENT_KINDS = {
 	serviceRise: 'Concesión por años de servicio',
 	use: 'Uso',
 	cancellation: 'Anulación',
+	holidayReturn: 'Devolución por feriado',
 	initialLoad: 'Carga inicial',
 	yearClose: 'Cierre de año',
 	correction: 'Corrección',
