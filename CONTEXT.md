@@ -29,8 +29,8 @@ The Director's standing act that lets the Jefaturas decide Requests on the Direc
 **Jefatura** (jefatura directa):
 The one person the HR officer sets, for each person, to decide that person's Requests; a person without one goes
 to the Director, and so does everyone while no Delegation is recorded. For a person without one, the Initial load's
-template proposes the admin of their Team group (`team-<slug>`, one per sector or unidad, made by the suite), which the
-HR officer keeps, changes or empties.
+template proposes the one enabled admin of their only Team group (`team-<slug>`, one per sector or unidad, made by the
+suite), never the person themselves; the HR officer keeps, changes or empties the proposal.
 _Avoid_: jefe, supervisor, aprobador, superior
 
 **Setup** (puesta en marcha):
@@ -107,8 +107,9 @@ _Avoid_: planilla (alone: in the suite it means the people spreadsheet), base de
 
 **Initial load** (carga inicial):
 The bulk correction of records: an Excel template with one row per record and its current values, which HR changes and
-uploads. Every changed row is previewed with its Recount before anything is saved; each correction's reason is «Carga
-inicial», and each Balance HR types that differs from the result is one «Carga inicial» Movement.
+uploads. A record without a Jefatura comes with the one its Team group proposes, when it proposes one. Every changed row
+is previewed with its Recount before anything is saved; each correction's reason is «Carga inicial», and each Balance HR
+types that differs from the result is one «Carga inicial» Movement.
 _Avoid_: importación, migración
 
 **Request** (solicitud):

@@ -8,7 +8,8 @@ namespace OCA\RecursosHumanos\Tests\Seam;
 
 /**
  * «Carga inicial» (recursos-humanos#19, #118), the bulk correction of records: HR downloads the
- * Excel template with every record and its current values, changes what is wrong and uploads it;
+ * Excel template with every record and its current values (a record without a Jefatura comes with
+ * the one its Team group proposes, when it proposes one), changes what is wrong and uploads it;
  * the app previews each changed row with its Recount, and only «Guardar» saves the corrections and
  * sets each typed Balance with a «Carga inicial» Movement.
  *

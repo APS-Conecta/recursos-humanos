@@ -251,7 +251,7 @@
 		<InitialLoadSection
 			v-if="roles.hrOfficer"
 			title="Carga inicial"
-			hint="Corrige de una vez, desde Excel, las fichas y los saldos de hoy. Descarga la planilla, que trae una fila por ficha con sus datos de hoy, cambia lo que haya que corregir y súbela: la app te muestra cada fila que cambia, con su recálculo, y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
+			hint="Corrige de una vez, desde Excel, las fichas y los saldos de hoy. Descarga la planilla, que trae una fila por ficha con sus datos de hoy y, si la ficha no tiene jefatura, la que propone su sector o unidad; cambia lo que haya que corregir y súbela: la app te muestra cada fila que cambia, con su recálculo, y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar»."
 			route="initial-load"
 			template />
 		<InitialLoadSection
