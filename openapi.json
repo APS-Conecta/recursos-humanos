@@ -394,6 +394,7 @@
                     "uid",
                     "name",
                     "reason",
+                    "jefatura",
                     "balances",
                     "recount"
                 ],
@@ -412,6 +413,32 @@
                     "reason": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "jefatura": {
+                        "type": "object",
+                        "nullable": true,
+                        "required": [
+                            "before",
+                            "after"
+                        ],
+                        "properties": {
+                            "before": {
+                                "nullable": true,
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/Account"
+                                    }
+                                ]
+                            },
+                            "after": {
+                                "nullable": true,
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/Account"
+                                    }
+                                ]
+                            }
+                        }
                     },
                     "balances": {
                         "type": "array",

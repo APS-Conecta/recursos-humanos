@@ -174,6 +174,53 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame([201, ['rows' => [], 'saved' => 0]], self::answer($again), 'a template uploaded as downloaded changes nothing');
 	}
 
+	public function testARowThatChangesTheJefaturaNamesTheOneBeforeAndTheOneGuardarWrites(): void {
+		[$old, $new, $admin] = [self::person(), self::person(), self::person()];
+		$account = static fn (string $uid, string $name): array => ['uid' => $uid, 'name' => self::renames($uid, $name)];
+		[$before, $after, $proposal] = [$account($old, 'Ana Rojas'), $account($new, 'Berta Soto'), $account($admin, 'Carla Vera')];
+		[$proposed, $assigned, $replaced, $removed, $sameJefatura, $noAccount, $badBalance, $recordless] = array_map(static fn (): string => self::person(), range(1, 8));
+		self::joins($proposed, $this->teamGroup($admin));
+		foreach ([$replaced, $removed, $sameJefatura, $badBalance] as $uid) {
+			self::completes(self::$officer, $uid, ['jefatura' => $old]);
+		}
+		[$waiting] = self::withoutRecord(1);
+		$nobody = self::nobody();
+		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
+		self::fill($path, [
+			[$assigned, ['Jefatura (cuenta)' => $new]],
+			[$replaced, ['Jefatura (cuenta)' => $new]],
+			[$removed, ['Jefatura (cuenta)' => '']],
+			[$sameJefatura, ['Turno' => 'Sí']],
+			[$badBalance, ['Jefatura (cuenta)' => $new, self::ANNUAL_LEAVE => -1]],
+			// Both Jefaturas have a row of their own in the sheet: one an account without a record, the other no account.
+			[$waiting, ['Turno' => 'Sí']],
+			[$recordless, ['Jefatura (cuenta)' => $waiting]],
+			[$nobody, ['Turno' => 'Sí']],
+			[$noAccount, ['Jefatura (cuenta)' => $nobody]],
+		]);
+		$expected = [
+			$proposed => ['before' => null, 'after' => $proposal],
+			$assigned => ['before' => null, 'after' => $after],
+			$replaced => ['before' => $before, 'after' => $after],
+			$removed => ['before' => $before, 'after' => null],
+			$recordless => ['before' => null, 'after' => ['uid' => $waiting, 'name' => $waiting]],
+			$sameJefatura => null, $badBalance => null, $waiting => null, $nobody => null, $noAccount => null,
+		];
+
+		$preview = self::upload(self::$officer, self::PREVIEW, $path);
+		$saved = self::upload(self::$officer, self::LOAD, $path);
+
+		self::assertSame([200, 201], [$preview['status'], $saved['status']], json_encode($saved['data']));
+		foreach ([$preview['data']['rows'], $saved['data']['rows']] as $rows) {
+			$rows = array_column($rows, null, 'uid');
+			self::assertSame($expected, array_map(static fn (string $uid): mixed => $rows[$uid]['jefatura'], array_combine(array_keys($expected), array_keys($expected))));
+			self::assertSame([null, 'Esa jefatura no es una cuenta del establecimiento.'], [$rows[$sameJefatura]['reason'], $rows[$noAccount]['reason']]);
+		}
+		foreach (array_filter($expected) as $uid => $change) {
+			self::assertSame($change['after'], self::recordOf(self::$officer, $uid)['jefatura'], 'the record holds the Jefatura the preview named');
+		}
+	}
+
 	public function testABalanceLeftAsTheSheetWroteItTakesTheRecount(): void {
 		$year = self::thisYear();
 		$staff = self::person();

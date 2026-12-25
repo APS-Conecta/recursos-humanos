@@ -309,6 +309,7 @@ namespace OCA\RecursosHumanos;
  *     uid: string,
  *     name: ?string,
  *     reason: ?string,
+ *     jefatura: ?array{before: ?RecursosHumanosAccount, after: ?RecursosHumanosAccount},
  *     balances: list<array{leaveType: string, leaveTypeTitle: string, period: int, balance: float}>,
  *     recount: list<RecursosHumanosRecountLine>,
  * }

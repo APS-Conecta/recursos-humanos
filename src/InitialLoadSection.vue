@@ -40,7 +40,7 @@
 						{{ row.reason }}
 					</div>
 					<div v-else class="rh-hint">
-						{{ saved === null ? 'Aceptada' : 'Guardada' }}{{ balancesText(row) }}
+						{{ saved === null ? 'Aceptada' : 'Guardada' }}{{ jefaturaText(row) }}{{ balancesText(row) }}
 					</div>
 					<RecountPreview v-if="saved === null && row.reason === null && row.recount.length > 0" :lines="row.recount" />
 				</li>
@@ -149,6 +149,11 @@ export default {
 			const form = new window.FormData()
 			form.append('file', this.file)
 			return form
+		},
+
+		jefaturaText({ jefatura }) {
+			const name = (account) => account?.name ?? 'sin jefatura directa'
+			return jefatura ? ` · Jefatura directa: ${name(jefatura.before)} → ${name(jefatura.after)}` : ''
 		},
 
 		balancesText(row) {

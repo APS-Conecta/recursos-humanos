@@ -473,7 +473,8 @@ class People {
 			$correctedLines = self::withLine($correctedLines, $this->newLine($corrected, $correctedLines, $changes['regime'], $corrected->getStartDate()));
 		}
 		if (isset($changes['jefatura'])) {
-			$this->jefatura($person->getUid(), $changes['jefatura']);
+			$corrected = clone $corrected;
+			$corrected->setJefatura($this->jefatura($person->getUid(), $changes['jefatura']));
 		}
 		return [$corrected, $correctedLines, $this->recount->differences($person, $lines, $corrected, $correctedLines)];
 	}

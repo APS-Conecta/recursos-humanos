@@ -8,6 +8,7 @@ namespace OCA\RecursosHumanos\RecordSheet;
 
 use APS\Common\Text;
 use OCA\RecursosHumanos\Access\Access;
+use OCA\RecursosHumanos\Accounts;
 use OCA\RecursosHumanos\Day;
 use OCA\RecursosHumanos\Db\Person;
 use OCA\RecursosHumanos\Db\PersonMapper;
@@ -41,10 +42,11 @@ use OCP\IUserManager;
  * - **Rows are matched by account.** An account without a record is refused; the load makes none.
  * - **A cell left as the record has it changes nothing**, a Balance's too, so a changed row's
  *   other Balances take the Recount; a row that changes nothing is left out.
- * - **The preview writes nothing.** It shows each changed row's Recount and refuses what the
- *   sidebar would (People::loadPreview), and a Balance not between 0 and what its period's year
- *   grants the corrected record by today, in whole or half steps. «Guardar» reads the same file
- *   again and saves each accepted row with People::load, all or none.
+ * - **The preview writes nothing.** It shows each changed row's Recount and, when the row changes
+ *   it, the Jefatura before and after. It refuses what the sidebar would (People::loadPreview),
+ *   and a Balance not between 0 and what its period's year grants the corrected record by today,
+ *   in whole or half steps. «Guardar» reads the same file again and saves each accepted row with
+ *   People::load, all or none.
  * - **The previous period's Annual leave**, which the person accumulated, has its own column:
  *   the two periods Accumulation keeps at most (CONTEXT.md) are that one and this year's.
  * - **A corrected Record sheet** (recursos-humanos#20, story 69) comes back through the same
@@ -105,6 +107,7 @@ class InitialLoad {
 		private Ledger $ledger,
 		private RuleBook $rules,
 		private Access $access,
+		private Accounts $accounts,
 		private IUserManager $users,
 		private ITempManager $temp,
 		private ITimeFactory $time,
@@ -314,7 +317,7 @@ class InitialLoad {
 		$uid = $values[self::ACCOUNT][0];
 		$person = $uid === '' ? null : $this->records->byUid($uid);
 		$row = ['row' => $number, 'uid' => $uid, 'name' => ($uid === '' ? null : $this->users->get($uid)?->getDisplayName()) ?? $person?->getName(),
-			'reason' => null, 'balances' => [], 'recount' => [], 'changes' => [], 'typed' => []];
+			'reason' => null, 'jefatura' => null, 'balances' => [], 'recount' => [], 'changes' => [], 'typed' => []];
 		try {
 			if (isset($accounts[$uid])) {
 				throw new Refused(self::SAME_ACCOUNT);
@@ -338,6 +341,10 @@ class InitialLoad {
 				return null;
 			}
 			[$corrected, $lines, $row['recount']] = $this->people->loadPreview($actor, $person->getUid(), $row['changes']);
+			if ($corrected->getJefatura() !== $person->getJefatura()) {
+				$row['jefatura'] = array_map(fn (?string $jefatura): ?array => $jefatura === null ? null : $this->accounts->view($jefatura),
+					['before' => $person->getJefatura(), 'after' => $corrected->getJefatura()]);
+			}
 			foreach ($typed as [$type, $period, $balance]) {
 				$this->people->granted($corrected, $lines, $type, $period, $balance);
 				$row['balances'][] = ['leaveType' => $type->id(), 'leaveTypeTitle' => $type->title(), 'period' => $period, 'balance' => $balance];
@@ -346,6 +353,7 @@ class InitialLoad {
 			}
 		} catch (Refused $e) {
 			$row['reason'] = $e->getMessage();
+			$row['jefatura'] = null;
 			$row['balances'] = [];
 			$row['recount'] = [];
 		}
