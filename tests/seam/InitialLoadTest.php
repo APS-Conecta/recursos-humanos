@@ -277,7 +277,8 @@ class InitialLoadTest extends SeamTestCase {
 	/** @return array<string, array{string, string}> each workbook the load cannot read, through each route that reads one */
 	public static function unreadable(): array {
 		$faults = ['no file' => 'none', 'not a workbook' => 'text', 'over 5 MB' => 'heavy', 'inflates past 20 MB' => 'bomb',
-			'no «Personas» sheet' => 'sheet', 'a header missing' => 'header', 'over 2000 filled rows' => 'rows'];
+			'no «Personas» sheet' => 'sheet', 'a header missing' => 'header', 'over 2000 filled rows' => 'rows',
+			'a sheet past its declared size' => 'long sheet', 'shared strings past their declared size' => 'long strings', 'a part declared empty' => 'empty part'];
 		$cases = [];
 		foreach (['preview' => self::PREVIEW, 'save' => self::LOAD] as $route => $path) {
 			foreach ($faults as $name => $fault) {
@@ -299,10 +300,13 @@ class InitialLoadTest extends SeamTestCase {
 			'sheet' => self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/workbook.xml', 'name="Personas"', 'name="Hoja1"'),
 			'header' => self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/worksheets/sheet1.xml', '>Fecha de ingreso</t>', '>Ingreso</t>'),
 			'rows' => self::tooManyRows(self::download(self::$officer, self::TEMPLATE)['body'], self::SHEET),
+			'long sheet' => self::declaring('xl/worksheets/sheet1.xml', 0.5),
+			'long strings' => self::declaring('xl/sharedStrings.xml', 0.5),
+			'empty part' => self::declaring('xl/workbook.xml', 0),
 		};
 		$reason = match ($fault) {
 			'none' => 'Elige la planilla de la carga inicial para subirla.',
-			'text' => 'El archivo no es una planilla Excel (.xlsx).',
+			'text', 'long sheet', 'long strings', 'empty part' => 'El archivo no es una planilla Excel (.xlsx).',
 			'heavy' => 'La planilla pesa más de 5 MB.',
 			'bomb' => 'La planilla es demasiado grande para leerla (más de 20 MB descomprimida).',
 			'sheet' => 'La planilla no trae la hoja «Personas»: descarga la plantilla y complétala.',
@@ -311,6 +315,24 @@ class InitialLoadTest extends SeamTestCase {
 		};
 
 		self::assertSame([422, ['message' => $reason]], self::answer(self::upload(self::$officer, $route, $file)));
+	}
+
+	/** @return array<string, array{int, string}> the empty rows before the sheet's last possible row, and that row's last cell */
+	public static function sprawling(): array {
+		return ['a cell at the farthest reference' => [0, '<c r="XFD1048576"><v>1</v></c>'], '18 MB of empty rows, under the 20 MB limit' => [3_000_000, '']];
+	}
+
+	/**
+	 * @dataProvider sprawling
+	 */
+	public function testAWorkbookThatReachesFarIsRead(int $emptyRows, string $lastCell): void {
+		$path = self::edited(self::download(self::$officer, self::TEMPLATE)['body'], 'xl/worksheets/sheet1.xml', '</sheetData>', str_repeat('<row/>', $emptyRows)
+			. '<row r="1048576"><c r="A1048576" t="inlineStr"><is><t>nobody</t></is></c><c r="D1048576"><v>1</v></c>' . $lastCell . '</row></sheetData>');
+
+		$answer = self::upload(self::$officer, self::PREVIEW, $path);
+
+		self::assertSame(200, $answer['status']);
+		self::assertSame('nobody', array_column($answer['data']['rows'], 'uid', 'row')[1048576] ?? null);
 	}
 
 	/** @return array<string, array{string}> */
@@ -334,6 +356,22 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame(403, $answer['status']);
 		$message = $route === 'template' ? json_decode($answer['body'], true)['ocs']['data']['message'] : $answer['data']['message'];
 		self::assertSame('Solo Recursos Humanos hace la carga inicial.', $message);
+	}
+
+	/** The template with a row filled, in a file whose zip declares for $part only $share of the bytes it inflates to. */
+	private static function declaring(string $part, float $share): string {
+		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
+		self::fill($path, [['nobody', ['Régimen' => 'Estatuto APS']]]);
+		$zip = self::zip($path);
+		$size = (int)($zip->statName($part)['size'] * $share);
+		$zip->close();
+		$bytes = (string)file_get_contents($path);
+		// A name's last mention is in the central directory, 22 bytes after its entry's declared size.
+		file_put_contents($path, substr_replace($bytes, pack('V', $size), (int)strrpos($bytes, $part) - 22, 4));
+		$zip = self::zip($path);
+		self::assertSame($size, $zip->statName($part)['size']);
+		$zip->close();
+		return $path;
 	}
 
 	/** @return array<string, ?string> each account's «Jefatura (cuenta)» in the template, null when its cell is empty */
