@@ -17,7 +17,7 @@ use ZipArchive;
  * Estadística's XlsxReader, trimmed to what the Initial load reads (recursos-humanos#1,
  * RecordSheet: no spreadsheet library).
  *
- * A sheet is streamed row by row. Values only: a number is its stored text ('7.5'), a date is
+ * A sheet is read row by row. Values only: a number is its stored text ('7.5'), a date is
  * Excel's day count, and styles, formulas and number formats are not read.
  */
 final class XlsxReader {
@@ -32,7 +32,7 @@ final class XlsxReader {
 	 * @param list<string> $strings the shared strings
 	 */
 	private function __construct(
-		private string $path,
+		private ZipArchive $zip,
 		private array $sheets,
 		private array $strings,
 	) {
@@ -44,24 +44,17 @@ final class XlsxReader {
 		if ($zip->open($path, ZipArchive::RDONLY) !== true) {
 			throw new Refused(self::NOT_A_WORKBOOK);
 		}
-		try {
-			$inflated = 0;
-			for ($i = 0; $i < $zip->numFiles; $i++) {
-				$inflated += (int)($zip->statIndex($i)['size'] ?? 0);
-			}
-			if ($inflated > self::MAX_INFLATED) {
-				throw new Refused(self::TOO_BIG);
-			}
-			$workbook = $zip->getFromName('xl/workbook.xml');
-			$relations = $zip->getFromName('xl/_rels/workbook.xml.rels');
-			$hasStrings = $zip->locateName('xl/sharedStrings.xml') !== false;
-		} finally {
-			$zip->close();
+		// libzip gives a part no further than the size it declares, so the sizes added up here bound
+		// what part() reads; the zip:// stream does not.
+		$inflated = 0;
+		for ($i = 0; $i < $zip->numFiles; $i++) {
+			$inflated += (int)($zip->statIndex($i)['size'] ?? 0);
 		}
-		if (!is_string($workbook) || !is_string($relations)) {
-			throw new Refused(self::NOT_A_WORKBOOK);
+		if ($inflated > self::MAX_INFLATED) {
+			throw new Refused(self::TOO_BIG);
 		}
-		return new self($path, self::sheetsOf($workbook, $relations), $hasStrings ? self::sharedStrings($path) : []);
+		$sheets = self::sheetsOf(self::part($zip, 'xl/workbook.xml'), self::part($zip, 'xl/_rels/workbook.xml.rels'));
+		return new self($zip, $sheets, $zip->locateName('xl/sharedStrings.xml') !== false ? self::sharedStrings($zip) : []);
 	}
 
 	public function has(string $sheet): bool {
@@ -76,7 +69,7 @@ final class XlsxReader {
 	 * @throws Refused
 	 */
 	public function cells(string $sheet): Generator {
-		$reader = self::xml($this->path, $this->sheets[$sheet] ?? throw new Refused(self::NOT_A_WORKBOOK));
+		$reader = self::xml($this->zip, $this->sheets[$sheet] ?? throw new Refused(self::NOT_A_WORKBOOK));
 		try {
 			$row = 0;
 			$cells = [];
@@ -157,8 +150,8 @@ final class XlsxReader {
 	 * @return list<string>
 	 * @throws Refused
 	 */
-	private static function sharedStrings(string $path): array {
-		$reader = self::xml($path, 'xl/sharedStrings.xml');
+	private static function sharedStrings(ZipArchive $zip): array {
+		$reader = self::xml($zip, 'xl/sharedStrings.xml');
 		$strings = [];
 		$current = null;
 		$phonetic = 0;
@@ -192,14 +185,32 @@ final class XlsxReader {
 	}
 
 	/**
-	 * A part of the zip, streamed. No network, and entities are left as they are (no
+	 * A part of the zip, whole. One cut short at its declared size is refused here: XMLReader closes
+	 * its open elements as if it had ended.
+	 *
+	 * @throws Refused
+	 */
+	private static function part(ZipArchive $zip, string $name): string {
+		$part = (string)$zip->getFromName($name);
+		$parser = xml_parser_create();
+		// In pieces: libxml refuses more than 10 MB at once.
+		foreach ([...str_split($part, 1024 * 1024), ''] as $piece) {
+			if (xml_parse($parser, $piece, $piece === '') !== 1) {
+				throw new Refused(self::NOT_A_WORKBOOK);
+			}
+		}
+		return $part;
+	}
+
+	/**
+	 * A part of the zip, to read node by node. No network, and entities are left as they are (no
 	 * LIBXML_NOENT), so a hostile workbook cannot reach anything.
 	 *
 	 * @throws Refused
 	 */
-	private static function xml(string $path, string $part): XMLReader {
+	private static function xml(ZipArchive $zip, string $part): XMLReader {
 		$reader = new XMLReader();
-		if (@$reader->open('zip://' . $path . '#' . $part, null, LIBXML_NONET | LIBXML_COMPACT) !== true) {
+		if ($reader->XML(self::part($zip, $part), null, LIBXML_NONET | LIBXML_COMPACT) !== true) {
 			throw new Refused(self::NOT_A_WORKBOOK);
 		}
 		return $reader;
