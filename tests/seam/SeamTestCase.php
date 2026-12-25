@@ -27,6 +27,7 @@ abstract class SeamTestCase extends TestCase {
 	protected const OCC = '/var/www/html/occ';
 	protected const APP = '/apps/recursos_humanos/api/v1';
 	protected const HOLIDAYS = self::APP . '/holidays';
+	protected const REWRITE = 'OCA\\RecursosHumanos\\BackgroundJob\\RecordSheetRewrite';
 	/** The restricted folder, the team folder the suite's Provisionador makes, as a person's Files reach it. */
 	protected const FOLDER = 'Unidades/Recursos Humanos';
 	protected const OVERVIEW_GROUPS = self::APP . '/settings/overview-groups';
@@ -235,24 +236,105 @@ abstract class SeamTestCase extends TestCase {
 	 * @return list<string>
 	 */
 	protected static function withoutRecord(int $count): array {
-		self::occ('app:disable', 'recursos_humanos');
-		try {
+		$accounts = self::whileOff(static function () use ($count): array {
 			$accounts = array_map(static fn (): string => self::person(), range(1, $count));
 			foreach ($accounts as $uid) {
 				self::occ('user:disable', $uid);
 			}
-		} finally {
-			self::occ('app:enable', 'recursos_humanos');
-		}
+			return $accounts;
+		});
 		foreach ($accounts as $uid) {
 			self::occ('user:enable', $uid);
+		}
+		return $accounts;
+	}
+
+	/**
+	 * Makes $change while the app is off, and enables it again, which makes each of its hourly jobs due.
+	 *
+	 * @template T
+	 * @param callable(): T $change
+	 * @return T what $change returned
+	 */
+	protected static function whileOff(callable $change): mixed {
+		self::occ('app:disable', 'recursos_humanos');
+		try {
+			$changed = $change();
+		} finally {
+			self::occ('app:enable', 'recursos_humanos');
 		}
 		// A web worker may have read the app as off: wait until it answers for it again.
 		for ($deadline = time() + 30; self::ocs(null, 'GET', self::APP . '/me')['status'] !== 401;) {
 			self::assertLessThan($deadline, time(), 'the app answers again');
 			usleep(200_000);
 		}
-		return $accounts;
+		return $changed;
+	}
+
+	/**
+	 * Takes $steps beside a background-job worker of this test's own, one process for every job of
+	 * $classes it runs.
+	 *
+	 * @param list<string> $classes
+	 * @param callable(string): void $steps given the file the worker writes to
+	 */
+	protected static function withWorker(array $classes, callable $steps): void {
+		$output = (string)tempnam(sys_get_temp_dir(), 'rh-worker-');
+		$worker = proc_open(['php', self::OCC, 'background-job:worker', '-v', '--interval=1', '--stop_after=180', ...$classes], [1 => ['file', $output, 'w'], 2 => ['file', $output, 'a']], $pipes);
+		self::assertIsResource($worker);
+		try {
+			$steps($output);
+		} finally {
+			proc_terminate($worker);
+			proc_close($worker);
+			unlink($output);
+		}
+	}
+
+	/** How many jobs of $class the worker that writes to $output has begun. */
+	protected static function begun(string $output, string $class): int {
+		return substr_count((string)file_get_contents($output), "Running job $class ");
+	}
+
+	/** Once the worker that writes to $output has begun more than $begun jobs of $class and ended each job it began. */
+	protected static function ended(string $output, string $class, int $begun): void {
+		$deadline = microtime(true) + 60;
+		while (self::begun($output, $class) <= $begun
+			|| substr_count($text = (string)file_get_contents($output), 'has finished') < substr_count($text, 'Running job')) {
+			self::assertLessThan($deadline, microtime(true), "the worker ended no $class within a minute");
+			usleep(200_000);
+		}
+	}
+
+	/** Once a worker has taken the queued rewrite of the Record sheet, as occ lists the queue. */
+	protected static function rewriteStarted(): void {
+		$deadline = microtime(true) + 60;
+		while (self::jobs(self::REWRITE) !== []) {
+			self::assertLessThan($deadline, microtime(true), 'the worker took no rewrite within a minute');
+			usleep(200_000);
+		}
+	}
+
+	/**
+	 * Makes $change until the worker that writes to $output, which races the instance's own for each
+	 * rewrite of the Record sheet, has taken the one $change queued, and waits until it is done.
+	 *
+	 * @template T
+	 * @param callable(): T $change
+	 * @return T what the last $change returned
+	 */
+	protected static function rewrittenBy(string $output, callable $change): mixed {
+		$deadline = microtime(true) + 60;
+		// What earlier changes queued is taken, so the next rewrite is $change's.
+		self::rewriteStarted();
+		$begun = self::begun($output, self::REWRITE);
+		do {
+			self::assertLessThan($deadline, microtime(true), 'the worker took no rewrite within a minute');
+			$changed = $change();
+			self::rewriteStarted();
+		} while (self::begun($output, self::REWRITE) === $begun);
+		self::ended($output, self::REWRITE, $begun);
+		return $changed;
 	}
 
 	/** An account id nobody has. */

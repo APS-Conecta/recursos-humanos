@@ -28,7 +28,6 @@ class RecordSheetTest extends SeamTestCase {
 	private const PREVIEW = self::APP . '/record-sheet/preview';
 	private const CORRECTION = self::APP . '/record-sheet';
 	private const BALANCES = 'Saldos';
-	private const REWRITE = 'OCA\\RecursosHumanos\\BackgroundJob\\RecordSheetRewrite';
 	/** What a group may do in a team folder: everything (31), all but share (15), or read alone (1). */
 	private const EVERYTHING = 31;
 	private const MANAGE = 15;
@@ -124,11 +123,7 @@ class RecordSheetTest extends SeamTestCase {
 	}
 
 	public function testAWorkerThatReadTheRulesBeforeALocalLeaveTypeWasAddedWritesARequestOfIt(): void {
-		$output = self::saved('');
-		// A background-job worker of this test's own, so one process reads the Rule book before the type is added and rewrites after it.
-		$worker = proc_open(['php', self::OCC, 'background-job:worker', '-v', '--interval=1', '--stop_after=180', self::REWRITE], [1 => ['file', $output, 'w'], 2 => ['file', $output, 'a']], $pipes);
-		self::assertIsResource($worker);
-		try {
+		self::withWorker([self::REWRITE], static function (string $output): void {
 			$staff = self::rewrittenBy($output, static fn (): string => self::staff(self::$officer));
 			$name = 'Permiso de prueba ' . bin2hex(random_bytes(4));
 			$type = self::adds(self::$officer, ['name' => $name, 'perYear' => 20, 'needsApproval' => false])['data']['localLeaveType']['id'];
@@ -141,10 +136,37 @@ class RecordSheetTest extends SeamTestCase {
 
 			$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, 'Solicitudes', 'Solicitud')[$id]));
 			self::assertSame($name, self::byColumn($path, 'Solicitudes', 'Solicitud')[$id]['Permiso']);
-		} finally {
-			proc_terminate($worker);
-			proc_close($worker);
-		}
+		});
+	}
+
+	public function testAWorkerThatReadThePublicHolidaysBeforeHrAddedOneLeavesItOutOfTheTotals(): void {
+		// Without a Jefatura, the Director decides.
+		$this->inCargo('role-director-cesfam');
+		$from = self::weekdayOf('november', 1, 0);
+		$to = self::weekdayOf('november', 3, 4);
+		$asked = static fn (string $path): ?string => array_values(array_filter(self::table($path, 'Totales'),
+			static fn (array $row): bool => [$row['Período'], $row['Permiso']] === ['Año', 'Feriado legal']))[0]['Pedidos'] ?? null;
+		$sent = self::asks(self::staff(self::$officer), 'annualLeave', $from, $to);
+		self::assertSame(201, $sent['status'], json_encode($sent['data']));
+		self::withWorker([self::REWRITE], static function (string $output) use ($from, $to, $asked): void {
+			// The Request is there first, so this rewrite counts it and reads the year's Public holidays.
+			self::rewrittenBy($output, static fn (): string => self::staff(self::$officer));
+			$holidays = [];
+			try {
+				self::rewrittenBy($output, static function () use ($from, $to, &$holidays): void {
+					$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => self::freeDay(self::$officer, $from, $to), 'name' => 'Aniversario comunal', 'scope' => 'local']);
+					self::assertSame(201, $added['status'], json_encode($added['data']));
+					$holidays[] = $added['data']['holiday']['id'];
+				});
+
+				$totals = array_column(self::ocs(self::$officer, 'GET', self::APP . '/totals?period=year')['data']['totals'], 'asked', 'leaveType');
+				self::sheetOnce(static fn (string $path): bool => (float)$asked($path) === (float)$totals['annualLeave']);
+			} finally {
+				foreach ($holidays as $id) {
+					self::assertSame(200, self::ocs(self::$officer, 'POST', self::HOLIDAYS . "/$id/removal")['status']);
+				}
+			}
+		});
 	}
 
 	public function testASickLeaveReadsAusenteWithItsDatesAlone(): void {
@@ -384,41 +406,6 @@ class RecordSheetTest extends SeamTestCase {
 	 */
 	private static function showsStaff(string $uid): callable {
 		return static fn (string $path): bool => (self::byColumn($path, self::BALANCES, self::ACCOUNT)[$uid]['Fecha de ingreso'] ?? null) === (string)self::serial('2019-03-04');
-	}
-
-	/** Once the worker has taken the queued rewrite of the Record sheet, as occ lists the queue. */
-	private static function rewriteStarted(): void {
-		$deadline = microtime(true) + 60;
-		while (self::jobs(self::REWRITE) !== []) {
-			self::assertLessThan($deadline, microtime(true), 'the worker took no rewrite within a minute');
-			usleep(200_000);
-		}
-	}
-
-	/**
-	 * Makes $change until the worker that writes to $output, which races the instance's own for each
-	 * rewrite, has taken the one $change queued, and waits until it is done.
-	 *
-	 * @template T
-	 * @param callable(): T $change
-	 * @return T what the last $change returned
-	 */
-	private static function rewrittenBy(string $output, callable $change): mixed {
-		$runs = static fn (string $line): int => substr_count((string)file_get_contents($output), $line);
-		$deadline = microtime(true) + 60;
-		// What earlier changes queued is taken, so the next rewrite is $change's.
-		self::rewriteStarted();
-		$taken = $runs('Running job');
-		do {
-			self::assertLessThan($deadline, microtime(true), 'the worker took no rewrite within a minute');
-			$changed = $change();
-			self::rewriteStarted();
-		} while ($runs('Running job') === $taken);
-		while ($runs('has finished') < $runs('Running job')) {
-			self::assertLessThan($deadline, microtime(true), 'the worker finished no rewrite within a minute');
-			usleep(200_000);
-		}
-		return $changed;
 	}
 
 	/** The Record sheet's bytes once it holds a record, as HR reads them over WebDAV. */

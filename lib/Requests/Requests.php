@@ -54,6 +54,8 @@ use OCA\RecursosHumanos\WorkingDays\WorkingDays;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\Events\Node\FilesystemTornDownEvent;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 
@@ -253,7 +255,12 @@ class Requests {
 		private IDBConnection $db,
 		private Events $events,
 		private Audit $audit,
+		IEventDispatcher $dispatcher,
 	) {
+		// A worker's next background job counts each Request again (RuleBook::__construct).
+		$dispatcher->addListener(FilesystemTornDownEvent::class, function (): void {
+			$this->counts = [];
+		});
 	}
 
 	/**

@@ -16,7 +16,7 @@ use RuntimeException;
  *
  * The online list is a stub the test serves inside the instance (PHP's built-in server), so the
  * suite never reaches the network. The dates are October's of this year, which no other class
- * counts in, one week per test; each day is one the year's list does not have yet. A Request of
+ * counts in, one week per test (the worker's, two); each day is one the year's list does not have yet. A Request of
  * an earlier run may cover it too, so a count of Requests recounted is at least this test's.
  */
 class HolidaysTest extends SeamTestCase {
@@ -268,19 +268,86 @@ class HolidaysTest extends SeamTestCase {
 	public function testTheBackgroundJobRefreshesOnItsFirstRun(): void {
 		// The holiday refresh reads this year's online list, or the next year's in December: only that year's
 		// list is valid, so a job that reads the other year fails.
-		$due = self::$year + (substr(self::today(), 5, 2) === '12' ? 1 : 0);
+		$due = self::refreshed();
 		$other = $due === self::$year ? self::$year + 1 : self::$year;
 		self::serves(['status' => 'success', 'data' => [['date' => $due . '-01-01', 'title' => 'Año Nuevo']]], $due);
 		self::serves('not a list', $other);
-		foreach (['holiday_checked_on', 'holiday_failed_on'] as $key) {
-			self::occ('config:app:delete', 'recursos_humanos', $key);
-		}
+		self::forgetsRefreshes();
 		self::assertRefreshShows(['checkedOn' => null, 'failedOn' => null], 'no refresh has run');
 		$job = self::job(self::JOB);
 
 		self::occ('background-job:execute', '--force-execute', $job);
 
 		self::assertRefreshShows(['checkedOn' => self::today(), 'failedOn' => null]);
+	}
+
+	public function testAWorkerThatCountedARequestBeforeHrAddedALocalHolidayGivesEachDayBackOnce(): void {
+		$year = self::refreshed();
+		$from = self::weekdayOf('october', 5, 0, $year);
+		$to = self::weekdayOf('october', 6, 4, $year);
+		$person = self::staff(self::$officer);
+		$asked = self::asks($person, 'annualLeave', $from, $to);
+		self::assertSame(201, $asked['status'], json_encode($asked['data']));
+		$request = $asked['data']['request'];
+
+		$local = 0;
+		self::withWorker([self::JOB, self::REWRITE], static function (string $output) use ($year, $from, $to, &$local): void {
+			// The worker's holiday refresh adds the range's next free day from the online list.
+			$refreshes = static function () use ($output, $year, $from, $to): void {
+				self::serves(['status' => 'success', 'data' => [['date' => self::freeDay(self::$officer, $from, $to), 'title' => 'Elecciones', 'type' => 'Civil']]], $year);
+				self::forgetsRefreshes();
+				// The worker keeps the app config it read, but a rewrite reads it again: the refresh is due.
+				self::rewrittenBy($output, static fn (): string => self::staff(self::$officer));
+				$begun = self::begun($output, self::JOB);
+				self::whileOff(static fn (): null => null);
+				self::ended($output, self::JOB, $begun);
+			};
+			$refreshes();
+			$added = self::ocs(self::$officer, 'POST', self::HOLIDAYS, ['date' => self::freeDay(self::$officer, $from, $to), 'name' => 'Aniversario comunal', 'scope' => 'local']);
+			self::assertSame(201, $added['status'], json_encode($added['data']));
+			$local = $added['data']['holiday']['id'];
+			$refreshes();
+		});
+
+		$recounted = self::request($person, $request['id']);
+		self::assertSame($request['days'] - 3, $recounted['days'], 'two days of the online list and one of HR');
+		self::assertEquals($recounted['days'], array_sum(array_column($recounted['years'], 'days')), 'its days are the sum of its years');
+
+		self::removes($local);
+	}
+
+	public function testAWebRequestReadsTheYearsPublicHolidaysAndTheRulesOnce(): void {
+		$person = self::staff(self::$officer);
+		foreach ([self::week(1), self::week(2)] as [$from, $to]) {
+			self::assertSame(201, self::asks($person, 'annualLeave', $from, $to)['status']);
+		}
+		$log = sys_get_temp_dir() . '/rh-queries-' . bin2hex(random_bytes(4));
+		$settings = ['query_log_file' => $log, 'query_log_file_requestid' => 'yes', 'query_log_file_parameters' => 'yes'];
+		foreach ($settings as $key => $value) {
+			self::occ('config:system:set', $key, "--value=$value");
+		}
+		$queries = [];
+		try {
+			// The web server reads config.php again after a few seconds.
+			for ($deadline = microtime(true) + 30; $queries === [];) {
+				self::assertLessThan($deadline, microtime(true), 'no query of the web request in the log');
+				self::assertCount(2, self::ocs($person, 'GET', self::APP . '/requests')['data']['requests']);
+				$lines = is_file($log) ? array_map(static fn (string $line): array => explode("\t", $line, 2), file($log, FILE_IGNORE_NEW_LINES) ?: []) : [];
+				// The web request that read the person's Requests, by its id.
+				$ids = array_column(array_filter($lines, static fn (array $line): bool => str_contains($line[1] ?? '', 'rh_requests') && str_contains($line[1], $person)), 0);
+				$queries = array_column(array_filter($lines, static fn (array $line): bool => $line[0] === end($ids)), 1);
+				usleep(500_000);
+			}
+		} finally {
+			foreach (array_keys($settings) as $key) {
+				self::occ('config:system:delete', $key);
+			}
+			@unlink($log);
+		}
+
+		foreach (['rh_holidays', 'rh_rule_versions'] as $table) {
+			self::assertCount(1, preg_grep("/$table/", $queries) ?: [], "$table is read once");
+		}
 	}
 
 	public function testTheYearListsEachHolidayWithItsScopeAndSource(): void {
@@ -356,6 +423,18 @@ class HolidaysTest extends SeamTestCase {
 			sleep(1);
 		}
 		self::assertSame($expected, $state, $message);
+	}
+
+	/** The year the holiday refresh reads: this one, or in December the next. */
+	private static function refreshed(): int {
+		return self::$year + (substr(self::today(), 5, 2) === '12' ? 1 : 0);
+	}
+
+	/** No holiday refresh has run, as far as the app knows. */
+	private static function forgetsRefreshes(): void {
+		foreach (['holiday_checked_on', 'holiday_failed_on'] as $key) {
+			self::occ('config:app:delete', 'recursos_humanos', $key);
+		}
 	}
 
 	/** HR removes the holiday they added. */
