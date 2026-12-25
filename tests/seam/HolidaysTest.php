@@ -16,8 +16,9 @@ use RuntimeException;
  *
  * The online list is a stub the test serves inside the instance (PHP's built-in server), so the
  * suite never reaches the network. The dates are October's of this year, which no other class
- * counts in, one week per test (the worker's, two); each day is one the year's list does not have yet. A Request of
- * an earlier run may cover it too, so a count of Requests recounted is at least this test's.
+ * counts in, one week per test that adds a holiday (the worker's, two, and in December the next
+ * year's); each day is one the year's list does not have yet. A Request of an earlier run may cover
+ * it too, so a count of Requests recounted is at least this test's.
  */
 class HolidaysTest extends SeamTestCase {
 	private const HR = 'role-recursos-humanos';
@@ -283,8 +284,8 @@ class HolidaysTest extends SeamTestCase {
 
 	public function testAWorkerThatCountedARequestBeforeHrAddedALocalHolidayGivesEachDayBackOnce(): void {
 		$year = self::refreshed();
-		$from = self::weekdayOf('october', 5, 0, $year);
-		$to = self::weekdayOf('october', 6, 4, $year);
+		$from = self::weekdayOf('october', 9, 0, $year);
+		$to = self::weekdayOf('october', 10, 4, $year);
 		$person = self::staff(self::$officer);
 		$asked = self::asks($person, 'annualLeave', $from, $to);
 		self::assertSame(201, $asked['status'], json_encode($asked['data']));
