@@ -13,6 +13,8 @@ use OCA\RecursosHumanos\Db\HolidayMapper;
 use OCA\RecursosHumanos\Refused;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\Events\Node\FilesystemTornDownEvent;
 
 /**
  * WorkingDays (recursos-humanos#1, Modules): the Public holidays, and the count of a date range
@@ -47,7 +49,10 @@ class WorkingDays {
 
 	public function __construct(
 		private HolidayMapper $holidays,
+		IEventDispatcher $events,
 	) {
+		// A worker's next background job reads the lists again (RuleBook::__construct).
+		$events->addListener(FilesystemTornDownEvent::class, $this->forget(...));
 	}
 
 	/**
