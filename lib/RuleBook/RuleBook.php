@@ -16,6 +16,8 @@ use OCA\RecursosHumanos\Ledger\LegalLeaveType;
 use OCA\RecursosHumanos\Ledger\LocalLeaveType;
 use OCA\RecursosHumanos\ResponseDefinitions;
 use OCP\DB\Exception;
+use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\Events\Node\FilesystemTornDownEvent;
 
 /**
  * RuleBook (recursos-humanos#1, Modules): the law's numbers as dated Rule versions (ADR 0002).
@@ -60,7 +62,13 @@ class RuleBook {
 
 	public function __construct(
 		private RuleVersionMapper $mapper,
+		IEventDispatcher $events,
 	) {
+		// One process may run many background jobs. Nextcloud has no event for a job's start or end, but it
+		// tears the file system down after each: the next job reads the rules again.
+		$events->addListener(FilesystemTornDownEvent::class, function (): void {
+			$this->versions = null;
+		});
 	}
 
 	/**

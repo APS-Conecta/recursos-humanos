@@ -123,6 +123,30 @@ class RecordSheetTest extends SeamTestCase {
 		self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, self::BALANCES, self::ACCOUNT)[$staff]));
 	}
 
+	public function testAWorkerThatReadTheRulesBeforeALocalLeaveTypeWasAddedWritesARequestOfIt(): void {
+		$output = self::saved('');
+		// A background-job worker of this test's own, so one process reads the Rule book before the type is added and rewrites after it.
+		$worker = proc_open(['php', self::OCC, 'background-job:worker', '-v', '--interval=1', '--stop_after=180', self::REWRITE], [1 => ['file', $output, 'w'], 2 => ['file', $output, 'a']], $pipes);
+		self::assertIsResource($worker);
+		try {
+			$staff = self::rewrittenBy($output, static fn (): string => self::staff(self::$officer));
+			$name = 'Permiso de prueba ' . bin2hex(random_bytes(4));
+			$type = self::adds(self::$officer, ['name' => $name, 'perYear' => 20, 'needsApproval' => false])['data']['localLeaveType']['id'];
+
+			$offset = 0;
+			$id = self::rewrittenBy($output, static function () use ($staff, $type, &$offset): string {
+				$day = self::march(2 + intdiv($offset, 5), $offset++ % 5);
+				return (string)self::asks($staff, $type, $day, $day)['data']['request']['id'];
+			});
+
+			$path = self::sheetOnce(static fn (string $path): bool => isset(self::byColumn($path, 'Solicitudes', 'Solicitud')[$id]));
+			self::assertSame($name, self::byColumn($path, 'Solicitudes', 'Solicitud')[$id]['Permiso']);
+		} finally {
+			proc_terminate($worker);
+			proc_close($worker);
+		}
+	}
+
 	public function testASickLeaveReadsAusenteWithItsDatesAlone(): void {
 		$staff = self::staff(self::$officer);
 		$from = self::march(2, 2);
@@ -369,6 +393,32 @@ class RecordSheetTest extends SeamTestCase {
 			self::assertLessThan($deadline, microtime(true), 'the worker took no rewrite within a minute');
 			usleep(200_000);
 		}
+	}
+
+	/**
+	 * Makes $change until the worker that writes to $output, which races the instance's own for each
+	 * rewrite, has taken the one $change queued, and waits until it is done.
+	 *
+	 * @template T
+	 * @param callable(): T $change
+	 * @return T what the last $change returned
+	 */
+	private static function rewrittenBy(string $output, callable $change): mixed {
+		$runs = static fn (string $line): int => substr_count((string)file_get_contents($output), $line);
+		$deadline = microtime(true) + 60;
+		// What earlier changes queued is taken, so the next rewrite is $change's.
+		self::rewriteStarted();
+		$taken = $runs('Running job');
+		do {
+			self::assertLessThan($deadline, microtime(true), 'the worker took no rewrite within a minute');
+			$changed = $change();
+			self::rewriteStarted();
+		} while ($runs('Running job') === $taken);
+		while ($runs('has finished') < $runs('Running job')) {
+			self::assertLessThan($deadline, microtime(true), 'the worker finished no rewrite within a minute');
+			usleep(200_000);
+		}
+		return $changed;
 	}
 
 	/** The Record sheet's bytes once it holds a record, as HR reads them over WebDAV. */
