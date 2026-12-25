@@ -7,6 +7,26 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+### Added
+
+- «Carga inicial» proposes a Jefatura for each record without one: its template starts the empty «Jefatura (cuenta)»
+  cell as the admin of the person's Team group, their sector's or unidad's jefatura. HR keeps, changes or empties it,
+  and only «Guardar» saves it. The cell stays empty for a person in no Team group or in several, for a group without
+  exactly one enabled admin, and for the admin themselves (#78).
+
+### Fixed
+
+- «Ajustes» opened at `#ajustes` loads the rules, the Local leave types, the Public holidays and the Delegation once
+  the viewer's roles arrive, so an HR officer need not open the page again (#130).
+- «Mis días» and the person sidebar name a `holidayReturn` Movement «Devolución por feriado», as the Cartola and the
+  Record sheet do (#140).
+- An upload of the «Carga inicial» workbook reads each of its parts only up to the size its zip declares, and
+  refuses a workbook whose part inflates past that size as «El archivo no es una planilla Excel (.xlsx).» (#143).
+- A background-job worker reads the Rule book again for each job, so the Record sheet's rewrite and the hourly jobs
+  know a Local leave type added, or a Rule version loaded, after the worker started (#153).
+
 ## [0.3.0] - 2026-12-23
 
 ### Changed
