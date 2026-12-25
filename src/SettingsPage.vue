@@ -348,15 +348,24 @@ export default {
 		recounted: null,
 	}),
 
+	watch: {
+		/** Opened at `#ajustes`, the page mounts before GET me answers: HR's sections load once the roles say HR officer. */
+		'roles.hrOfficer': {
+			immediate: true,
+			handler(hrOfficer) {
+				if (hrOfficer) {
+					this.loadRules()
+					this.loadLocalTypes()
+					this.loadHolidays()
+					this.loadDelegation()
+				}
+			},
+		},
+	},
+
 	mounted() {
 		// Only HR officers and administrators open this page.
 		this.loadSetup()
-		if (this.roles.hrOfficer) {
-			this.loadRules()
-			this.loadLocalTypes()
-			this.loadHolidays()
-			this.loadDelegation()
-		}
 	},
 
 	beforeUnmount() {
