@@ -108,8 +108,9 @@ _Avoid_: planilla (alone: in the suite it means the people spreadsheet), base de
 **Initial load** (carga inicial):
 The bulk correction of records: an Excel template with one row per record and its current values, which HR changes and
 uploads. A record without a Jefatura comes with the one its Team group proposes, when it proposes one. Every changed row
-is previewed with its Recount before anything is saved; each correction's reason is «Carga inicial», and each Balance HR
-types that differs from the result is one «Carga inicial» Movement.
+is previewed with its Recount, and with the Jefatura before and after when the row changes it, before anything is saved;
+each correction's reason is «Carga inicial», and each Balance HR types that differs from the result is one «Carga
+inicial» Movement.
 _Avoid_: importación, migración
 
 **Request** (solicitud):

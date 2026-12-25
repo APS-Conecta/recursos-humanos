@@ -227,7 +227,7 @@ class RecordSheetTest extends SeamTestCase {
 		$path = self::sheetOnce(self::showsStaff($overdrawn));
 		self::fill($path, [
 			[$corrected, [self::ADMINISTRATIVE_DAYS => 4.5]],
-			[$served, ['Servicio anterior (meses)' => 27, self::ADMINISTRATIVE_DAYS => 4]],
+			[$served, ['Servicio anterior (meses)' => 27, 'Jefatura (cuenta)' => $corrected, self::ADMINISTRATIVE_DAYS => 4]],
 			[$overdrawn, [self::ADMINISTRATIVE_DAYS => 6.5]],
 			[$waiting, [self::ADMINISTRATIVE_DAYS => 4]],
 		], self::BALANCES);
@@ -241,6 +241,7 @@ class RecordSheetTest extends SeamTestCase {
 		$rows = array_column($preview['data']['rows'], null, 'uid');
 		self::assertSame([['administrativeDay', $year, 4.5]],
 			array_map(static fn (array $balance): array => [$balance['leaveType'], $balance['period'], (float)$balance['balance']], $rows[$corrected]['balances']));
+		self::assertSame([null, ['before' => null, 'after' => ['uid' => $corrected, 'name' => $corrected]]], [$rows[$corrected]['jefatura'], $rows[$served]['jefatura']]);
 		self::assertSame(6.0, (float)self::balance($corrected, 'administrativeDay')['balance'], 'nothing is written before «Guardar»');
 
 		$saved = self::upload(self::$officer, self::CORRECTION, $path);
@@ -257,7 +258,7 @@ class RecordSheetTest extends SeamTestCase {
 			self::assertSame([6.0, []], [(float)self::balance($untouched, 'administrativeDay')['balance'], self::movements($untouched, 'kind', 'initialLoad')]);
 		}
 		$person = self::ocs(self::$officer, 'GET', self::APP . '/people/' . $served)['data']['person'];
-		self::assertSame([27, 4.0], [$person['priorMonths'], (float)self::balance($served, 'administrativeDay')['balance']]);
+		self::assertSame([27, $corrected, 4.0], [$person['priorMonths'], $person['jefatura']['uid'], (float)self::balance($served, 'administrativeDay')['balance']]);
 		self::assertSame(404, self::ocs(self::$officer, 'GET', self::APP . "/people/$waiting")['status'], 'the upload makes no record');
 	}
 
