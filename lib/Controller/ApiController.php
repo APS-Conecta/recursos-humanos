@@ -1205,7 +1205,8 @@ class ApiController extends OCSController {
 
 	/**
 	 * «Descargar planilla» of «Carga inicial»: the Excel template, a «Personas» row for each record
-	 * with its current values and its «Instrucciones», with dropdowns that refuse other values
+	 * with its current values (a record without a Jefatura comes with the one its Team group proposes,
+	 * when it proposes one) and its «Instrucciones», with dropdowns that refuse other values
 	 *
 	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
 	 *

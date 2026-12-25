@@ -35,10 +35,12 @@ abstract class SeamTestCase extends TestCase {
 	/** How this app's lines in Nextcloud's audit log begin. */
 	protected const AUDIT_LINE = 'Recursos Humanos: ';
 
-	/** @var array<string, ?string> each account this class made, with its app password once it has made a call */
+	/** @var array<string, ?string> each account this class made, with the password it signs in with once it has made a call */
 	private static array $people = [];
 	/** @var list<array{string, string}> each account this test put in a cargo group, and the group */
 	private array $cargos = [];
+	/** @var list<string> the Team groups this test made */
+	private array $teams = [];
 
 	public static function tearDownAfterClass(): void {
 		foreach (array_keys(self::$people) as $name) {
@@ -52,6 +54,10 @@ abstract class SeamTestCase extends TestCase {
 			self::occ('group:removeuser', $group, $uid);
 		}
 		$this->cargos = [];
+		foreach ($this->teams as $team) {
+			self::occ('group:delete', $team);
+		}
+		$this->teams = [];
 	}
 
 	/**
@@ -116,6 +122,28 @@ abstract class SeamTestCase extends TestCase {
 		$group = $prefix . '-' . bin2hex(random_bytes(4));
 		self::occ('group:add', $group);
 		return $group;
+	}
+
+	/**
+	 * A Team group with these group admins, each also its member, as the suite's Provisionador makes
+	 * a jefatura (gestion-aio teams.py), deleted when the test ends.
+	 *
+	 * @return string its id
+	 */
+	protected function teamGroup(string ...$admins): string {
+		$team = self::group('team');
+		$this->teams[] = $team;
+		foreach ($admins as $admin) {
+			self::joins($admin, $team);
+			// Nextcloud takes a new group admin only from a password sign-in, which an app password is not.
+			$administrator = self::administrator();
+			$password = bin2hex(random_bytes(16));
+			self::occWithEnv(['OC_PASS' => $password], 'user:resetpassword', '--password-from-env', $administrator);
+			self::$people[$administrator] = $password;
+			$named = self::ocs($administrator, 'POST', '/cloud/users/' . rawurlencode($admin) . '/subadmins', ['groupid' => $team]);
+			self::assertSame(200, $named['status'], json_encode($named['data']));
+		}
+		return $team;
 	}
 
 	/**

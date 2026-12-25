@@ -34,8 +34,10 @@ use OCP\IUserManager;
  * checked and previewed before «Guardar» saves anything.
  *
  * - **The template** has a «Personas» row for each record with its current values
- *   (balanceSheet()), and an «Instrucciones» sheet that also lists the accounts the Jefatura
- *   dropdown offers; the Régimen, Turno and Jefatura dropdowns refuse other values.
+ *   (balanceSheet()), where an empty Jefatura starts as the one the person's Team group names
+ *   (Access::teamJefatura()) and only «Guardar» saves it, and an «Instrucciones» sheet that also
+ *   lists the accounts the Jefatura dropdown offers; the Régimen, Turno and Jefatura dropdowns
+ *   refuse other values.
  * - **Rows are matched by account.** An account without a record is refused; the load makes none.
  * - **A cell left as the record has it changes nothing**, a Balance's too, so a changed row's
  *   other Balances take the Recount; a row that changes nothing is left out.
@@ -127,6 +129,13 @@ class InitialLoad {
 		$year = Day::year(Day::today($this->time));
 		$types = $this->balanceTypes($year);
 		$sheet = $this->balanceSheet();
+		$jefatura = (int)array_search(self::JEFATURA, self::COLUMNS, true);
+		foreach ($sheet['rows'] as $i => $row) {
+			$user = $row[$jefatura] === '' ? $this->users->get((string)$row[0]) : null;
+			if ($user !== null) {
+				$sheet['rows'][$i][$jefatura] = $this->access->teamJefatura($user);
+			}
+		}
 		$people = $sheet['rows'];
 		$last = self::MAX_ROWS + 1;
 		$column = static fn (string $header): string => XlsxWriter::column((int)array_search($header, $people[0], true) + 1);
@@ -150,12 +159,12 @@ class InitialLoad {
 
 		$lines = [
 			['Carga inicial de «Recursos Humanos»', null, null, 'Cuentas', 'Nombre'],
-			['En la hoja «Personas» hay una fila por cada ficha, con sus datos de hoy. Cambia lo que haya que corregir: las filas que dejes igual no cambian nada.'],
+			['En la hoja «Personas» hay una fila por cada ficha, con sus datos de hoy. Cambia lo que haya que corregir: las filas que dejes igual no cambian nada, salvo las que traen una jefatura propuesta.'],
 			['Fecha de ingreso: el día en que empezó en el establecimiento, por ejemplo 04-03-2019.'],
 			['Servicio anterior (meses): los meses de servicio público anterior que se le reconocen; en blanco es 0.'],
 			['Régimen: Estatuto APS u Honorarios / sin derecho, desde su fecha de ingreso. Si la ficha tiene más de un régimen, cámbialo desde la ficha, en «Personal».'],
 			['Turno: Sí si hace turnos, No si no.'],
-			['Jefatura (cuenta): la cuenta de su jefatura directa, de la lista de la derecha; en blanco, sus solicitudes las decide el Director/a.'],
+			['Jefatura (cuenta): la cuenta de su jefatura directa, de la lista de la derecha; en blanco, sus solicitudes las decide el Director/a. Si la ficha no tiene jefatura, la planilla propone la de su sector o unidad, que queda en la ficha al guardar: cámbiala o bórrala si no corresponde.'],
 			['Saldos: lo que le queda hoy de cada permiso de este año, en días enteros o medios días. El saldo que cambies queda como lo escribas; el que dejes igual o en blanco queda como resulte de las correcciones.'],
 			[sprintf('Saldo Feriado legal %1$d: lo que le queda hoy del feriado legal de %1$d que acumuló, en días enteros o medios días. Nunca se guardan más de dos períodos: el de %1$d y el de este año.', $year - 1)],
 			['Luego sube la planilla en «Ajustes › Carga inicial»: la app muestra cada fila que cambia, con su recálculo, y las rechazadas con su motivo. Nada se guarda hasta que pulses «Guardar».'],
