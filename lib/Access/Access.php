@@ -28,7 +28,8 @@ use OCP\IUser;
  * category group, also the Provisionador's, opens the Absences calendar. The Overview
  * groups are the Nextcloud groups an administrator picks (#15), kept in the app's config; their
  * members read everyone, as HR does, and write nothing. Every page and API check goes through this
- * class. A person's cargos, which «Personal» shows and searches, are read here too.
+ * class. A person's cargos, which «Personal» shows and searches, and the Jefatura their Team group
+ * names, which the Initial load proposes, are read here too.
  */
 class Access {
 	public const HR_OFFICER_GROUP = 'role-recursos-humanos';
@@ -38,6 +39,8 @@ class Access {
 	private const JEFATURAS_GROUP = 'cat-jefaturas';
 	/** Every cargo group the Provisionador creates is role-<cargo>. */
 	private const CARGO_GROUP = 'role-';
+	/** Every Team group the Provisionador creates is team-<slug>, administered by its jefatura's account alone. */
+	private const TEAM_GROUP = 'team-';
 	/** The app config key that holds the Overview groups' ids. */
 	private const OVERVIEW_GROUPS = 'overview_groups';
 
@@ -203,5 +206,12 @@ class Access {
 		}
 		sort($cargos);
 		return $cargos;
+	}
+
+	/** The enabled account that alone administers the person's one Team group, null when there is no such account or it is their own. */
+	public function teamJefatura(IUser $user): ?string {
+		$teams = array_values(array_filter($this->groups->getUserGroups($user), static fn (IGroup $group): bool => str_starts_with($group->getGID(), self::TEAM_GROUP)));
+		$admins = count($teams) === 1 ? array_values($this->groups->getSubAdmin()->getGroupsSubAdmins($teams[0])) : [];
+		return count($admins) === 1 && $admins[0]->isEnabled() && $admins[0]->getUID() !== $user->getUID() ? $admins[0]->getUID() : null;
 	}
 }

@@ -66,6 +66,49 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertContains($set, $choices);
 	}
 
+	public function testAnEmptyJefaturaStartsAsTheAdminOfThePersonsTeamGroupAndChangesNoRecordUntilGuardar(): void {
+		[$admin, $other] = [self::person(), self::person()];
+		$team = $this->teamGroup($admin);
+		[$kept, $edited, $emptied, $set, $teamless] = array_map(static fn (): string => self::person(), range(1, 5));
+		foreach ([$kept, $edited, $emptied, $set] as $uid) {
+			self::joins($uid, $team);
+		}
+		self::completes(self::$officer, $set, ['jefatura' => $other]);
+		$record = static fn (string $uid): array => self::ocs(self::$officer, 'GET', self::APP . "/people/$uid")['data']['person'];
+		$before = $record($kept);
+
+		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
+
+		self::assertSame([$kept => $admin, $set => $other, $teamless => null, $admin => null], self::jefaturas($path, $kept, $set, $teamless, $admin),
+			'a record\'s own Jefatura stays, and nobody is offered as their own');
+		self::assertStringContainsString('la planilla propone la de su sector o unidad', implode("\n", array_column(self::cells($path, 'Instrucciones'), 'A')));
+		self::assertSame($before, $record($kept), 'the download writes nothing');
+		self::assertSame([null, []], [$before['jefatura'], $before['cargos']], 'a Team group is no cargo');
+
+		self::fill($path, [[$edited, ['Jefatura (cuenta)' => $other]], [$emptied, ['Jefatura (cuenta)' => '']]]);
+		$saved = self::upload(self::$officer, self::LOAD, $path);
+
+		self::assertSame(201, $saved['status'], json_encode($saved['data']));
+		self::assertEqualsCanonicalizing([[$kept, null], [$edited, null]],
+			array_map(static fn (array $row): array => [$row['uid'], $row['reason']], $saved['data']['rows']));
+		self::assertSame([$admin, $other, null], array_map(static fn (string $uid): ?string => $record($uid)['jefatura']['uid'] ?? null, [$kept, $edited, $emptied]));
+	}
+
+	public function testAJefaturaTheTeamGroupsLeaveInDoubtStartsEmpty(): void {
+		[$admin, $second, $disabled] = [self::person(), self::person(), self::person()];
+		[$led, $none, $shared, $off] = [$this->teamGroup($admin), $this->teamGroup(), $this->teamGroup($admin, $second), $this->teamGroup($disabled)];
+		self::occ('user:disable', $disabled);
+		[$one, $two, $noAdmin, $twoAdmins, $adminOff] = array_map(static fn (): string => self::person(), range(1, 5));
+		foreach ([[$one, $led], [$two, $led], [$two, $none], [$noAdmin, $none], [$twoAdmins, $shared], [$adminOff, $off]] as [$uid, $team]) {
+			self::joins($uid, $team);
+		}
+
+		$path = self::saved(self::download(self::$officer, self::TEMPLATE)['body']);
+
+		self::assertSame([$one => $admin, $two => null, $noAdmin => null, $twoAdmins => null, $adminOff => null],
+			self::jefaturas($path, $one, $two, $noAdmin, $twoAdmins, $adminOff));
+	}
+
 	public function testARoundTripPreviewsEachRecountAndSavesTheCorrectionsAndTypedBalancesOnlyOnGuardar(): void {
 		$year = self::thisYear();
 		[$jefatura, $veteran, $honorarios, $slashed, $leaving] = [self::person(), self::person(), self::person(), self::person(), self::person()];
@@ -290,6 +333,12 @@ class InitialLoadTest extends SeamTestCase {
 		self::assertSame(403, $answer['status']);
 		$message = $route === 'template' ? json_decode($answer['body'], true)['ocs']['data']['message'] : $answer['data']['message'];
 		self::assertSame('Solo Recursos Humanos hace la carga inicial.', $message);
+	}
+
+	/** @return array<string, ?string> each account's «Jefatura (cuenta)» in the template, null when its cell is empty */
+	private static function jefaturas(string $path, string ...$accounts): array {
+		$rows = self::byColumn($path, self::SHEET, self::ACCOUNT);
+		return array_combine($accounts, array_map(static fn (string $uid): ?string => $rows[$uid]['Jefatura (cuenta)'] ?? null, $accounts));
 	}
 
 	/** @return list<string> the «Personas» headers, in column order */

@@ -28,7 +28,9 @@ The Director's standing act that lets the Jefaturas decide Requests on the Direc
 
 **Jefatura** (jefatura directa):
 The one person the HR officer sets, for each person, to decide that person's Requests; a person without one goes
-to the Director, and so does everyone while no Delegation is recorded.
+to the Director, and so does everyone while no Delegation is recorded. For a person without one, the Initial load's
+template proposes the admin of their Team group (`team-<slug>`, one per sector or unidad, made by the suite), which the
+HR officer keeps, changes or empties.
 _Avoid_: jefe, supervisor, aprobador, superior
 
 **Setup** (puesta en marcha):
