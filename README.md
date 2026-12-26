@@ -21,6 +21,7 @@
 ```text
 .github/            flujos de CI y de publicación de versiones
 appinfo/            manifiesto de la aplicación (info.xml)
+changelog.d/        notas de los cambios sin publicar, una por incidencia, en inglés
 docs/               decisiones (ADR), reglas de la Ley 19.378 con sus fuentes y guías para agentes
 img/                íconos de la aplicación
 lib/                servidor en PHP: API OCS, solicitudes, movimientos, planilla de respaldo y comprobante
@@ -86,7 +87,7 @@ sudo -u www-data php "$nc/occ" background-job:worker -t 30 'OCA\RecursosHumanos\
 4. Revisar el estilo del JavaScript y de Vue: `npm run lint-js`.
 5. Compilar el paquete de `js/` y comprobar que existe: `make bundles`.
 6. Revisar el estilo del código y correr las compuertas estáticas: `make test`.
-7. Levantar la instancia desechable en `http://localhost:8094`: `make deps && make instance-up`.
+7. Levantar la instancia desechable en `http://localhost:8086`: `make deps && make instance-up`.
 8. Correr la batería contra la instancia: `make test-seam`.
 9. Regenerar `openapi.json` y comprobar que no cambia: `make openapi && git diff --exit-code openapi.json`.
 10. Eliminar la instancia y sus volúmenes: `make instance-clean`.
@@ -101,7 +102,7 @@ sudo -u www-data php "$nc/occ" background-job:worker -t 30 'OCA\RecursosHumanos\
    ```
 
 2. Regenerar `openapi.json` con la instancia levantada: `make openapi`.
-3. Pasar las entradas de `[Unreleased]` de `CHANGELOG.md` a una sección `[0.2.0]` con la fecha, escribir en `NOVEDADES.md` la sección `## 0.2.0 - AAAA-MM-DD` con lo que nota una persona (sin ella, `release.yml` falla), y fusionar el cambio en `main` por pull request.
+3. Reunir las notas de `changelog.d/` en una sección `[0.2.0]` de `CHANGELOG.md` con la fecha, agrupadas por su título (`### Added`, `### Changed`, `### Fixed` o `### Removed`), borrar esos archivos, escribir en `NOVEDADES.md` la sección `## 0.2.0 - AAAA-MM-DD` con lo que nota una persona (sin ella, `release.yml` falla), y fusionar el cambio en `main` por pull request.
 4. Crear y subir la etiqueta:
 
    ```bash
@@ -113,9 +114,9 @@ sudo -u www-data php "$nc/occ" background-job:worker -t 30 'OCA\RecursosHumanos\
 
 ## Documentación
 
-- [Referencia para desarrollo](https://aps-conecta.github.io/documentation/desarrollo/recursos-humanos.html): la API OCS, sus rechazos, los eventos y los límites.
+- [Referencia para desarrollo](https://aps-conecta.github.io/documentation/desarrollo/recursos-humanos.html): la API OCS, sus rechazos y los límites.
 - [Guía de uso](https://aps-conecta.github.io/documentation/usuario/recursos-humanos.html): las vistas, con las palabras de la pantalla.
-- [Guía de administración](https://aps-conecta.github.io/documentation/administracion/recursos-humanos.html): los requisitos, los grupos, los trabajos en segundo plano, los comandos `occ` y el registro de auditoría.
+- [Guía de administración](https://aps-conecta.github.io/documentation/administracion/recursos-humanos.html): los requisitos, los grupos, los trabajos en segundo plano, los comandos `occ`, los eventos y el registro de auditoría.
 - [Novedades](https://aps-conecta.github.io/documentation/proyecto/novedades/recursos-humanos.html): los cambios de las versiones que ve quien usa la aplicación.
 
 ## Licencia

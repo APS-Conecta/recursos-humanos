@@ -12,6 +12,7 @@ use OCP\Constants;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\Events\InvalidateMountCacheEvent;
 use OCP\Files\Folder;
+use OCP\Files\GenericFileException;
 use OCP\Files\IRootFolder;
 use OCP\Files\ISetupManager;
 use OCP\Files\NotFoundException;
@@ -95,7 +96,10 @@ class TeamFolder {
 	 * false when they do not. Unidades is no folder but the start of team folders' mount points,
 	 * so the officer's mounts are set up whole first, and the file goes to the folder's storage,
 	 * its file cache updated, as the app writes it: the file hooks, such as the activity app's,
-	 * cannot find Unidades.
+	 * cannot find Unidades. As an upload over WebDAV does, where the storage needs a part file the
+	 * bytes go to one beside the file first, which then takes its place: a download in progress ends
+	 * with the file it began with. An object store needs none: the bytes go straight to the file,
+	 * which keeps its file id, and so its shares and favourites.
 	 */
 	public function write(string $writer, string $name, string $bytes): bool {
 		$user = $this->users->get($writer);
@@ -113,8 +117,21 @@ class TeamFolder {
 		}
 		$storage = $folder->getStorage();
 		$path = ltrim($folder->getInternalPath() . '/' . $name, '/');
-		if ($storage->file_put_contents($path, $bytes) === false) {
-			return false;
+		if ($storage->needsPartFile()) {
+			$part = $path . '.' . bin2hex(random_bytes(4)) . '.part';
+			if ($storage->file_put_contents($part, $bytes) === false || !$storage->rename($part, $path)) {
+				$storage->unlink($part);
+				return false;
+			}
+		} else {
+			try {
+				if ($storage->file_put_contents($path, $bytes) === false) {
+					return false;
+				}
+			} catch (GenericFileException) {
+				// An object store throws where a disk answers false; Nextcloud has logged the cause.
+				return false;
+			}
 		}
 		$storage->getUpdater()->update($path);
 		return true;

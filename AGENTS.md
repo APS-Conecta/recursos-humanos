@@ -50,6 +50,9 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
   MetadataTest on its version and description), aps-common's copies `vendor/aps/common/src/`, `src/aps/` and
   `tests/stubs/OC/Hooks/Emitter.php` (`make aps-sync`; `make aps-drift` fails on drift), or `tests/unit/info.xsd`
   (re-copy from apps.nextcloud.com).
+- **Changelog:** a change's note goes in `changelog.d/<issue number>.md`, under its Keep a Changelog heading
+  (`### Added`, `### Changed`, `### Fixed` or `### Removed`), never in `CHANGELOG.md`; a release moves the notes there
+  (README, «Publicación de versiones»).
 - **Strings:** what a person reads (templates, pages, messages) is written as literals; this app uses no `t()` /
   `$l->t()`.
 - **Theme only:** `src/` reads Nextcloud's CSS variables and never writes a colour or a font; the suite's theme gives

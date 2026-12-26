@@ -160,6 +160,11 @@ abstract class SeamTestCase extends TestCase {
 		return $token[1];
 	}
 
+	/** The person's account and password, as HTTP's basic authentication joins them. */
+	private static function credentials(string $person): string {
+		return $person . ':' . (self::$people[$person] ??= self::appPassword($person));
+	}
+
 	/**
 	 * An account in a cargo group, taken out of it when the test ends, so each test reads only its
 	 * own Director or Subdirector.
@@ -414,10 +419,28 @@ abstract class SeamTestCase extends TestCase {
 	 * A WebDAV call as the person on a path of their Files, answered raw, as the Files app or a
 	 * desktop client reaches a file; a PROPFIND lists the folder's children too.
 	 *
+	 * @param string|null $bytes what a PUT writes in the file
 	 * @return array{status: int, type: string, body: string}
 	 */
-	protected static function dav(string $person, string $method, string $path): array {
-		return self::http($person, $method, rawurlencode($person) . '/' . implode('/', array_map('rawurlencode', explode('/', $path))), null, ['Depth: 1'], self::DAV);
+	protected static function dav(string $person, string $method, string $path, ?string $bytes = null): array {
+		return self::http($person, $method, self::davPath($person, $path), $bytes, ['Depth: 1'], self::DAV);
+	}
+
+	/**
+	 * A download of a file of the person's Files over WebDAV, begun and not read: its body waits in the stream.
+	 *
+	 * @return resource
+	 */
+	protected static function beginsDownload(string $person, string $path) {
+		$download = fopen(self::DAV . self::davPath($person, $path), 'r', false,
+			stream_context_create(['http' => ['header' => 'Authorization: Basic ' . base64_encode(self::credentials($person)), 'timeout' => 60]]));
+		self::assertIsResource($download);
+		return $download;
+	}
+
+	/** The path of a file of the person's Files, as DAV takes it. */
+	private static function davPath(string $person, string $path): string {
+		return rawurlencode($person) . '/' . implode('/', array_map('rawurlencode', explode('/', $path)));
 	}
 
 	/**
@@ -465,7 +488,7 @@ abstract class SeamTestCase extends TestCase {
 			CURLOPT_HTTPHEADER => ['OCS-APIRequest: true', 'Accept: application/json', ...$headers],
 		]);
 		if ($person !== null) {
-			curl_setopt($curl, CURLOPT_USERPWD, $person . ':' . (self::$people[$person] ??= self::appPassword($person)));
+			curl_setopt($curl, CURLOPT_USERPWD, self::credentials($person));
 		}
 		$text = curl_exec($curl);
 		if ($text === false) {

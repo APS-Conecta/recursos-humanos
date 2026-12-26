@@ -18,10 +18,25 @@ class RemindersTest extends SeamTestCase {
 	private string $officer;
 	private string $director;
 
+	/** Leaves 25 Requests waiting, as other tests of the suite do: as many as the notifications Nextcloud lists. */
+	public static function setUpBeforeClass(): void {
+		$person = self::person();
+		$director = self::person();
+		self::joins($director, 'role-director-cesfam');
+		for ([$day, $count] = [self::today(), 0]; $count < 25; $day = self::dayAfter($day), $count++) {
+			$asked = self::asks($person, 'unpaidLeave', $day, $day);
+			self::assertSame(201, $asked['status'], json_encode($asked['data']));
+		}
+		self::deletes($director);
+	}
+
 	protected function setUp(): void {
 		$this->officer = $this->inCargo('role-recursos-humanos');
 		$this->director = $this->inCargo('role-director-cesfam');
 		self::completes($this->officer, $this->director);
+		// The Requests left waiting before this test are reminded of here: Nextcloud lists a person's 25 newest
+		// notifications, so their Reminders would hide this test's own.
+		self::remindsOn($this->workingDay(2));
 	}
 
 	public function testTheDeciderIsRemindedOnceOnTheSecondWorkingDayAndTheDecisionClearsIt(): void {
