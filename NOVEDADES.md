@@ -2,6 +2,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Novedades de Recursos Humanos
 
+## 0.4.1 - 2026-12-26
+
+- La aplicación empieza con el indicador de carga de Nextcloud. Si no ha empezado en 20 segundos, una línea dice que no se pudo cargar y qué hacer.
+- Cada espera muestra ese mismo indicador, y el botón que guarda, envía o descarga muestra uno pequeño hasta que llega la respuesta.
+- La vista previa de «Carga inicial» y la de una planilla de respaldo corregida nombran la jefatura de cada fila que la cambia, antes y después.
+- En «Permisos locales», cada tipo tiene su propio formulario para una versión nueva: abrir, guardar o cancelar uno conserva lo que escribiste en los otros.
+- En el teléfono, las etiquetas de una solicitud en «Por decidir» y «Por registrar» quedan dentro de su tarjeta.
+- Los totales de la planilla de respaldo siguen un feriado agregado o quitado sin esperar un reinicio.
+- Si descargas la planilla de respaldo mientras la aplicación la reescribe, la descarga llega completa.
+
 ## 0.4.0 - 2026-12-25
 
 - «Carga inicial» propone la jefatura de cada persona sin una: la de su sector o unidad. Recursos Humanos la confirma, la cambia o la borra en la planilla antes de «Guardar».
