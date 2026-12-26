@@ -352,8 +352,10 @@ export default {
 	border-radius: var(--border-radius-large);
 }
 
-.rh-card__head {
+.rh-card__head,
+.rh-card__chips {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: calc(var(--default-grid-baseline) * 2);

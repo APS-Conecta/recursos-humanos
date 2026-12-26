@@ -10,13 +10,13 @@
 					Llegaron versiones de la norma que rigen desde el {{ longDay(open.from) }}: {{ versionsText(open) }}.
 					Este recálculo cuenta otra vez, con la normativa vigente, las concesiones y las solicitudes registradas desde esa fecha, sin tocar los años cerrados. Las solicitudes aún no registradas se cuentan al registrarlas.
 				</p>
-				<Spinner v-if="lines === null" label="Cargando los saldos que cambian…" />
+				<Spinner v-if="linesState === 'loading'" label="Cargando los saldos que cambian…" />
 				<ul v-else-if="lines.length > 0" class="rh-recount">
 					<li v-for="line in lines" :key="`${line.uid}/${line.year}/${line.leaveType}`" class="rh-number">
 						<strong>{{ line.name }}</strong> · {{ recountText(line) }}
 					</li>
 				</ul>
-				<p v-else>
+				<p v-else-if="linesState === 'ready'">
 					No cambia ningún saldo.
 				</p>
 				<form class="rh-offer" @submit.prevent="settle('confirmation')">
@@ -85,8 +85,9 @@ export default {
 		state: 'loading',
 		/** Every Recount offer, newest first (GET recount-offers). */
 		offers: [],
-		/** The open Recount offer's Recount lines, null while they load. */
-		lines: null,
+		/** The open Recount offer's Recount lines. */
+		linesState: 'loading',
+		lines: [],
 		reason: '',
 		error: '',
 		/** The settling on its way, as settle() takes it, or ''. */
@@ -116,11 +117,14 @@ export default {
 				this.state = 'failed'
 				return
 			}
-			this.lines = null
+			this.linesState = 'loading'
+			this.lines = []
 			if (this.open) {
 				try {
 					this.lines = (await ocsGet(`recount-offers/${this.open.id}/recount`)).recount
+					this.linesState = 'ready'
 				} catch (error) {
+					this.linesState = 'failed'
 					this.error = refusal(error) ?? 'No se pudo cargar el recálculo. Recarga la página.'
 				}
 			}
