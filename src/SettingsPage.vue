@@ -63,24 +63,24 @@
 							<div class="rh-hint">
 								{{ versionsText(type) }}
 							</div>
-							<form v-if="changing === type.id" class="rh-delegation" @submit.prevent="change(type)">
+							<form v-if="changes[type.id]" class="rh-delegation" @submit.prevent="change(type)">
 								<NcTextField
-									v-model="perYear"
+									v-model="changes[type.id].perYear"
 									:label="type.measure === 'hours' ? 'Horas por año' : 'Días por año'"
 									type="number"
 									min="0.5"
 									step="0.5" />
 								<NcDateTimePickerNative
-									id="rh-local-from"
+									:id="`rh-local-from-${type.id}`"
 									label="Vigente desde"
 									type="date"
-									:modelValue="asDate(from)"
-									@update:modelValue="from = asDay($event)" />
-								<p v-if="changeError" class="rh-error">
-									{{ changeError }}
+									:modelValue="asDate(changes[type.id].from)"
+									@update:modelValue="changes[type.id].from = asDay($event)" />
+								<p v-if="changes[type.id].error" class="rh-error">
+									{{ changes[type.id].error }}
 								</p>
 								<div class="rh-actions">
-									<NcButton variant="tertiary" @click="changing = null">
+									<NcButton variant="tertiary" @click="delete changes[type.id]">
 										Cancelar
 									</NcButton>
 									<BusyButton
@@ -350,12 +350,8 @@ export default {
 		/** The new Local leave type's form. */
 		draft: { ...NEW_TYPE },
 		addError: '',
-		/** The id of the Local leave type whose days per year are being changed; null for none. */
-		changing: null,
-		/** The new version's days or hours per year and «vigente desde». */
-		perYear: '',
-		from: '',
-		changeError: '',
+		/** Each open form for a new version, by its Local leave type's id: days or hours per year, «vigente desde» and its refusal. */
+		changes: {},
 		holidayState: 'loading',
 		holidayYear: THIS_YEAR,
 		holidays: [],
@@ -460,22 +456,23 @@ export default {
 		},
 
 		startChange(type) {
-			this.changing = type.id
-			this.perYear = String(type.perYear)
-			this.from = ''
-			this.changeError = ''
+			this.changes[type.id] = { perYear: String(type.perYear), from: '', error: '' }
 		},
 
 		async change(type) {
+			const form = this.changes[type.id]
 			this.saving = `version/${type.id}`
-			this.changeError = ''
+			form.error = ''
 			try {
-				const { localLeaveType } = await ocsPost(`local-leave-types/${type.id}/versions`, { perYear: Number(this.perYear), from: this.from })
+				const { localLeaveType } = await ocsPost(`local-leave-types/${type.id}/versions`, { perYear: Number(form.perYear), from: form.from })
 				this.localTypes = this.localTypes.map((known) => (known.id === type.id ? localLeaveType : known))
-				this.changing = null
+				// Not a form opened since for the same Local leave type.
+				if (this.changes[type.id] === form) {
+					delete this.changes[type.id]
+				}
 				this.loadRules()
 			} catch (error) {
-				this.changeError = refusal(error) ?? 'No se pudo guardar la versión. Inténtalo de nuevo.'
+				form.error = refusal(error) ?? 'No se pudo guardar la versión. Inténtalo de nuevo.'
 			} finally {
 				this.saving = ''
 			}

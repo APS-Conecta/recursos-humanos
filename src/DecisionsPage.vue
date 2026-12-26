@@ -34,21 +34,23 @@
 								{{ cargoLine(request.person.cargos) }}
 							</div>
 						</div>
-						<NcChip
-							v-if="request.late"
-							:text="LATE.name"
-							:variant="LATE.variant"
-							noClose />
-						<NcChip
-							v-if="request.cancellation === 'asked'"
-							:text="CANCELLATIONS.asked.name"
-							:variant="CANCELLATIONS.asked.variant"
-							noClose />
-						<NcChip
-							v-else
-							:text="STATES[request.state].name"
-							:variant="STATES[request.state].variant"
-							noClose />
+						<div class="rh-card__chips">
+							<NcChip
+								v-if="request.late"
+								:text="LATE.name"
+								:variant="LATE.variant"
+								noClose />
+							<NcChip
+								v-if="request.cancellation === 'asked'"
+								:text="CANCELLATIONS.asked.name"
+								:variant="CANCELLATIONS.asked.variant"
+								noClose />
+							<NcChip
+								v-else
+								:text="STATES[request.state].name"
+								:variant="STATES[request.state].variant"
+								noClose />
+						</div>
 					</div>
 					<dl class="rh-record">
 						<dt>Tipo de permiso</dt>

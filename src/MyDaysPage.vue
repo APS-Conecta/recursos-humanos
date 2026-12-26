@@ -196,6 +196,7 @@ export default {
 
 .rh-card__head {
 	display: flex;
+	flex-wrap: nowrap; /* A long title wraps beside its icon. */
 	align-items: center;
 	gap: calc(var(--default-grid-baseline) * 2);
 	margin: 0;
