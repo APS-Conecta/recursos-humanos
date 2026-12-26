@@ -1,0 +1,73 @@
+ok    1280: the saved form closes
+FAIL  1280: a form opened during another one's save keeps what was typed when that save ends (Locator expected to have Value '7' Actual value: None Error: element(s) not found)
+FAIL  1280: opening a form leaves the other one open with what was typed (Locator expected to have Value '4' Actual value: None Error: element(s) not found)
+FAIL  1280: a form opened a second time keeps what was typed when the first one's save ends (Locator expected to have Value '6' Actual value: None Error: element(s) not found)
+ok    1280: two_forms ran to its end
+ok    1280: a Recount answered 409: the spinner shows while it loads
+FAIL  1280: a Recount answered 409: no spinner is left beside the refusal (Locator expected to have count '0' Actual value: 1)
+ok    1280: a Recount answered 409: it does not say that no Balance changes
+FAIL  1280: a Recount answered 409: nor while the offer is settled (Locator expected to have count '0' Actual value: 1)
+ok    1280: a Recount answered 500: the spinner shows while it loads
+FAIL  1280: a Recount answered 500: no spinner is left beside the refusal (Locator expected to have count '0' Actual value: 1)
+ok    1280: a Recount answered 500: it does not say that no Balance changes
+FAIL  1280: a Recount answered 500: nor while the offer is settled (Locator expected to have count '0' Actual value: 1)
+ok    1280: a Recount answered 200: the spinner shows while it loads
+ok    1280: a Recount answered 200: «No cambia ningún saldo.»
+ok    1280: a Recount answered 200: no spinner is left
+ok    1280: recount ran to its end
+ok    1280 decisions, late: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-187.5, 0]
+ok    1280 decisions, late: each chip's text is whole
+ok    1280 decisions, late: the chips are all beside the name
+ok    1280 decisions, late: they are beside it where they fit
+ok    1280 decisions, late, with cargos: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-159.4, 0]
+ok    1280 decisions, late, with cargos: each chip's text is whole
+ok    1280 decisions, late, with cargos: the chips are all beside the name
+ok    1280 decisions, late, with cargos: they are beside it where they fit
+ok    1280 decisions, late, its Cancellation asked: the chips ['Ingresada después', 'Anulación pedida'] stay in the card, past its inner edge by [-214.9, 0]
+ok    1280 decisions, late, its Cancellation asked: each chip's text is whole
+ok    1280 decisions, late, its Cancellation asked: the chips are all beside the name
+ok    1280 decisions, late, its Cancellation asked: they are beside it where they fit
+ok    1280 decisions, not late: the chips ['Pendiente'] stay in the card, past its inner edge by [0]
+ok    1280 decisions, not late: each chip's text is whole
+ok    1280 decisions, not late: the chips are all beside the name
+ok    1280 decisions, not late: they are beside it where they fit
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: the chips ['Personal de turno', 'Ingresada después', 'Anulación confirmada'] stay in the card, past its inner edge by [-31.3, -21.7, 0]
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: each chip's text is whole
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: the chips are all beside the name
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: they are beside it where they fit
+ok    1280: chips ran to its end
+ok    390: the saved form closes
+FAIL  390: a form opened during another one's save keeps what was typed when that save ends (Locator expected to have Value '7' Actual value: None Error: element(s) not found)
+FAIL  390: opening a form leaves the other one open with what was typed (Locator expected to have Value '4' Actual value: None Error: element(s) not found)
+FAIL  390: a form opened a second time keeps what was typed when the first one's save ends (Locator expected to have Value '6' Actual value: None Error: element(s) not found)
+ok    390: two_forms ran to its end
+ok    390: a Recount answered 409: the spinner shows while it loads
+FAIL  390: a Recount answered 409: no spinner is left beside the refusal (Locator expected to have count '0' Actual value: 1)
+ok    390: a Recount answered 409: it does not say that no Balance changes
+FAIL  390: a Recount answered 409: nor while the offer is settled (Locator expected to have count '0' Actual value: 1)
+ok    390: a Recount answered 500: the spinner shows while it loads
+FAIL  390: a Recount answered 500: no spinner is left beside the refusal (Locator expected to have count '0' Actual value: 1)
+ok    390: a Recount answered 500: it does not say that no Balance changes
+FAIL  390: a Recount answered 500: nor while the offer is settled (Locator expected to have count '0' Actual value: 1)
+ok    390: a Recount answered 200: the spinner shows while it loads
+ok    390: a Recount answered 200: «No cambia ningún saldo.»
+ok    390: a Recount answered 200: no spinner is left
+ok    390: recount ran to its end
+FAIL  390 decisions, late: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-16.0, 82.8]
+ok    390 decisions, late: each chip's text is whole
+ok    390 decisions, late: the chips are all beside the name
+FAIL  390 decisions, late, with cargos: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-16.0, 82.8]
+ok    390 decisions, late, with cargos: each chip's text is whole
+ok    390 decisions, late, with cargos: the chips are all beside the name
+FAIL  390 decisions, late, its Cancellation asked: the chips ['Ingresada después', 'Anulación pedida'] stay in the card, past its inner edge by [-16.0, 137.7]
+ok    390 decisions, late, its Cancellation asked: each chip's text is whole
+ok    390 decisions, late, its Cancellation asked: the chips are all beside the name
+ok    390 decisions, not late: the chips ['Pendiente'] stay in the card, past its inner edge by [0]
+ok    390 decisions, not late: each chip's text is whole
+ok    390 decisions, not late: the chips are all beside the name
+FAIL  390 registrations, late, on shifts, its Cancellation confirmed: the chips ['Personal de turno', 'Ingresada después', 'Anulación confirmada'] stay in the card, past its inner edge by [-25.6, -16.0, 5.7]
+ok    390 registrations, late, on shifts, its Cancellation confirmed: each chip's text is whole
+ok    390 registrations, late, on shifts, its Cancellation confirmed: the chips are all beside the name
+ok    390: chips ran to its end
+ok    no error in the page []
+18 failure(s)

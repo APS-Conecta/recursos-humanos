@@ -1,0 +1,85 @@
+ok    1280: the saved form closes
+ok    1280: a form opened during another one's save keeps what was typed when that save ends
+ok    1280: opening a form leaves the other one open with what was typed
+ok    1280: a refusal shows in its own form
+ok    1280: and not in the other one
+ok    1280: which keeps what was typed after a refusal
+ok    1280: the saved one of two open forms closes
+ok    1280: the other one keeps what was typed after the save
+ok    1280: «Cancelar» closes its form
+ok    1280: a form opened a second time keeps what was typed when the first one's save ends
+ok    1280: two_forms ran to its end
+ok    1280: a Recount answered 409: the spinner shows while it loads
+ok    1280: a Recount answered 409: no spinner is left beside the refusal
+ok    1280: a Recount answered 409: it does not say that no Balance changes
+ok    1280: a Recount answered 409: nor while the offer is settled
+ok    1280: a Recount answered 500: the spinner shows while it loads
+ok    1280: a Recount answered 500: no spinner is left beside the refusal
+ok    1280: a Recount answered 500: it does not say that no Balance changes
+ok    1280: a Recount answered 500: nor while the offer is settled
+ok    1280: a Recount answered 200: the spinner shows while it loads
+ok    1280: a Recount answered 200: «No cambia ningún saldo.»
+ok    1280: a Recount answered 200: no spinner is left
+ok    1280: recount ran to its end
+ok    1280 decisions, late: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-98.8, 0]
+ok    1280 decisions, late: each chip's text is whole
+ok    1280 decisions, late: the chips are all beside the name
+ok    1280 decisions, late: they are beside it where they fit
+ok    1280 decisions, late, with cargos: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-98.8, 0]
+ok    1280 decisions, late, with cargos: each chip's text is whole
+ok    1280 decisions, late, with cargos: the chips are all beside the name
+ok    1280 decisions, late, with cargos: they are beside it where they fit
+ok    1280 decisions, late, its Cancellation asked: the chips ['Ingresada después', 'Anulación pedida'] stay in the card, past its inner edge by [-153.7, 0]
+ok    1280 decisions, late, its Cancellation asked: each chip's text is whole
+ok    1280 decisions, late, its Cancellation asked: the chips are all beside the name
+ok    1280 decisions, late, its Cancellation asked: they are beside it where they fit
+ok    1280 decisions, not late: the chips ['Pendiente'] stay in the card, past its inner edge by [0]
+ok    1280 decisions, not late: each chip's text is whole
+ok    1280 decisions, not late: the chips are all beside the name
+ok    1280 decisions, not late: they are beside it where they fit
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: the chips ['Personal de turno', 'Ingresada después', 'Anulación confirmada'] stay in the card, past its inner edge by [-31.3, -21.7, 0]
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: each chip's text is whole
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: the chips are all beside the name
+ok    1280 registrations, late, on shifts, its Cancellation confirmed: they are beside it where they fit
+ok    1280: chips ran to its end
+ok    390: the saved form closes
+ok    390: a form opened during another one's save keeps what was typed when that save ends
+ok    390: opening a form leaves the other one open with what was typed
+ok    390: a refusal shows in its own form
+ok    390: and not in the other one
+ok    390: which keeps what was typed after a refusal
+ok    390: the saved one of two open forms closes
+ok    390: the other one keeps what was typed after the save
+ok    390: «Cancelar» closes its form
+ok    390: a form opened a second time keeps what was typed when the first one's save ends
+ok    390: two_forms ran to its end
+ok    390: a Recount answered 409: the spinner shows while it loads
+ok    390: a Recount answered 409: no spinner is left beside the refusal
+ok    390: a Recount answered 409: it does not say that no Balance changes
+ok    390: a Recount answered 409: nor while the offer is settled
+ok    390: a Recount answered 500: the spinner shows while it loads
+ok    390: a Recount answered 500: no spinner is left beside the refusal
+ok    390: a Recount answered 500: it does not say that no Balance changes
+ok    390: a Recount answered 500: nor while the offer is settled
+ok    390: a Recount answered 200: the spinner shows while it loads
+ok    390: a Recount answered 200: «No cambia ningún saldo.»
+ok    390: a Recount answered 200: no spinner is left
+ok    390: recount ran to its end
+ok    390 decisions, late: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-128.3, -29.6]
+ok    390 decisions, late: each chip's text is whole
+ok    390 decisions, late: the chips are all below the name
+ok    390 decisions, late, with cargos: the chips ['Ingresada después', 'Pendiente'] stay in the card, past its inner edge by [-128.3, -29.6]
+ok    390 decisions, late, with cargos: each chip's text is whole
+ok    390 decisions, late, with cargos: the chips are all below the name
+ok    390 decisions, late, its Cancellation asked: the chips ['Ingresada después', 'Anulación pedida'] stay in the card, past its inner edge by [-128.3, -140.3]
+ok    390 decisions, late, its Cancellation asked: each chip's text is whole
+ok    390 decisions, late, its Cancellation asked: the chips are all below the name
+ok    390 decisions, not late: the chips ['Pendiente'] stay in the card, past its inner edge by [-195.2]
+ok    390 decisions, not late: each chip's text is whole
+ok    390 decisions, not late: the chips are all below the name
+ok    390 registrations, late, on shifts, its Cancellation confirmed: the chips ['Personal de turno', 'Ingresada después', 'Anulación confirmada'] stay in the card, past its inner edge by [-138.0, -128.3, -106.7]
+ok    390 registrations, late, on shifts, its Cancellation confirmed: each chip's text is whole
+ok    390 registrations, late, on shifts, its Cancellation confirmed: the chips are all below the name
+ok    390: chips ran to its end
+ok    no error in the page []
+0 failure(s)
