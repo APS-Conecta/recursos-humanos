@@ -1,7 +1,7 @@
 <template>
 	<div class="rh-page">
 		<h2>Por decidir</h2>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando las solicitudes por decidir…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudo cargar «Por decidir». Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
@@ -108,24 +108,36 @@
 							<NcButton variant="tertiary" @click="rejecting = null">
 								Volver
 							</NcButton>
-							<NcButton variant="primary" :disabled="busy" @click="notConfirm(request)">
+							<BusyButton
+								variant="primary"
+								:busy="busy === `${request.id}/cancellation/non-confirmation`"
+								:disabled="busy !== ''"
+								@click="notConfirm(request)">
 								No confirmar anulación
-							</NcButton>
+							</BusyButton>
 						</template>
 						<template v-else>
-							<NcButton variant="secondary" :disabled="busy" @click="startRejecting(request)">
+							<NcButton variant="secondary" :disabled="busy !== ''" @click="startRejecting(request)">
 								No confirmar
 							</NcButton>
-							<NcButton variant="primary" :disabled="busy" @click="confirm(request)">
+							<BusyButton
+								variant="primary"
+								:busy="busy === `${request.id}/cancellation/confirmation`"
+								:disabled="busy !== ''"
+								@click="confirm(request)">
 								Confirmar anulación
-							</NcButton>
+							</BusyButton>
 						</template>
 					</div>
 					<div v-else-if="request.state === 'informed'" class="rh-card__foot">
 						<span class="rh-hint">Te informa una ausencia: está a honorarios, así que nadie la decide y no descuenta de ningún saldo.</span>
-						<NcButton variant="primary" :disabled="busy" @click="acknowledge(request)">
+						<BusyButton
+							variant="primary"
+							:busy="busy === `${request.id}/acknowledgement`"
+							:disabled="busy !== ''"
+							@click="acknowledge(request)">
 							Tomar conocimiento
-						</NcButton>
+						</BusyButton>
 					</div>
 					<div v-else class="rh-card__foot">
 						<span class="rh-hint">Decides {{ capacityText(request.decider?.capacity, request.decider?.standsInFor) ?? '' }}. Si la apruebas, pasa a Recursos Humanos: el saldo cambia recién cuando la registra.</span>
@@ -133,17 +145,25 @@
 							<NcButton variant="tertiary" @click="rejecting = null">
 								Volver
 							</NcButton>
-							<NcButton variant="primary" :disabled="busy" @click="reject(request)">
+							<BusyButton
+								variant="primary"
+								:busy="busy === `${request.id}/rejection`"
+								:disabled="busy !== ''"
+								@click="reject(request)">
 								Rechazar solicitud
-							</NcButton>
+							</BusyButton>
 						</template>
 						<template v-else>
-							<NcButton variant="secondary" :disabled="busy" @click="startRejecting(request)">
+							<NcButton variant="secondary" :disabled="busy !== ''" @click="startRejecting(request)">
 								Rechazar
 							</NcButton>
-							<NcButton variant="primary" :disabled="busy" @click="approve(request)">
+							<BusyButton
+								variant="primary"
+								:busy="busy === `${request.id}/approval`"
+								:disabled="busy !== ''"
+								@click="approve(request)">
 								Aprobar
-							</NcButton>
+							</BusyButton>
 						</template>
 					</div>
 				</article>
@@ -157,11 +177,12 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import AlsoAbsent from './AlsoAbsent.vue'
+import BusyButton from './BusyButton.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { number, quantityWord, runs } from './days.js'
 import { mdiAccountCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
@@ -179,7 +200,7 @@ import { afterwards, CANCELLATIONS, capacityText, delegationText, LATE, rangeTex
  */
 export default {
 	name: 'DecisionsPage',
-	components: { AlsoAbsent, NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea },
+	components: { AlsoAbsent, BusyButton, NcButton, NcChip, NcEmptyContent, NcIconSvgWrapper, NcNoteCard, NcTextArea, Spinner },
 	emits: ['decided'],
 	setup: () => ({ CANCELLATIONS, LATE, STATES, afterwards, capacityText, cargoLine, mdiAccountCheckOutline, number, quantityWord, rangeText, runs, stamp, typeName }),
 	data: () => ({
@@ -191,7 +212,8 @@ export default {
 		reason: '',
 		/** Each Request's last refusal, by id. */
 		errors: {},
-		busy: false,
+		/** The Request and the decision being saved, `<id>/<path>`, so that its button alone is busy, or ''. */
+		busy: '',
 	}),
 
 	computed: {
@@ -242,37 +264,37 @@ export default {
 		},
 
 		async approve(request) {
-			await this.decide(request, () => ocsPost(`requests/${request.id}/approval`))
+			await this.decide(request, 'approval')
 		},
 
 		async reject(request) {
-			await this.decide(request, () => ocsPost(`requests/${request.id}/rejection`, { reason: this.reason }))
+			await this.decide(request, 'rejection', { reason: this.reason })
 		},
 
 		async acknowledge(request) {
-			await this.decide(request, () => ocsPost(`requests/${request.id}/acknowledgement`))
+			await this.decide(request, 'acknowledgement')
 		},
 
 		async confirm(request) {
-			await this.decide(request, () => ocsPost(`requests/${request.id}/cancellation/confirmation`))
+			await this.decide(request, 'cancellation/confirmation')
 		},
 
 		async notConfirm(request) {
-			await this.decide(request, () => ocsPost(`requests/${request.id}/cancellation/non-confirmation`, { reason: this.reason }))
+			await this.decide(request, 'cancellation/non-confirmation', { reason: this.reason })
 		},
 
-		async decide(request, call) {
-			this.busy = true
+		async decide(request, path, body) {
+			this.busy = `${request.id}/${path}`
 			this.errors = { ...this.errors, [request.id]: '' }
 			try {
-				await call()
+				await ocsPost(`requests/${request.id}/${path}`, body)
 				this.rejecting = null
 				this.$emit('decided')
 				await this.load()
 			} catch (error) {
 				this.errors = { ...this.errors, [request.id]: refusal(error) ?? 'No se pudo guardar la decisión. Inténtalo de nuevo.' }
 			} finally {
-				this.busy = false
+				this.busy = ''
 			}
 		},
 	},

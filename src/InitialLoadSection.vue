@@ -5,13 +5,13 @@
 			{{ hint }}
 		</p>
 		<div class="rh-actions">
-			<NcButton
+			<BusyButton
 				v-if="template"
 				variant="secondary"
-				:disabled="downloading"
+				:busy="downloading"
 				@click="download">
 				Descargar planilla
-			</NcButton>
+			</BusyButton>
 			<NcButton variant="secondary" :disabled="checking || saving" @click="$refs.file.click()">
 				Subir planilla
 			</NcButton>
@@ -25,7 +25,7 @@
 		<p v-if="error" class="rh-error">
 			{{ error }}
 		</p>
-		<NcLoadingIcon v-if="checking" />
+		<Spinner v-if="checking" label="Revisando la planilla…" />
 		<template v-else-if="rows">
 			<p v-if="saved !== null">
 				{{ saved === 1 ? 'Se guardó 1 ficha.' : `Se guardaron ${saved} fichas.` }}
@@ -46,9 +46,13 @@
 				</li>
 			</ul>
 			<div v-if="saved === null">
-				<NcButton variant="primary" :disabled="saving || accepted === 0" @click="save">
+				<BusyButton
+					variant="primary"
+					:busy="saving"
+					:disabled="accepted === 0"
+					@click="save">
 					Guardar
-				</NcButton>
+				</BusyButton>
 			</div>
 		</template>
 	</section>
@@ -56,9 +60,10 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import BusyButton from './BusyButton.vue'
 import RecountPreview from './RecountPreview.vue'
 import { ocsDownload, ocsPost, refusal } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { number } from './days.js'
 
 /**
@@ -69,7 +74,7 @@ import { number } from './days.js'
  */
 export default {
 	name: 'InitialLoadSection',
-	components: { NcButton, NcLoadingIcon, RecountPreview },
+	components: { BusyButton, NcButton, RecountPreview, Spinner },
 	props: {
 		title: { type: String, required: true },
 		hint: { type: String, required: true },

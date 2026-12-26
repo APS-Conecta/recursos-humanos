@@ -1,6 +1,6 @@
 <template>
 	<div>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando el recálculo por normativa con fecha pasada…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudo cargar el recálculo por normativa con fecha pasada. Recarga la página.
 		</NcNoteCard>
@@ -10,7 +10,7 @@
 					Llegaron versiones de la norma que rigen desde el {{ longDay(open.from) }}: {{ versionsText(open) }}.
 					Este recálculo cuenta otra vez, con la normativa vigente, las concesiones y las solicitudes registradas desde esa fecha, sin tocar los años cerrados. Las solicitudes aún no registradas se cuentan al registrarlas.
 				</p>
-				<NcLoadingIcon v-if="lines === null" />
+				<Spinner v-if="lines === null" label="Cargando los saldos que cambian…" />
 				<ul v-else-if="lines.length > 0" class="rh-recount">
 					<li v-for="line in lines" :key="`${line.uid}/${line.year}/${line.leaveType}`" class="rh-number">
 						<strong>{{ line.name }}</strong> · {{ recountText(line) }}
@@ -28,12 +28,20 @@
 						Nada se escribe hasta que confirmes. Descartarlo no escribe nada; ambos quedan en el historial con su motivo.
 					</p>
 					<div class="rh-actions">
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton
+							variant="primary"
+							type="submit"
+							:busy="saving === 'confirmation'"
+							:disabled="saving !== ''">
 							Confirmar recálculo
-						</NcButton>
-						<NcButton variant="secondary" :disabled="saving" @click="settle('dismissal')">
+						</BusyButton>
+						<BusyButton
+							variant="secondary"
+							:busy="saving === 'dismissal'"
+							:disabled="saving !== ''"
+							@click="settle('dismissal')">
 							Descartar
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 			</NcNoteCard>
@@ -54,11 +62,11 @@
 </template>
 
 <script>
-import NcButton from '@nextcloud/vue/components/NcButton'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import BusyButton from './BusyButton.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { longDay } from './days.js'
 import { recountText } from './ledger.js'
 import { stamp } from './people.js'
@@ -70,7 +78,7 @@ import { stamp } from './people.js'
  */
 export default {
 	name: 'RecountOfferSection',
-	components: { NcButton, NcLoadingIcon, NcNoteCard, NcTextField },
+	components: { BusyButton, NcNoteCard, NcTextField, Spinner },
 	emits: ['settled'],
 	setup: () => ({ longDay, recountText, stamp }),
 	data: () => ({
@@ -81,7 +89,8 @@ export default {
 		lines: null,
 		reason: '',
 		error: '',
-		saving: false,
+		/** The settling on its way, as settle() takes it, or ''. */
+		saving: '',
 	}),
 
 	computed: {
@@ -123,7 +132,7 @@ export default {
 		 * @param how
 		 */
 		async settle(how) {
-			this.saving = true
+			this.saving = how
 			this.error = ''
 			try {
 				await ocsPost(`recount-offers/${this.open.id}/${how}`, { reason: this.reason })
@@ -133,7 +142,7 @@ export default {
 			} catch (error) {
 				this.error = refusal(error) ?? 'No se pudo guardar. Inténtalo de nuevo.'
 			} finally {
-				this.saving = false
+				this.saving = ''
 			}
 		},
 

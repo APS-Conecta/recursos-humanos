@@ -20,7 +20,7 @@
 				Las reglas con que la app cuenta los días, con su versión, desde cuándo rigen y su base. Las de la ley llegan solo con las actualizaciones de la aplicación; las de cada permiso local, con los cambios de «Permisos locales».
 			</p>
 			<RecountOfferSection @settled="$emit('settled')" />
-			<NcLoadingIcon v-if="state === 'loading'" />
+			<Spinner v-if="state === 'loading'" label="Cargando la normativa…" />
 			<NcNoteCard v-else-if="state === 'failed'" type="error">
 				No se pudo cargar la normativa. Recarga la página.
 			</NcNoteCard>
@@ -46,7 +46,7 @@
 			<p class="rh-hint">
 				Los permisos propios del establecimiento. Al agregar uno, el personal del Estatuto APS recibe de inmediato sus días u horas del año. Cambiar los días por año crea una versión con su fecha de vigencia: lo ya concedido y contado no cambia.
 			</p>
-			<NcLoadingIcon v-if="localState === 'loading'" />
+			<Spinner v-if="localState === 'loading'" label="Cargando los permisos locales…" />
 			<NcNoteCard v-else-if="localState === 'failed'" type="error">
 				No se pudieron cargar los permisos locales. Recarga la página.
 			</NcNoteCard>
@@ -83,9 +83,13 @@
 									<NcButton variant="tertiary" @click="changing = null">
 										Cancelar
 									</NcButton>
-									<NcButton variant="primary" type="submit" :disabled="saving">
+									<BusyButton
+										variant="primary"
+										type="submit"
+										:busy="saving === 'version'"
+										:disabled="saving !== ''">
 										Guardar versión
-									</NcButton>
+									</BusyButton>
 								</div>
 							</form>
 							<NcButton v-else variant="tertiary" @click="startChange(type)">
@@ -127,9 +131,13 @@
 						{{ addError }}
 					</p>
 					<div>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton
+							variant="primary"
+							type="submit"
+							:busy="saving === 'type'"
+							:disabled="saving !== ''">
 							Agregar permiso local
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 			</template>
@@ -146,7 +154,7 @@
 				:options="holidayYears"
 				:clearable="false"
 				@update:modelValue="loadHolidays" />
-			<NcLoadingIcon v-if="holidayState === 'loading'" />
+			<Spinner v-if="holidayState === 'loading'" label="Cargando los días feriados…" />
 			<NcNoteCard v-else-if="holidayState === 'missing'" type="info">
 				Todavía no está la lista de días feriados de {{ holidayYear }}: llega con una actualización de la aplicación o con la revisión en línea.
 			</NcNoteCard>
@@ -169,13 +177,14 @@
 								<span>{{ holiday.name }}</span>
 								<NcChip v-if="holiday.scope !== 'national'" :text="holiday.scope === 'regional' ? 'Regional' : 'Local'" noClose />
 							</div>
-							<NcButton
+							<BusyButton
 								v-if="holiday.source === 'hr'"
 								variant="tertiary"
-								:disabled="saving"
+								:busy="saving === `holiday/${holiday.id}`"
+								:disabled="saving !== ''"
 								@click="removeHoliday(holiday)">
 								Quitar
-							</NcButton>
+							</BusyButton>
 						</div>
 					</li>
 				</ul>
@@ -200,9 +209,13 @@
 						{{ recounted === 1 ? 'Se recalculó 1 solicitud.' : `Se recalcularon ${recounted} solicitudes.` }}
 					</p>
 					<div>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton
+							variant="primary"
+							type="submit"
+							:busy="saving === 'holiday'"
+							:disabled="saving !== ''">
 							Agregar día feriado
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 			</template>
@@ -212,7 +225,7 @@
 			<p class="rh-hint">
 				El acto del Director/a que permite a las jefaturas directas decidir las solicitudes en su nombre. Aparece en cada aprobación y en el comprobante.
 			</p>
-			<NcLoadingIcon v-if="delegationState === 'loading'" />
+			<Spinner v-if="delegationState === 'loading'" label="Cargando la delegación…" />
 			<NcNoteCard v-else-if="delegationState === 'failed'" type="error">
 				No se pudo cargar la delegación. Recarga la página.
 			</NcNoteCard>
@@ -241,9 +254,13 @@
 						{{ error }}
 					</p>
 					<div>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton
+							variant="primary"
+							type="submit"
+							:busy="saving === 'delegation'"
+							:disabled="saving !== ''">
 							Guardar delegación
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 			</template>
@@ -268,14 +285,15 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import BusyButton from './BusyButton.vue'
 import InitialLoadSection from './InitialLoadSection.vue'
 import OverviewGroupsSection from './OverviewGroupsSection.vue'
 import RecountOfferSection from './RecountOfferSection.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { asDate, asDay, longDay, number, quantityWord } from './days.js'
 import { mdiBeach, mdiCalendarAccountOutline, mdiScaleBalance } from './icons.js'
 import { stamp } from './people.js'
@@ -302,7 +320,7 @@ const THIS_YEAR = new Date().getFullYear()
  */
 export default {
 	name: 'SettingsPage',
-	components: { NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextField, InitialLoadSection, OverviewGroupsSection, RecountOfferSection },
+	components: { BusyButton, NcButton, NcCheckboxRadioSwitch, NcChip, NcDateTimePickerNative, NcIconSvgWrapper, NcNoteCard, NcSelect, NcTextField, InitialLoadSection, OverviewGroupsSection, RecountOfferSection, Spinner },
 	props: {
 		/** The viewer's roles (GET me): an HR officer sees HR's sections, an administrator «Grupos con vista general». */
 		roles: { type: Object, required: true },
@@ -325,7 +343,8 @@ export default {
 		number: '',
 		date: '',
 		error: '',
-		saving: false,
+		/** What is being saved, so that its button alone is busy, or ''. */
+		saving: '',
 		localState: 'loading',
 		localTypes: [],
 		/** The new Local leave type's form. */
@@ -426,7 +445,7 @@ export default {
 		},
 
 		async add() {
-			this.saving = true
+			this.saving = 'type'
 			this.addError = ''
 			try {
 				const { localLeaveType } = await ocsPost('local-leave-types', { ...this.draft, perYear: Number(this.draft.perYear) })
@@ -436,7 +455,7 @@ export default {
 			} catch (error) {
 				this.addError = refusal(error) ?? 'No se pudo agregar el permiso. Inténtalo de nuevo.'
 			} finally {
-				this.saving = false
+				this.saving = ''
 			}
 		},
 
@@ -448,7 +467,7 @@ export default {
 		},
 
 		async change(type) {
-			this.saving = true
+			this.saving = 'version'
 			this.changeError = ''
 			try {
 				const { localLeaveType } = await ocsPost(`local-leave-types/${type.id}/versions`, { perYear: Number(this.perYear), from: this.from })
@@ -458,7 +477,7 @@ export default {
 			} catch (error) {
 				this.changeError = refusal(error) ?? 'No se pudo guardar la versión. Inténtalo de nuevo.'
 			} finally {
-				this.saving = false
+				this.saving = ''
 			}
 		},
 
@@ -473,7 +492,7 @@ export default {
 		},
 
 		async addHoliday() {
-			this.saving = true
+			this.saving = 'holiday'
 			this.holidayError = ''
 			try {
 				this.recounted = (await ocsPost('holidays', this.holidayDraft)).recounted
@@ -482,12 +501,12 @@ export default {
 			} catch (error) {
 				this.holidayError = refusal(error) ?? 'No se pudo agregar el día feriado. Inténtalo de nuevo.'
 			} finally {
-				this.saving = false
+				this.saving = ''
 			}
 		},
 
 		async removeHoliday(holiday) {
-			this.saving = true
+			this.saving = `holiday/${holiday.id}`
 			this.holidayError = ''
 			try {
 				this.recounted = (await ocsPost(`holidays/${holiday.id}/removal`)).recounted
@@ -495,7 +514,7 @@ export default {
 			} catch (error) {
 				this.holidayError = refusal(error) ?? 'No se pudo quitar el día feriado. Inténtalo de nuevo.'
 			} finally {
-				this.saving = false
+				this.saving = ''
 			}
 		},
 
@@ -509,7 +528,7 @@ export default {
 		},
 
 		async record() {
-			this.saving = true
+			this.saving = 'delegation'
 			this.error = ''
 			try {
 				this.delegation = (await ocsPost('settings/delegation', { number: this.number, date: this.date })).delegation
@@ -519,7 +538,7 @@ export default {
 			} catch (error) {
 				this.error = refusal(error) ?? 'No se pudo guardar la delegación. Inténtalo de nuevo.'
 			} finally {
-				this.saving = false
+				this.saving = ''
 			}
 		},
 	},

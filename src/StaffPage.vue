@@ -1,7 +1,7 @@
 <template>
 	<div class="rh-page">
 		<h2>Personal</h2>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando el personal…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudo cargar «Personal». Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
@@ -80,12 +80,12 @@
 
 <script>
 import NcChip from '@nextcloud/vue/components/NcChip'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import StaffTotals from './StaffTotals.vue'
 import { ocsGet } from './api.js'
 import { textMatches } from './aps/filters.js'
+import { Spinner } from './aps/spinner.js'
 import { number } from './days.js'
 import { serviceText } from './ledger.js'
 import { cargoLine, REGIMES } from './people.js'
@@ -97,7 +97,7 @@ import { cargoLine, REGIMES } from './people.js'
  */
 export default {
 	name: 'StaffPage',
-	components: { NcChip, NcLoadingIcon, NcNoteCard, NcTextField, StaffTotals },
+	components: { NcChip, NcNoteCard, NcTextField, StaffTotals, Spinner },
 	props: {
 		/** The uid whose sidebar is open, if any. */
 		selected: { type: String, default: null },

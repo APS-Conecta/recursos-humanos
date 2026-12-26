@@ -19,7 +19,7 @@
 				:reduce="(option) => option.uid"
 				placeholder="Todas" />
 		</div>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando los totales…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudieron cargar los totales. Recarga la página.
 		</NcNoteCard>
@@ -60,10 +60,10 @@
 </template>
 
 <script>
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { ocsGet } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { longDay, number } from './days.js'
 
 /** The periods the totals cover, by the API's value. */
@@ -76,7 +76,7 @@ const PERIODS = [{ id: 'month', label: 'Este mes' }, { id: 'year', label: 'Este 
  */
 export default {
 	name: 'StaffTotals',
-	components: { NcLoadingIcon, NcNoteCard, NcSelect },
+	components: { NcNoteCard, NcSelect, Spinner },
 	props: {
 		/** «Personal»'s entries, whose Jefaturas the filter offers. */
 		people: { type: Array, required: true },

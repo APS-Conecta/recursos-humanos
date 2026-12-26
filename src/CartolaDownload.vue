@@ -9,9 +9,9 @@
 			inputLabel="Año de la cartola"
 			:options="years"
 			:clearable="false" />
-		<NcButton variant="secondary" :disabled="downloading" @click="download">
+		<BusyButton variant="secondary" :busy="downloading" @click="download">
 			Descargar cartola
-		</NcButton>
+		</BusyButton>
 		<NcNoteCard v-if="error" type="error">
 			{{ error }}
 		</NcNoteCard>
@@ -19,9 +19,9 @@
 </template>
 
 <script>
-import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import BusyButton from './BusyButton.vue'
 import { ocsDownload } from './api.js'
 
 /**
@@ -30,7 +30,7 @@ import { ocsDownload } from './api.js'
  */
 export default {
 	name: 'CartolaDownload',
-	components: { NcButton, NcNoteCard, NcSelect },
+	components: { BusyButton, NcNoteCard, NcSelect },
 
 	props: {
 		/** The person's record, as the API reads it. */

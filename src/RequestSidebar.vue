@@ -87,20 +87,20 @@
 				<p v-if="error" class="rh-error">
 					{{ error }}
 				</p>
-				<NcButton
+				<BusyButton
 					v-if="withdrawable"
 					variant="secondary"
-					:disabled="busy"
+					:busy="busy"
 					@click="act('withdrawal')">
 					Desistir
-				</NcButton>
-				<NcButton
+				</BusyButton>
+				<BusyButton
 					v-else
 					variant="secondary"
-					:disabled="busy"
+					:busy="busy"
 					@click="act('cancellation')">
 					Pedir anulación
-				</NcButton>
+				</BusyButton>
 			</div>
 			<div v-if="request.folio !== null" class="rh-actions">
 				<p class="rh-hint">
@@ -109,9 +109,9 @@
 				<p v-if="receiptError" class="rh-error">
 					{{ receiptError }}
 				</p>
-				<NcButton variant="secondary" :disabled="downloading" @click="receipt">
+				<BusyButton variant="secondary" :busy="downloading" @click="receipt">
 					Comprobante
-				</NcButton>
+				</BusyButton>
 			</div>
 			<h3>Normativa aplicada</h3>
 			<ul class="rh-norms">
@@ -151,10 +151,10 @@
 
 <script>
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
-import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AlsoAbsent from './AlsoAbsent.vue'
+import BusyButton from './BusyButton.vue'
 import { ocsDownload, ocsPost, refusal } from './api.js'
 import { asDay, longDay, number, quantityWord, runs } from './days.js'
 import { stamp } from './people.js'
@@ -169,7 +169,7 @@ import { afterwards, askedMarks, cancellable, cancellationRefusal, CANCELLATIONS
  */
 export default {
 	name: 'RequestSidebar',
-	components: { AlsoAbsent, NcAppSidebar, NcButton, NcChip, NcNoteCard },
+	components: { AlsoAbsent, BusyButton, NcAppSidebar, NcChip, NcNoteCard },
 	props: {
 		request: { type: Object, required: true },
 		/** The signed-in account, which reads «Persona» only on someone else's Request. */

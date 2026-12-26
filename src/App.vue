@@ -272,6 +272,25 @@ export default {
 	margin: var(--app-navigation-padding) 0 0;
 }
 
+/* A page that only waits fills the content area under HR's banner, so its spinner sits in the middle, as in Nextcloud's
+   Files. */
+.app-content:has(> .rh-page > .loading-icon) {
+	display: flex;
+	flex-direction: column;
+}
+
+.rh-page:has(> .loading-icon) {
+	display: flex;
+	flex-direction: column;
+	flex-grow: 1;
+}
+
+.rh-page > .loading-icon {
+	flex-grow: 1;
+	/* Out of the title's indent, to the middle of the area. */
+	margin-inline-start: calc(24px - var(--default-clickable-area) - var(--default-grid-baseline) * 3);
+}
+
 /* A page's sections. */
 .rh-page h3 {
 	margin-block: calc(var(--default-grid-baseline) * 4) var(--default-grid-baseline);
