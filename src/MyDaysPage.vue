@@ -1,7 +1,7 @@
 <template>
 	<div class="rh-page">
 		<h2>Mis días</h2>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando tus días…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudieron cargar tus días. Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
@@ -96,11 +96,11 @@
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import CartolaDownload from './CartolaDownload.vue'
 import MovementList from './MovementList.vue'
 import { ocsGet } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { longDay, number, quantityWord } from './days.js'
 import { mdiCalendarAccountOutline, mdiHistory } from './icons.js'
 import { serviceText, typeIcon } from './ledger.js'
@@ -114,7 +114,7 @@ import { deciderText, rangeText } from './requests.js'
  */
 export default {
 	name: 'MyDaysPage',
-	components: { CartolaDownload, MovementList, NcChip, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
+	components: { CartolaDownload, MovementList, NcChip, NcEmptyContent, NcIconSvgWrapper, NcNoteCard, Spinner },
 	setup: () => ({ REGIMES, deciderText, longDay, rangeText, mdiCalendarAccountOutline, mdiHistory, number, quantityWord, serviceText, typeIcon }),
 	data: () => ({
 		state: 'loading',

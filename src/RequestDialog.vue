@@ -204,9 +204,13 @@
 			<NcButton variant="tertiary" @click="$emit('close')">
 				Volver
 			</NcButton>
-			<NcButton variant="primary" :disabled="!sendable" @click="send">
+			<BusyButton
+				variant="primary"
+				:busy="sending"
+				:disabled="!sendable"
+				@click="send">
 				{{ leaveType === NOTICE ? 'Enviar aviso' : 'Enviar solicitud' }}
-			</NcButton>
+			</BusyButton>
 		</template>
 	</NcDialog>
 </template>
@@ -220,6 +224,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import BusyButton from './BusyButton.vue'
 import RangeCalendar from './RangeCalendar.vue'
 import WrittenSignature from './WrittenSignature.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
@@ -251,7 +256,7 @@ const HALF_OPTIONS = [
  */
 export default {
 	name: 'RequestDialog',
-	components: { NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, NcTextField, RangeCalendar, WrittenSignature },
+	components: { BusyButton, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcDialog, NcNoteCard, NcSelect, NcTextArea, NcTextField, RangeCalendar, WrittenSignature },
 	props: {
 		/** Who decides the viewer's Requests, from their record; null while they have none. */
 		decider: { type: Object, default: null },

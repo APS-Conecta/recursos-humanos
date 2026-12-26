@@ -9,7 +9,7 @@
 				<NcIconSvgWrapper :path="mdiCardAccountDetailsOutline" />
 			</template>
 			<div class="rh-sidebar">
-				<NcLoadingIcon v-if="state === 'loading'" />
+				<Spinner v-if="state === 'loading'" label="Cargando la ficha…" />
 				<NcNoteCard v-else-if="state === 'failed'" type="error">
 					No se pudo cargar la ficha. Recarga la página.
 				</NcNoteCard>
@@ -43,9 +43,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							{{ recount ? 'Confirmar' : 'Ver recálculo' }}
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -72,9 +72,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							{{ recount ? 'Confirmar' : 'Ver recálculo' }}
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -101,9 +101,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							{{ recount ? 'Confirmar' : 'Ver recálculo' }}
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -138,9 +138,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							Guardar
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -162,9 +162,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							Guardar
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -179,9 +179,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							Guardar
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -216,9 +216,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							Nombrar
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -247,9 +247,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							Registrar
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -270,9 +270,9 @@
 						<NcButton variant="tertiary" @click="close">
 							Volver
 						</NcButton>
-						<NcButton variant="primary" type="submit" :disabled="saving">
+						<BusyButton variant="primary" type="submit" :busy="saving">
 							Guardar
-						</NcButton>
+						</BusyButton>
 					</div>
 				</form>
 
@@ -399,16 +399,17 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import BusyButton from './BusyButton.vue'
 import CartolaDownload from './CartolaDownload.vue'
 import MovementList from './MovementList.vue'
 import RecountPreview from './RecountPreview.vue'
 import WrittenSignature from './WrittenSignature.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { asDate, asDay, daysWord, longDay, number } from './days.js'
 import { mdiCardAccountDetailsOutline, mdiHistory } from './icons.js'
 import { serviceText } from './ledger.js'
@@ -443,7 +444,7 @@ const SHIFT_LABEL = 'Trabaja en turnos: el feriado legal se cuenta de lunes a vi
  */
 export default {
 	name: 'PersonSidebar',
-	components: { CartolaDownload, MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcSelect, NcTextArea, NcTextField, WrittenSignature },
+	components: { BusyButton, CartolaDownload, MovementList, RecountPreview, NcAppSidebar, NcAppSidebarTab, NcButton, NcCheckboxRadioSwitch, NcDateTimePickerNative, NcIconSvgWrapper, NcNoteCard, NcSelect, NcTextArea, NcTextField, WrittenSignature, Spinner },
 
 	props: {
 		/** The person's entry in «Personal» or «Mi equipo». */

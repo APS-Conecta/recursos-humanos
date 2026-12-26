@@ -4,7 +4,7 @@
 		<p class="rh-hint">
 			Cada solicitud, en qué va y quién la decidió. El saldo cambia recién cuando Recursos Humanos la registra.
 		</p>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando tus solicitudes…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudieron cargar tus solicitudes. Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
@@ -59,11 +59,11 @@ import NcChip from '@nextcloud/vue/components/NcChip'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcRadioGroup from '@nextcloud/vue/components/NcRadioGroup'
 import NcRadioGroupButton from '@nextcloud/vue/components/NcRadioGroupButton'
 import { ocsGet } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { number, quantityWord } from './days.js'
 import { mdiFormatListBulleted } from './icons.js'
 import { typeIcon } from './ledger.js'
@@ -75,7 +75,7 @@ import { FILTERS, LATE, rangeText, STATES, typeName } from './requests.js'
  */
 export default {
 	name: 'MyRequestsPage',
-	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcLoadingIcon, NcNoteCard, NcRadioGroup, NcRadioGroupButton },
+	components: { NcChip, NcEmptyContent, NcIconSvgWrapper, NcListItem, NcNoteCard, NcRadioGroup, NcRadioGroupButton, Spinner },
 	props: {
 		/** The id of the Request whose sidebar is open. */
 		selected: { type: Number, default: null },

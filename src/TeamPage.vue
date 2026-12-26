@@ -1,7 +1,7 @@
 <template>
 	<div class="rh-page">
 		<h2>Mi equipo</h2>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando tu equipo…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudo cargar «Mi equipo». Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
@@ -75,9 +75,9 @@
 <script>
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { number } from './days.js'
 import { mdiAccountMultipleOutline } from './icons.js'
 import { cargoLine } from './people.js'
@@ -94,7 +94,7 @@ const TYPES = ['annualLeave', 'administrativeDay']
  */
 export default {
 	name: 'TeamPage',
-	components: { NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard },
+	components: { NcEmptyContent, NcIconSvgWrapper, NcNoteCard, Spinner },
 	props: {
 		/** The uid whose sidebar is open, if any. */
 		selected: { type: String, default: null },

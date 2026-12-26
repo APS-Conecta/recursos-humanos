@@ -4,7 +4,7 @@
 		<p class="rh-hint">
 			Sus integrantes ven «Personal» completo, con los días, las solicitudes y los saldos de todas las personas, y sus totales, sin poder cambiar nada. Solo un administrador de Nextcloud los elige.
 		</p>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando los grupos con vista general…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudieron cargar los grupos. Recarga la página.
 		</NcNoteCard>
@@ -24,25 +24,25 @@
 				Guardado.
 			</p>
 			<div>
-				<NcButton variant="primary" type="submit" :disabled="saving">
+				<BusyButton variant="primary" type="submit" :busy="saving">
 					Guardar grupos
-				</NcButton>
+				</BusyButton>
 			</div>
 		</form>
 	</section>
 </template>
 
 <script>
-import NcButton from '@nextcloud/vue/components/NcButton'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import BusyButton from './BusyButton.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
+import { Spinner } from './aps/spinner.js'
 
 /** «Ajustes › Grupos con vista general» (recursos-humanos#15): a Nextcloud administrator picks the Overview groups among Nextcloud's groups. */
 export default {
 	name: 'OverviewGroupsSection',
-	components: { NcButton, NcLoadingIcon, NcNoteCard, NcSelect },
+	components: { BusyButton, NcNoteCard, NcSelect, Spinner },
 	data: () => ({
 		state: 'loading',
 		/** Every Nextcloud group, {id, name}. */

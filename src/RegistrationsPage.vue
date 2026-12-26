@@ -1,7 +1,7 @@
 <template>
 	<div class="rh-page">
 		<h2>Por registrar</h2>
-		<NcLoadingIcon v-if="state === 'loading'" />
+		<Spinner v-if="state === 'loading'" label="Cargando las solicitudes por registrar…" />
 		<NcNoteCard v-else-if="state === 'failed'" type="error">
 			No se pudo cargar «Por registrar». Recarga la página; si vuelve a ocurrir, avisa al administrador.
 		</NcNoteCard>
@@ -120,15 +120,23 @@
 					</p>
 					<div v-if="request.cancellation === 'confirmed'" class="rh-card__foot">
 						<span class="rh-hint">Al registrar la anulación, la solicitud queda anulada{{ request.state === 'registered' ? ', un movimiento de anulación devuelve sus días al saldo' : '' }} y {{ request.person.name }} recibe un aviso.</span>
-						<NcButton variant="primary" :disabled="busy" @click="register(request, 'cancellation/registration')">
+						<BusyButton
+							variant="primary"
+							:busy="busy === `${request.id}/cancellation/registration`"
+							:disabled="busy !== ''"
+							@click="register(request, 'cancellation/registration')">
 							Registrar anulación
-						</NcButton>
+						</BusyButton>
 					</div>
 					<div v-else-if="request.state === 'pending'" class="rh-card__foot">
 						<span class="rh-hint">Decisión externa: la solicitud del Director/a se decide fuera de la app. Regístrala con el número y la fecha del documento; recibe su folio y el saldo baja.</span>
-						<NcButton variant="primary" :disabled="busy" @click="register(request, 'outside-registration')">
+						<BusyButton
+							variant="primary"
+							:busy="busy === `${request.id}/outside-registration`"
+							:disabled="busy !== ''"
+							@click="register(request, 'outside-registration')">
 							Registrar
-						</NcButton>
+						</BusyButton>
 					</div>
 					<div v-else class="rh-card__foot">
 						<span class="rh-hint">Al registrarla recibe su folio, el saldo baja y {{ request.person.name }} recibe un aviso.</span>
@@ -136,21 +144,29 @@
 							<NcButton variant="tertiary" @click="adjusting = null">
 								Volver
 							</NcButton>
-							<NcButton variant="primary" :disabled="busy" @click="adjust(request)">
+							<BusyButton
+								variant="primary"
+								:busy="busy === `${request.id}/adjustment`"
+								:disabled="busy !== ''"
+								@click="adjust(request)">
 								Guardar ajuste
-							</NcButton>
+							</BusyButton>
 						</template>
 						<template v-else>
 							<NcButton
 								v-if="request.person.shift"
 								variant="secondary"
-								:disabled="busy"
+								:disabled="busy !== ''"
 								@click="startAdjusting(request)">
 								Ajustar días
 							</NcButton>
-							<NcButton variant="primary" :disabled="busy" @click="register(request, 'registration')">
+							<BusyButton
+								variant="primary"
+								:busy="busy === `${request.id}/registration`"
+								:disabled="busy !== ''"
+								@click="register(request, 'registration')">
 								Registrar
-							</NcButton>
+							</BusyButton>
 						</template>
 					</div>
 				</article>
@@ -165,11 +181,12 @@ import NcChip from '@nextcloud/vue/components/NcChip'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import BusyButton from './BusyButton.vue'
 import { ocsGet, ocsPost, refusal } from './api.js'
+import { Spinner } from './aps/spinner.js'
 import { asDate, asDay, number, quantityWord } from './days.js'
 import { mdiClipboardCheckOutline } from './icons.js'
 import { cargoLine, stamp } from './people.js'
@@ -184,7 +201,7 @@ import { balanceAfter, CANCELLATIONS, capacityText, LATE, latestStep, rangeText,
  */
 export default {
 	name: 'RegistrationsPage',
-	components: { NcButton, NcChip, NcDateTimePickerNative, NcEmptyContent, NcIconSvgWrapper, NcLoadingIcon, NcNoteCard, NcTextArea, NcTextField },
+	components: { BusyButton, NcButton, NcChip, NcDateTimePickerNative, NcEmptyContent, NcIconSvgWrapper, NcNoteCard, NcTextArea, NcTextField, Spinner },
 	emits: ['registered'],
 	setup: () => ({ CANCELLATIONS, LATE, STATES, asDate, asDay, balanceAfter, capacityText, latestStep, cargoLine, mdiClipboardCheckOutline, number, quantityWord, rangeText, stamp, typeName }),
 	data: () => ({
@@ -200,7 +217,8 @@ export default {
 		documents: {},
 		/** Each Request's last refusal, by id. */
 		errors: {},
-		busy: false,
+		/** The Request and the step being saved, `<id>/<path>`, so that its button alone is busy, or ''. */
+		busy: '',
 	}),
 
 	mounted() {
@@ -224,7 +242,7 @@ export default {
 		},
 
 		async adjust(request) {
-			await this.save(request, () => ocsPost(`requests/${request.id}/adjustment`, { days: Number(this.days), reason: this.reason }))
+			await this.save(request, 'adjustment', { days: Number(this.days), reason: this.reason })
 		},
 
 		/**
@@ -236,7 +254,7 @@ export default {
 		async register(request, path) {
 			const { number = '', date = '' } = this.documents[request.id] ?? {}
 			const document = path === 'outside-registration' ? { documentNumber: number, documentDate: date } : undefined
-			const answer = await this.save(request, () => ocsPost(`requests/${request.id}/${path}`, document))
+			const answer = await this.save(request, path, document)
 			if (answer) {
 				delete this.documents[request.id]
 				this.done = answer.request
@@ -244,11 +262,11 @@ export default {
 			}
 		},
 
-		async save(request, call) {
-			this.busy = true
+		async save(request, path, body) {
+			this.busy = `${request.id}/${path}`
 			this.errors = { ...this.errors, [request.id]: '' }
 			try {
-				const answer = await call()
+				const answer = await ocsPost(`requests/${request.id}/${path}`, body)
 				this.adjusting = null
 				await this.load()
 				return answer
@@ -256,7 +274,7 @@ export default {
 				this.errors = { ...this.errors, [request.id]: refusal(error) ?? 'No se pudo guardar. Inténtalo de nuevo.' }
 				return null
 			} finally {
-				this.busy = false
+				this.busy = ''
 			}
 		},
 	},

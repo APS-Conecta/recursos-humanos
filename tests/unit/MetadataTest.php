@@ -51,6 +51,13 @@ class MetadataTest extends TestCase {
 		return $actions;
 	}
 
+	/** The page starts on aps-common's startup screen, whose failure line names the app as info.xml does. */
+	public function testTheMountPointHoldsTheStartupScreenNamedAsTheApp(): void {
+		$name = $this->text('name');
+		self::assertStringContainsString("<div id=\"recursos_humanos\"><?php print_unescaped(\\APS\\Common\\StartupScreen::html('$name')); ?></div>",
+			(string)file_get_contents(self::APP_DIR . '/templates/index.php'));
+	}
+
 	/**
 	 * The app store validates info.xml against its app schema at upload, which fixes each element's
 	 * order: a wrong order passes every other gate (recursos-humanos#30). The schema is committed
