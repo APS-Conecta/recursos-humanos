@@ -6,8 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\RecursosHumanos\Tests\Seam;
 
-use ZipArchive;
-
 /**
  * The Record sheet and the restricted folder (recursos-humanos#20): after a change the app
  * rewrites «Planilla de respaldo.xlsx», with its sheets Saldos, Solicitudes, Movimientos and
@@ -167,6 +165,31 @@ class RecordSheetTest extends SeamTestCase {
 				}
 			}
 		});
+	}
+
+	public function testADownloadBegunBeforeARewriteEndsWithTheSheetItBeganWith(): void {
+		$path = self::sheetOnce(self::showsStaff(self::staff(self::$officer)));
+		// Heavier than what the connection holds unread (tcp_wmem and tcp_rmem, 10 MB at most), so Nextcloud is still
+		// reading the sheet when the rewrite comes.
+		$zip = self::zip($path);
+		$zip->addFromString('docProps/weight.bin', random_bytes(16 * 1024 * 1024));
+		$zip->close();
+		$heavy = (string)file_get_contents($path);
+		$deadline = microtime(true) + 60;
+		do {
+			// A rewrite an earlier change queued may take the heavy sheet's place before the download begins.
+			self::assertLessThan($deadline, microtime(true), 'no download of the heavy sheet began within a minute');
+			self::assertContains(self::dav(self::$officer, 'PUT', self::FILE, $heavy)['status'], [201, 204]);
+			$download = self::beginsDownload(self::$officer, self::FILE);
+		} while (!in_array('Content-Length: ' . strlen($heavy), stream_get_meta_data($download)['wrapper_data'], true));
+
+		$staff = self::staff(self::$officer);
+		self::sheetOnce(self::showsStaff($staff));
+
+		$body = (string)stream_get_contents($download);
+		fclose($download);
+		self::assertSame(strlen($heavy), strlen($body), 'the download is cut');
+		self::assertTrue($heavy === $body, 'the download mixes two sheets');
 	}
 
 	public function testASickLeaveReadsAusenteWithItsDatesAlone(): void {
@@ -380,7 +403,8 @@ class RecordSheetTest extends SeamTestCase {
 
 	/**
 	 * The Record sheet as the HR officer reads it over WebDAV, in a file of this class's, once
-	 * $ready holds for it; it must within a minute, the rewrite's target (recursos-humanos#1).
+	 * $ready holds for it; it must within a minute, the rewrite's target (recursos-humanos#1). Each
+	 * read before that is a whole sheet too: $ready fails the test on one that is cut.
 	 *
 	 * @param callable(string): bool $ready
 	 */
@@ -389,9 +413,7 @@ class RecordSheetTest extends SeamTestCase {
 		self::opens(self::$officer);
 		do {
 			$answer = self::dav(self::$officer, 'GET', self::FILE);
-			// Only a body with bytes: a read during the rewrite can come back empty, and ZipArchive opens
-			// an empty file, then removes it on close.
-			if ($answer['status'] === 200 && $answer['body'] !== '' && (new ZipArchive())->open($path = self::saved($answer['body'])) === true && $ready($path)) {
+			if ($answer['status'] === 200 && $ready($path = self::saved($answer['body']))) {
 				return $path;
 			}
 			usleep(500_000);

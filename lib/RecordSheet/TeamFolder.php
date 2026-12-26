@@ -95,7 +95,8 @@ class TeamFolder {
 	 * false when they do not. Unidades is no folder but the start of team folders' mount points,
 	 * so the officer's mounts are set up whole first, and the file goes to the folder's storage,
 	 * its file cache updated, as the app writes it: the file hooks, such as the activity app's,
-	 * cannot find Unidades.
+	 * cannot find Unidades. The bytes go to a part file beside it first, which then takes its place,
+	 * as an upload over WebDAV does: a download in course ends with the file it began with.
 	 */
 	public function write(string $writer, string $name, string $bytes): bool {
 		$user = $this->users->get($writer);
@@ -113,7 +114,9 @@ class TeamFolder {
 		}
 		$storage = $folder->getStorage();
 		$path = ltrim($folder->getInternalPath() . '/' . $name, '/');
-		if ($storage->file_put_contents($path, $bytes) === false) {
+		$part = $path . '.' . bin2hex(random_bytes(4)) . '.part';
+		if ($storage->file_put_contents($part, $bytes) === false || !$storage->rename($part, $path)) {
+			$storage->unlink($part);
 			return false;
 		}
 		$storage->getUpdater()->update($path);
