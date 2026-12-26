@@ -14,9 +14,9 @@ set -euo pipefail
 CONTAINER="${RH_CONTAINER:-${DEV_PROJECT:-recursos-humanos-dev}-nextcloud-1}"
 APP=/var/www/html/custom_apps/recursos_humanos
 
-# Root, not www-data: this writes tools/ and openapi.json in the repo bind mount, which the
-# host owns.
-run() { docker exec -w "$APP" -u root "$CONTAINER" "$@"; }
+# As the person who runs it, not www-data: this writes tools/ and openapi.json in the repo bind
+# mount, which is theirs.
+run() { docker exec -w "$APP" -u "$(id -u):$(id -g)" "$CONTAINER" "$@"; }
 
 if ! run test -f tools/composer.phar; then
 	printf 'Downloading Composer…\n'

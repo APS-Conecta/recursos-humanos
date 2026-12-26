@@ -3,18 +3,19 @@
 #   `make test`       the static gates in a bare PHP container, no Nextcloud, after `make style`.
 #   `make style`      rule 13 of «Estándares de código»: each language's standard tool, as shipped.
 #   `make format`     writes what those tools fix.
-#   `make instance-*` a throwaway Nextcloud 34 + PostgreSQL 18 (compose.dev.yaml), on DEV_PORT (8094 by default).
+#   `make instance-*` a throwaway Nextcloud 34 + PostgreSQL 18 (compose.dev.yaml), on DEV_PORT (8086 by default).
 #   `make test-seam`  the one seam (recursos-humanos#1): the app's OCS API and occ against that
 #                     instance, as a person or an operator sees it.
 #   `make aps-sync`   copy aps-common (a sibling checkout at ../aps-common) into its committed homes.
 
 IMG := recursos-humanos-test
 APS ?= $(CURDIR)/../aps-common
-DOCKER := docker run --rm -v "$(CURDIR)":/app -v "$(APS)":/aps-common -w /app $(IMG)
+# As the person who runs make, so what it writes in the checkout is theirs; that account has no home in the image.
+DOCKER := docker run --rm --user "$(shell id -u):$(shell id -g)" -e HOME=/tmp -v "$(CURDIR)":/app -v "$(APS)":/aps-common -w /app $(IMG)
 # The instance's compose project and host port. A second instance runs beside the first when
 # both are set: make instance-up DEV_PROJECT=recursos-humanos-dev-b DEV_PORT=8095
 DEV_PROJECT ?= recursos-humanos-dev
-DEV_PORT ?= 8094
+DEV_PORT ?= 8086
 # compose.dev.yaml reads DEV_PORT, scripts/openapi.sh reads DEV_PROJECT.
 export DEV_PROJECT DEV_PORT
 COMPOSE := docker compose -f compose.dev.yaml -p $(DEV_PROJECT)

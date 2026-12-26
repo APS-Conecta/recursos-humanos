@@ -1,4 +1,4 @@
-# «Recursos Humanos»' CI, «IA»'s shape: the static gates in a bare PHP container after the
+# «Recursos Humanos»' CI, «IA»'s shape: the static gates in a bare PHP container before the
 # aps-common drift gate, the frontend's lint and bundle, and the one seam (recursos-humanos#1)
 # in its two parts, each against its own real throwaway instance. The release workflow packs the tarball on every pull
 # request (release.yml). The static gates start with the code style (make style), and the job style runs the org's
@@ -28,11 +28,9 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
-      # Drift BEFORE the tests: `make test` runs in a root container whose composer install
-      # copies aps-common into vendor/aps/common root-owned, and aps-sync then dies with
-      # "Permission denied" (farmacia 773d0bf).
-      - run: make aps-drift
       - run: make test
+      # After the tests: it writes vendor/aps/common over what `make test`'s container left there.
+      - run: make aps-drift
 
   js:
     name: Frontend lint and bundle
