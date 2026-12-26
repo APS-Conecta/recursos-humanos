@@ -7,6 +7,36 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-26
+
+### Added
+
+- The preview of «Carga inicial» and of a corrected Record sheet names the Jefatura of each row that changes it, before
+  and after (#158).
+
+### Changed
+
+- «Recursos Humanos» starts on Nextcloud's spinner; if it has not started after 20 seconds, a line says that it could
+  not load and what to do (#166).
+- Every wait shows the same spinner, in the middle of a page that only waits, and the button that saves, sends or
+  downloads shows a small one beside its label until the answer arrives (#166).
+- CI runs the org's shared loading check: a loading text or a spinner of the app's own fails the pull request (#167).
+- The development instance listens on port 8086, which no other app of the organization uses, and `make test`,
+  `make deps`, `make format` and `make openapi` write in the checkout as the person who runs them, so `make aps-drift`
+  passes after them (#172).
+
+### Fixed
+
+- A background-job worker reads the Public holidays and counts each Request's days again for each job, so the Record
+  sheet's totals and the holiday refresh follow a Public holiday added or removed after the worker started (#155).
+- A download of the Record sheet begun before the app rewrites it ends with the sheet it began with: the new sheet is
+  written beside the old one and takes its place whole (#173).
+- In «Permisos locales», each Local leave type has its own form for a new version: opening, saving or cancelling one
+  leaves what was typed in the others (#177).
+- When the Recount of an open Recount offer can't be loaded, only the refusal shows, with no spinner beside it (#177).
+- On a phone, the chips of a Request in «Por decidir» and «Por registrar» stay inside its card: they go below the
+  person's name when they do not fit beside it (#177).
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
