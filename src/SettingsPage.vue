@@ -86,7 +86,7 @@
 									<BusyButton
 										variant="primary"
 										type="submit"
-										:busy="saving === 'version'"
+										:busy="saving === `version/${type.id}`"
 										:disabled="saving !== ''">
 										Guardar versión
 									</BusyButton>
@@ -467,7 +467,7 @@ export default {
 		},
 
 		async change(type) {
-			this.saving = 'version'
+			this.saving = `version/${type.id}`
 			this.changeError = ''
 			try {
 				const { localLeaveType } = await ocsPost(`local-leave-types/${type.id}/versions`, { perYear: Number(this.perYear), from: this.from })

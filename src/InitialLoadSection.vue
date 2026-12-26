@@ -12,9 +12,13 @@
 				@click="download">
 				Descargar planilla
 			</BusyButton>
-			<NcButton variant="secondary" :disabled="checking || saving" @click="$refs.file.click()">
+			<BusyButton
+				variant="secondary"
+				:busy="checking"
+				:disabled="saving"
+				@click="$refs.file.click()">
 				Subir planilla
-			</NcButton>
+			</BusyButton>
 			<input
 				ref="file"
 				class="rh-file"
@@ -59,7 +63,6 @@
 </template>
 
 <script>
-import NcButton from '@nextcloud/vue/components/NcButton'
 import BusyButton from './BusyButton.vue'
 import RecountPreview from './RecountPreview.vue'
 import { ocsDownload, ocsPost, refusal } from './api.js'
@@ -74,7 +77,7 @@ import { number } from './days.js'
  */
 export default {
 	name: 'InitialLoadSection',
-	components: { BusyButton, NcButton, RecountPreview, Spinner },
+	components: { BusyButton, RecountPreview, Spinner },
 	props: {
 		title: { type: String, required: true },
 		hint: { type: String, required: true },
