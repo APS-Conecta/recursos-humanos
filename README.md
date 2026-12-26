@@ -34,6 +34,7 @@ AGENTS.md           reglas de trabajo del repositorio, en inglés
 CHANGELOG.md        registro de cambios, en inglés
 CONTEXT.md          vocabulario del dominio, en inglés con su nombre en español
 Makefile            pruebas, estilo, instancia de desarrollo y openapi.json
+NOVEDADES.md        novedades de cada versión, en español
 compose.dev.yaml    instancia desechable de Nextcloud 34 y PostgreSQL 18
 openapi.json        descripción de la API OCS, generada desde el controlador
 ```
@@ -100,7 +101,7 @@ sudo -u www-data php "$nc/occ" background-job:worker -t 30 'OCA\RecursosHumanos\
    ```
 
 2. Regenerar `openapi.json` con la instancia levantada: `make openapi`.
-3. Pasar las entradas de `[Unreleased]` de `CHANGELOG.md` a una sección `[0.2.0]` con la fecha, y fusionar el cambio en `main` por pull request.
+3. Pasar las entradas de `[Unreleased]` de `CHANGELOG.md` a una sección `[0.2.0]` con la fecha, escribir en `NOVEDADES.md` la sección `## 0.2.0 - AAAA-MM-DD` con lo que nota una persona (sin ella, `release.yml` falla), y fusionar el cambio en `main` por pull request.
 4. Crear y subir la etiqueta:
 
    ```bash
